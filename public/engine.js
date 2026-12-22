@@ -364,11 +364,12 @@ async function retype(bytes, pages) {
     const font = { ...get(r['/Font']) }, picture = { ...get(r['/XObject']) };
     for (const [key, name] of Object.entries(fonts)) font[key] = made[name] ??= add({ value: { '/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/' + name, '/Encoding': '/WinAnsiEncoding' } });
     let own = draw;
-    for (const [key, { w, h, raw }] of Object.entries(pictures)) {
+    for (const [key, { w, h, raw, alpha }] of Object.entries(pictures)) {
       const name = '/TinyP' + next; // a name no other change has used
       own = own.replaceAll(key + ' Do', name + ' Do');
-      const packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-      picture[name] = stream({ '/Type': '/XObject', '/Subtype': '/Image', '/Width': w, '/Height': h, '/ColorSpace': '/DeviceRGB', '/BitsPerComponent': 8, '/Filter': '/FlateDecode' }, packed);
+      const image = async (data, space, more) => stream({ '/Type': '/XObject', '/Subtype': '/Image', '/Width': w, '/Height': h, '/ColorSpace': space, '/BitsPerComponent': 8, '/Filter': '/FlateDecode', ...more },
+        new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()));
+      picture[name] = await image(raw, '/DeviceRGB', { '/SMask': await image(alpha, '/DeviceGray') });
     }
     const old = now['/Contents'], parts = old == null ? [] : Array.isArray(get(old)) ? get(old) : [old];
     changed['obj:' + ref] = { value: { ...now, '/Contents': [before, ...parts, stream({}, text('\nQ\n' + own))], '/Resources': { ...r, '/Font': font, '/XObject': picture } } };

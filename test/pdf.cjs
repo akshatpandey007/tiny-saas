@@ -293,7 +293,7 @@ function makePdf(text) {
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
   await openText(0);
   await change('Before', 'Caf\u00e9');
-  await page.click('#pvform button');
+  await page.click('#pvform button[type=submit]');
   await page.getByRole('button', { name: 'Change: Caf\u00e9', exact: true }).waitFor();
   await change('Caf\u00e9', 'Again');
   await page.click('#pvedit'); // Done also takes what was typed
@@ -313,6 +313,29 @@ function makePdf(text) {
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 2);
   await openText(1);
   await change('Second', '\u20b9500');
+  await page.click('#pvform button[type=submit]');
+  await page.getByRole('button', { name: 'Change: \u20b9500', exact: true }).waitFor();
+  // Tapping an empty place adds text there. It can be resized and dragged, and an empty one leaves nothing.
+  const tap = async (x, y) => { const b = await page.locator('.pvpage').boundingBox(); await page.mouse.click(b.x + b.width * x, b.y + b.height * y); };
+  // Runs an action and waits until the page has been drawn again.
+  const redrawn = async act => { await page.locator('.pvpage').evaluate(h => { h.dataset.old = ''; }); await act(); await page.locator('.pvpage:not([data-old]) .line').first().waitFor(); };
+  await tap(0.3, 0.2);
+  await page.fill('#pvtext', 'Added');
+  await redrawn(() => page.click('#pvmore'));
+  await redrawn(() => page.click('#pvform button[type=submit]'));
+  const added = page.getByRole('button', { name: 'Change: Added', exact: true });
+  await page.locator('#pvform').waitFor({ state: 'hidden' });
+  await added.waitFor();
+  const was = await added.boundingBox();
+  await page.mouse.move(was.x + 5, was.y + 5); await page.mouse.down(); await page.mouse.move(was.x + 45, was.y + 65, { steps: 4 }); await redrawn(() => page.mouse.up());
+  const is = await added.boundingBox();
+  assert(Math.abs(is.x - was.x - 40) < 2 && Math.abs(is.y - was.y - 60) < 2);
+  assert(await page.locator('#pvform').isHidden());
+  await tap(0.7, 0.95);
+  await redrawn(() => page.click('#pvform button[type=submit]'));
+  await page.locator('#pvform').waitFor({ state: 'hidden' });
+  await added.waitFor();
+  assert.equal((await lines()).length, 2);
   await page.click('#pvedit');
   await page.locator('#strip .pg').nth(1).press('ArrowLeft');
   await page.click('#eddone');
@@ -320,6 +343,7 @@ function makePdf(text) {
   await page.check('#svsmall'); // makes the file again, with the same changes
   const [letter] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
   const wrote = plain(fs.readFileSync(await letter.path()));
+  assert(wrote.includes('(Added) Tj'));
   assert(wrote.includes('(Again) Tj') && !wrote.includes('(Caf'));
   assert.equal(wrote.match(/\/TinyP\d+ Do/g).length, 1);
 

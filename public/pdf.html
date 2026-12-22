@@ -180,6 +180,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 #pvform{display:flex;gap:8px;padding:8px 12px 0}
 #pvform input{flex:1;height:48px;font-size:16px}
 #pvform button{flex:none;width:auto;min-height:48px;margin:0;padding:0 18px}
+#pvform .size{width:44px;padding:0}
+.line.new{touch-action:none;cursor:move}
 .pvpage{position:relative}
 .pvpage canvas{display:block;width:100%;height:100%}
 .line{position:absolute;width:auto;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:3px;background:rgb(255 79 0/.13);box-shadow:0 0 0 1px rgb(255 79 0/.7),0 0 0 2px rgb(255 255 255/.7)}
@@ -212,7 +214,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 
 <ul class="note">
   <li>Tap a red lock to type that file's password. Drag the handle on the left to change the order.</li>
-  <li>Long-press a file to see its pages. There you can move, turn or delete pages, and change their text.</li>
+  <li>Long-press a file to see its pages. There you can move, turn or delete pages, and change and add text.</li>
   <li>Each image you add becomes a one-page PDF.</li>
   <li>Scan takes photos of paper pages, finds the edges, straightens and cleans them, and adds them as one PDF.</li>
   <li>Nothing is uploaded. Your files and passwords stay in this page and are cleared when you close it.</li>
@@ -278,7 +280,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   </div>
   <form id="pvform" hidden>
     <input id="pvtext" type="text" aria-label="New text for this line" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <button class="primary" type="submit">Change</button>
+    <button class="quiet size" type="button" id="pvless" aria-label="Smaller text">A−</button>
+    <button class="quiet size" type="button" id="pvmore" aria-label="Bigger text">A+</button>
+    <button class="primary" type="submit" id="pvset">Change</button>
   </form>
   <div id="pvstage"></div>
 </dialog>
@@ -1219,9 +1223,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // ---------- one page, full screen ----------
   const pvdlg = $('pvdlg'), pvstage = $('pvstage');
   let pvRun = 0;
-  async function openPreview(n, again) {
+  async function openPreview(n, again, keep = null) { // keep: the line being edited stays selected
     const run = ++pvRun, card = edCards.get(n);
-    pvPage = null; pvLine = null; pvform.hidden = true;
+    if (!again) pvPage = null; // a redraw leaves the old picture usable until the new one is ready
+    pvLine = keep; if (keep == null) pvform.hidden = true;
     pvedit.hidden = edGone.has(n); if (!again) setEditing(false);
     $('pvtitle').textContent = 'Page ' + n;
     $('pvsub').textContent = edGone.has(n) ? 'Deleted' : '';
@@ -1251,8 +1256,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       const cv = document.createElement('canvas');
       cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      while (pvHold) await pvHold; // never swap the picture under a finger that is dragging
       if (run !== pvRun) return;
-      pvPage = { n, page, vp, cv, lines: null };
+      pvPage = { n, page, vp, cv, lines: pvPage?.n === n ? pvPage.lines : null }; // known lines can be tapped again at once
       paintText(cv, vp, n);
       place(cv, ratio); cv.dataset.sharp = '';
       if (pvEditing) showLines();
@@ -1261,14 +1267,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     }
   }
   $('pvclose').addEventListener('click', () => hide(pvdlg));
-  pvdlg.addEventListener('close', () => { pvRun++; pvPage = null; pvstage.replaceChildren(); });
+  pvdlg.addEventListener('close', () => { pvRun++; pvPage = null; pvHold = null; pvstage.replaceChildren(); });
 
   // ---------- change the text of a page ----------
   // The old line is covered with its background colour and the new text is written over it, in the closest standard font.
   const pvedit = $('pvedit'), pvform = $('pvform'), pvtext = $('pvtext');
-  let pvPage = null, pvEditing = false, pvLine = null;
+  let pvPage = null, pvEditing = false, pvLine = null, pvDraft = null, pvNew = 0, pvHold = null;
   function setEditing(on) {
-    pvEditing = on; pvLine = null; pvform.hidden = true;
+    pvEditing = on; pvLine = pvDraft = null; pvform.hidden = true;
     pvedit.textContent = on ? 'Done' : 'Edit text'; pvedit.setAttribute('aria-pressed', String(on));
     pvstage.querySelectorAll('.line').forEach(b => b.remove());
     $('pvsub').textContent = '';
@@ -1276,7 +1282,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
   pvedit.addEventListener('click', () => {
     if (!pvEditing) { setEditing(true); return; }
-    if (!pvform.hidden) changeLine(); // typed but not confirmed
+    const n = pvform.hidden ? null : changeLine(); // typed but not confirmed
+    if (n != null) drawThumb(n, edToken).catch(() => {});
     hide(pvdlg);
   });
 
@@ -1327,60 +1334,127 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   async function showLines() {
     const now = pvPage;
     if (!now) return; // still drawing: it calls this when ready
-    try { now.lines ??= await readLines(now.page); } catch { now.lines = []; }
+    if (!now.lines) try { now.lines = await readLines(now.page); } catch { now.lines = []; }
     if (now !== pvPage || !pvEditing) return;
-    $('pvsub').textContent = now.lines.length ? 'Tap the text you want to change' : 'No text here. This page is a picture.';
-    const holder = pvstage.querySelector('.pvpage');
+    $('pvsub').textContent = now.lines.length ? 'Tap text, or any empty space' : 'Tap where you want to add text';
+    const holder = pvstage.querySelector('.pvpage'), mine = edText.get(now.n);
     holder.querySelectorAll('.line').forEach(b => b.remove());
-    now.lines.forEach((l, i) => {
-      const b = document.createElement('button'), r = l.box = boxOf(l, now.vp), text = edText.get(now.n)?.get(i)?.text ?? l.text;
-      b.type = 'button'; b.className = 'line'; b.dataset.i = i; b.setAttribute('aria-label', 'Change: ' + text);
-      b.style.left = r.left / now.vp.width * 100 + '%'; b.style.top = r.top / now.vp.height * 100 + '%';
-      b.style.width = (r.right - r.left) / now.vp.width * 100 + '%'; b.style.height = (r.bottom - r.top) / now.vp.height * 100 + '%';
+    // Every line that can be tapped: the page's own (by number), then the added ones (by name).
+    now.targets = new Map(now.lines.map((l, i) => [String(i), l]));
+    for (const [key, l] of mine ?? []) if (l.added) now.targets.set(key, l);
+    if (pvDraft && pvDraft.key === pvLine && !now.targets.has(pvDraft.key)) now.targets.set(pvDraft.key, pvDraft.line);
+    for (const [key, l] of now.targets) {
+      const b = document.createElement('button'), text = mine?.get(key)?.text ?? l.text;
+      b.type = 'button'; b.className = 'line' + (l.added ? ' new' : '') + (key === pvLine ? ' on' : ''); b.dataset.key = key;
+      b.setAttribute('aria-label', 'Change: ' + text);
+      l.box = boxOf(l, now.vp); setBox(b, l.box);
+      if (l.added) b.addEventListener('pointerdown', e => dragText(e, b, key, l));
       holder.append(b);
-    });
-  }
-  // Lines are small on a phone, so a tap picks the nearest one.
-  pvstage.addEventListener('click', e => {
-    const holder = e.target.closest('.pvpage');
-    if (!pvEditing || !holder || !pvPage?.lines?.length) return;
-    let i = +(e.detail === 0 && e.target.dataset.i || -1);
-    if (i < 0) {
-      const r = holder.getBoundingClientRect(), k = pvPage.vp.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
-      const far = pvPage.lines.map(({ box: b }) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)));
-      i = far.indexOf(Math.min(...far));
-      if (far[i] > 24 * k) return;
     }
-    pvLine = i;
-    holder.querySelectorAll('.line').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
-    pvtext.value = edText.get(pvPage.n)?.get(i)?.text ?? pvPage.lines[i].text;
-    pvform.hidden = false; pvtext.focus();
+  }
+  function setBox(b, r) {
+    const { width, height } = pvPage.vp;
+    b.style.left = r.left / width * 100 + '%'; b.style.top = r.top / height * 100 + '%';
+    b.style.width = (r.right - r.left) / width * 100 + '%'; b.style.height = (r.bottom - r.top) / height * 100 + '%';
+  }
+  // Lines are small on a phone, so a tap picks the nearest one. Away from any line, it starts a new one there.
+  let pvDragged = false;
+  pvstage.addEventListener('click', e => {
+    const holder = e.target.closest('.pvpage'), now = pvPage;
+    if (!pvEditing || !holder || !now?.targets) return;
+    if (pvDragged) { pvDragged = false; return; }
+    let key = e.target.closest('.line.new')?.dataset.key ?? (e.detail === 0 ? e.target.dataset.key : null);
+    if (key == null) {
+      const r = holder.getBoundingClientRect(), k = now.vp.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+      const near = [...now.targets].filter(([id]) => id !== pvDraft?.key).map(([id, l]) => ({ id, l, d: Math.hypot(Math.max(l.box.left - x, 0, x - l.box.right), Math.max(l.box.top - y, 0, y - l.box.bottom)) })).sort((a, b) => a.d - b.d)[0];
+      if (near && near.d <= 12 * k) key = near.id;
+      else { startText(x, y, near?.l); return; }
+    }
+    pvDraft = null;
+    pick(key);
   });
-  pvform.addEventListener('submit', e => { e.preventDefault(); if (changeLine() != null) openPreview(pvPage.n, true); });
+  function pick(key) {
+    pvLine = key;
+    const l = pvPage.targets.get(key);
+    pvstage.querySelectorAll('.line').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+    pvtext.value = edText.get(pvPage.n)?.get(key)?.text ?? l.text;
+    $('pvless').hidden = $('pvmore').hidden = !l.added;
+    $('pvset').textContent = l === pvDraft?.line ? 'Add' : 'Change';
+    pvform.hidden = false; pvtext.focus();
+  }
+  // New text, upright as the page is seen now, in the size and style of the nearest text.
+  function startText(x, y, like) {
+    const { vp, lines } = pvPage, at = (a, b) => vp.convertToPdfPoint(a, b), o = at(x, y), r = at(x + 100, y), t = at(x, y - 100);
+    const d = Math.hypot(r[0] - o[0], r[1] - o[1]), ux = (r[0] - o[0]) / d, uy = (r[1] - o[1]) / d, up = (t[1] - o[1]) * ux - (t[0] - o[0]) * uy < 0 ? -1 : 1;
+    const size = lines.length && like ? like.type ?? like.size : Math.min(vp.width, vp.height) / vp.scale / 40;
+    const line = { ux, uy, up, size, width: size * 6, text: '', added: true, font: { family: like?.font.family ?? 'sans', bold: false, italic: false } };
+    line.x = o[0] + uy * up * size * 0.35; line.y = o[1] - ux * up * size * 0.35; // the tap is the middle of the letters
+    pvDraft = { key: 'new' + ++pvNew, line };
+    pvLine = pvDraft.key;
+    showLines().then(() => { if (pvPage?.targets?.has(pvLine)) pick(pvLine); });
+    pvform.hidden = false; pvtext.value = ''; pvtext.focus(); // at once: phones open the keyboard only during the tap
+  }
+  function dragText(e, b, key, l) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const now = pvPage, id = e.pointerId, k = now.vp.width / b.parentElement.getBoundingClientRect().width, from = l.box;
+    let dx = 0, dy = 0, moved = false, release;
+    pvHold = new Promise(ok => { release = () => { pvHold = null; ok(); }; });
+    pvDragged = false;
+    try { b.setPointerCapture(id); } catch {}
+    const move = ev => {
+      if (ev.pointerId !== id) return;
+      dx = (ev.clientX - e.clientX) * k; dy = (ev.clientY - e.clientY) * k;
+      if (!moved && Math.hypot(dx, dy) < 6 * k) return;
+      moved = true; setBox(b, { left: from.left + dx, right: from.right + dx, top: from.top + dy, bottom: from.bottom + dy });
+    };
+    const end = ev => {
+      if (ev.pointerId !== id) return;
+      b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', end); b.removeEventListener('pointercancel', end);
+      release();
+      if (!moved || now !== pvPage) return;
+      pvDragged = true; setTimeout(() => { pvDragged = false; }, 50); // the click that follows isn't a tap
+      const a = now.vp.convertToPdfPoint(0, 0), z = now.vp.convertToPdfPoint(dx, dy);
+      l.x += z[0] - a[0]; l.y += z[1] - a[1]; l.box = boxOf(l, now.vp);
+      const kept = edText.get(now.n)?.get(key);
+      if (kept) { kept.x = l.x; kept.y = l.y; redraw(now.n, pvLine); }
+    };
+    b.addEventListener('pointermove', move); b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+  }
+  function redraw(n, keep) { openPreview(n, true, keep); drawThumb(n, edToken).catch(() => {}); }
+  pvform.addEventListener('submit', e => { e.preventDefault(); const n = changeLine(); pvtext.blur(); if (pvDraft && !edText.get(n)?.has(pvDraft.key)) pvstage.querySelector('.line.on')?.remove(); pvDraft = null; if (n != null) redraw(n); });
+  const resize = by => {
+    const l = pvPage?.targets?.get(pvLine);
+    if (!l?.added) return;
+    l.size = Math.min(200, Math.max(4, l.size * by));
+    if (l === pvDraft?.line) l.width = l.size * 6;
+    if (pvtext.value.trim()) { const n = changeLine(); if (n != null) redraw(n, pvLine); } else showLines();
+  };
+  $('pvless').addEventListener('click', () => resize(1 / 1.15));
+  $('pvmore').addEventListener('click', () => resize(1.15));
+  // Takes what was typed. Returns the page, or nothing if there was no line to change.
   function changeLine() {
-    const { n, lines } = pvPage ?? {}, l = lines?.[pvLine];
+    const { n, targets } = pvPage ?? {}, l = targets?.get(pvLine);
     if (!l) return;
     const text = pvtext.value.replace(/\s+/g, ' ').trimEnd(), mine = edText.get(n) ?? new Map(), had = mine.get(pvLine);
-    if (text === l.text.trimEnd()) mine.delete(pvLine); // back to the original
+    if (l.added ? !text : text === l.text) mine.delete(pvLine); // nothing to add, or back to the original
     else {
-      const look = had ?? coloursOf(l), stretch = Math.min(1.25, Math.max(0.8, l.width / l.size / (widthOf(l.text, l.font) || 1)));
-      const full = widthOf(text, l.font) * stretch * l.size, room = Math.max(l.width, roomFor(l));
-      const fit = Math.min(1, room / (full || 1));
-      mine.set(pvLine, { ...l, text, paper: look.paper, ink: look.ink, stretch, type: l.size * fit });
+      const stretch = l.added ? 1 : Math.min(1.25, Math.max(0.8, l.width / l.size / (widthOf(l.text, l.font) || 1)));
+      const full = widthOf(text, l.font) * stretch * l.size, room = l.added ? roomFor({ ...l, width: 0 }, l) : Math.max(l.width, roomFor(l, l));
+      const fit = Math.min(1, Math.max(l.added ? 0.5 : 0, room / (full || 1)));
+      const look = had ?? coloursOf(l);
+      mine.set(pvLine, { ...l, text, paper: look.paper, ink: look.ink, stretch, type: l.size * fit, ...(l.added && { width: full * fit }) });
     }
     if (mine.size) edText.set(n, mine); else edText.delete(n);
-    pvtext.blur();
-    drawThumb(n, edToken).catch(() => {});
     return n;
   }
   // Space up to the next text on the same line, or the edge of the page.
-  function roomFor(l) {
+  function roomFor(l, self) {
     const { vp, lines } = pvPage, inside = d => { const [x, y] = vp.convertToViewportPoint(...pointOf(l, d, 0)); return x >= 0 && y >= 0 && x <= vp.width && y <= vp.height; };
     let room = l.width;
     while (room < 5000 && inside(room + l.size)) room += l.size / 2;
     for (const o of lines) {
       const dx = o.x - l.x, dy = o.y - l.y, along = dx * l.ux + dy * l.uy;
-      if (o !== l && along >= l.width && Math.abs(dy * l.ux - dx * l.uy) < l.size * 0.8) room = Math.min(room, along - l.size * 0.3);
+      if (o !== self && along > 0 && along >= l.width && Math.abs(dy * l.ux - dx * l.uy) < l.size * 0.8) room = Math.min(room, along - l.size * 0.3);
     }
     return room;
   }
@@ -1397,7 +1471,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     }
     const paper = [...seen.values()].sort((a, b) => b.n - a.n)[0].c, apart = c => Math.hypot(...c.map((v, k) => v - paper[k]));
     const ink = all.reduce((a, b) => apart(b) > apart(a) ? b : a);
-    return { paper, ink: apart(ink) > 40 ? ink : paper[0] + paper[1] + paper[2] > 380 ? [0, 0, 0] : [255, 255, 255] };
+    return { paper, ink: !l.added && apart(ink) > 40 ? ink : paper[0] + paper[1] + paper[2] > 380 ? [0, 0, 0] : [255, 255, 255] };
   }
   const PAD = 0.04;
   function paintText(cv, vp, n) {
@@ -1406,8 +1480,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       c.save();
       c.setTransform(...vp.transform);
       c.transform(l.ux, l.uy, -l.uy * l.up, l.ux * l.up, l.x, l.y);
-      c.fillStyle = `rgb(${l.paper})`;
-      c.fillRect(-PAD * l.size, LOW * l.size, l.width + 2 * PAD * l.size, (HIGH - LOW) * l.size);
+      if (!l.added) { c.fillStyle = `rgb(${l.paper})`; c.fillRect(-PAD * l.size, LOW * l.size, l.width + 2 * PAD * l.size, (HIGH - LOW) * l.size); }
       c.scale(l.type / 100 * l.stretch, -l.type / 100);
       c.fillStyle = `rgb(${l.ink})`; c.font = cssFont(l.font); c.textBaseline = 'alphabetic';
       c.fillText(l.text, 0, 0);
@@ -1431,7 +1504,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const f = v => +v.toFixed(4), rgb = c => c.map(v => f(v / 255)).join(' '), fonts = {}, pictures = {};
     let draw = '';
     for (const l of edits) {
-      draw += `q ${f(l.ux)} ${f(l.uy)} ${f(-l.uy * l.up)} ${f(l.ux * l.up)} ${f(l.x)} ${f(l.y)} cm ${rgb(l.paper)} rg ${f(-PAD * l.size)} ${f(LOW * l.size)} ${f(l.width + 2 * PAD * l.size)} ${f((HIGH - LOW) * l.size)} re f\n`;
+      draw += `q ${f(l.ux)} ${f(l.uy)} ${f(-l.uy * l.up)} ${f(l.ux * l.up)} ${f(l.x)} ${f(l.y)} cm\n`;
+      if (!l.added) draw += `${rgb(l.paper)} rg ${f(-PAD * l.size)} ${f(LOW * l.size)} ${f(l.width + 2 * PAD * l.size)} ${f((HIGH - LOW) * l.size)} re f\n`;
       const hex = toWinAnsi(l.text);
       if (hex) {
         const name = FAMILIES[l.font.family][1][(l.font.bold ? 1 : 0) + (l.font.italic ? 2 : 0)], key = '/Tiny' + name.replace('-', '');
@@ -1441,12 +1515,11 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         const cv = document.createElement('canvas'), wide = widthOf(l.text, l.font) * 100 + 12, k = Math.min(1, 4000 / wide), low = 30, tall = 130;
         cv.width = Math.ceil(wide * k); cv.height = Math.ceil(tall * k);
         const c = cv.getContext('2d');
-        c.fillStyle = `rgb(${l.paper})`; c.fillRect(0, 0, cv.width, cv.height);
         c.scale(k, k); c.fillStyle = `rgb(${l.ink})`; c.font = cssFont(l.font); c.fillText(l.text, 0, tall - low);
-        const px = c.getImageData(0, 0, cv.width, cv.height).data, raw = new Uint8Array(cv.width * cv.height * 3);
-        for (let i = 0, j = 0; i < px.length; i += 4) { raw[j++] = px[i]; raw[j++] = px[i + 1]; raw[j++] = px[i + 2]; }
+        const px = c.getImageData(0, 0, cv.width, cv.height).data, raw = new Uint8Array(cv.width * cv.height * 3), alpha = new Uint8Array(cv.width * cv.height);
+        for (let i = 0, j = 0; i < px.length; i += 4) { const a = alpha[i / 4] = px[i + 3]; for (let k = 0; k < 3; k++) raw[j++] = a > 40 ? px[i + k] : l.ink[k]; } // ink colour around the letters too, or their edges look dirty
         const key = '/TinyP' + Object.keys(pictures).length;
-        pictures[key] = { w: cv.width, h: cv.height, raw };
+        pictures[key] = { w: cv.width, h: cv.height, raw, alpha };
         draw += `q ${f(wide / 100 * l.type * l.stretch)} 0 0 ${f(tall / 100 * l.type)} 0 ${f(-low / 100 * l.type)} cm ${key} Do Q\n`;
       }
       draw += 'Q\n';
