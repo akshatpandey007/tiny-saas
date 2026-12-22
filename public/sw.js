@@ -1,19 +1,23 @@
-// Offline support and instant repeat loads.
-// Pages: answer from cache, refresh in the background (new version shows next visit).
+// Offline support.
+// Pages: always the newest version; the saved copy is used only when offline or the network is slow.
 // vendor/: versioned paths that never change, so cache once and keep.
-const CACHE = 'tiny-v1';
+const CACHE = 'tiny-v2';
 // Relative to this file, so the site works at a domain root or in a subfolder.
 const ROOT = new URL('.', location.href).pathname;
+const PATIENCE = 1500;   // ms to wait for the network before showing the saved copy
 const PAGES = ['', 'pdf'].map(p => ROOT + p);
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGES.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    const old = (await caches.keys()).filter(k => k !== CACHE);
+    for (const k of old) await caches.delete(k);
     await self.clients.claim();
+    // Replacing an older version: refresh an open homepage. Never the PDF page, which may hold files.
+    if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) if (new URL(c.url).pathname === ROOT) c.navigate(c.url).catch(() => {});
   })());
 });
 
@@ -27,13 +31,13 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(url.pathname);
     if (hit && vendor) return hit;
-    const fresh = fetch(e.request).then(async res => {
+    const fresh = fetch(vendor ? e.request : new Request(url.pathname, { cache: 'no-cache' })).then(async res => {
       // Skip redirects: they must not replace a cached page.
       if (res.ok && !res.redirected && res.type === 'basic') await cache.put(url.pathname, res.clone());
       return res;
     });
     if (!hit) return fresh;
     e.waitUntil(fresh.catch(() => {}));
-    return hit;
+    return Promise.race([fresh.then(r => r.ok ? r : hit), new Promise(r => setTimeout(r, PATIENCE, hit))]).catch(() => hit);
   })());
 });
