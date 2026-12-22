@@ -221,6 +221,17 @@ function makePdf(text) {
   const [sent] = await ph.evaluate(() => shared);
   assert.deepEqual(sent.slice(0, 2), ['i.pdf', 'application/pdf']);
   assert(sent[2] > 300);
+  // JPEG 2000 pictures, common in scanned books, are compressed too.
+  await page.bringToFront();
+  while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
+  await page.setInputFiles('#pick', require('path').join(__dirname, 'jpeg2000.pdf'));
+  await page.locator('#msg').getByText('1 page.').waitFor();
+  await page.click('#savebtn');
+  await page.check('#svsmall');
+  await page.getByLabel('Smallest size').check();
+  const [scan] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
+  const scanned = require('fs').readFileSync(await scan.path());
+  assert(scanned.includes('/DCTDecode') && !scanned.includes('/JPXDecode'));
   // Preview shows the final file. Pages deleted there are gone from the saved file, which is compressed only once.
   await ph.setInputFiles('#pick', [pdf('big.pdf', big), pdf('i.pdf', makePdf('III')), pdf('j.pdf', makePdf('JJJ'))]);
   await ph.locator('#msg').getByText('3 files, 3 pages').waitFor();

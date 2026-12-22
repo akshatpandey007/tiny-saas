@@ -1,6 +1,6 @@
 // The PDF engine, in a background thread so the page never freezes. Stopping it frees all its memory.
 // Messages in: { id, load } | { id, args, files } | { id, compress, enc, level }. Out: { id, tell } | { id, result } | { id, error }.
-const QPDF = 'vendor/qpdf-0.3.1/';
+const QPDF = 'vendor/qpdf-0.3.1/', PDFJS = 'vendor/pdfjs-3.11.174/';
 const LOAD_ERROR = 'Couldn\u2019t load the PDF engine. Check your connection and try again.';
 
 let loading = null;
@@ -68,29 +68,33 @@ async function compress(bytes, enc, level, tell) {
     const { key, dict: d, w, h, n, bits, indexed, get } = pics[i];
     try {
       const data = rawStream(bytes, where, key, objs);
-      if (!data || data.length < SKIP_BELOW) continue;
+      if (!data) throw new Error('unusual file layout');
+      if (data.length < SKIP_BELOW) continue;
       let filter = get(d['/Filter']);
       if (Array.isArray(filter)) filter = filter.length === 1 ? filter[0] : 'several';
-      const isJpeg = filter === '/DCTDecode';
+      const easy = n > 0, isJpeg = easy && filter === '/DCTDecode';
       // Already as light as we would make it.
-      if (isJpeg && Math.min(w, h) <= side && data.length < w * h * light) { kept++; continue; }
+      if ((isJpeg || filter === '/JPXDecode') && Math.min(w, h) <= side && data.length < w * h * light) { kept++; continue; }
+      // Black and white pages only get blurry at this level, not smaller.
+      if (level === 'good' && bits === 1) { kept++; continue; }
       let src;
       if (isJpeg) src = await createImageBitmap(bareJpeg(data));
-      else if (filter === '/FlateDecode') src = await fromPixels(await inflate(data), get(d['/DecodeParms']), pics[i], indexed && await palette(indexed, bytes, where, objs, get));
-      if (!src) { failed++; continue; }
+      else if (easy && filter === '/FlateDecode') src = await fromPixels(await inflate(data), get(d['/DecodeParms']), pics[i], indexed && await palette(indexed, bytes, where, objs, get));
+      src ??= await drawn(pics[i], bytes, where, objs, side); // every other format
       let jpg;
       try {
-        jpg = await shrink(src, w, h, side, quality);
-        if (harder && jpg?.data.length > data.length * 0.6) jpg = await shrink(src, w, h, harder.side, harder.quality) ?? jpg;
+        if (easy && !src.drawn && (src.width !== w || src.height !== h)) throw new Error('wrong picture size');
+        jpg = await shrink(src, src.width, src.height, side, quality);
+        if (harder && jpg?.data.length > data.length * 0.6) jpg = await shrink(src, src.width, src.height, harder.side, harder.quality) ?? jpg;
       } finally { src.close(); }
       if (!jpg) { failed++; continue; }
       if (jpg.data.length > data.length * 0.9) { kept++; continue; }
       const file = '/new' + i;
       q.put(file, jpg.data);
       const dict = { ...d, '/Width': jpg.w, '/Height': jpg.h, '/Filter': '/DCTDecode' };
-      if (n === 1 || indexed) dict['/ColorSpace'] = '/DeviceRGB';
+      if (n !== 3) dict['/ColorSpace'] = '/DeviceRGB';
       dict['/BitsPerComponent'] = 8;
-      delete dict['/DecodeParms']; delete dict['/Length'];
+      delete dict['/DecodeParms']; delete dict['/Decode']; delete dict['/Length'];
       changed[key] = { stream: { datafile: file, dict } };
     } catch (e) { failed++; reason ||= String(e?.message || e).slice(0, 80); } // leave this picture as it is
   }
@@ -136,12 +140,14 @@ function findPictures(objs) {
   let other = 0; // pictures in a format we can't redo
   for (const key of Object.keys(objs)) {
     const d = objs[key].stream?.dict;
-    if (!d || d['/Subtype'] !== '/Image' || masks.has(key.slice(4)) || get(d['/ImageMask']) || d['/Decode'] || d['/SMaskInData']
-      || Array.isArray(get(d['/Mask'])) || dictOf(d['/SMask'])?.['/Matte']) continue;
+    if (!d || d['/Subtype'] !== '/Image' || masks.has(key.slice(4)) || get(d['/ImageMask'])) continue;
+    if (d['/SMaskInData'] || Array.isArray(get(d['/Mask'])) || dictOf(d['/SMask'])?.['/Matte']) { other++; continue; } // see-through in a way a JPEG can't be
     const cs = get(d['/ColorSpace']), indexed = Array.isArray(cs) && cs[0] === '/Indexed' ? { base: channels(cs[1]), lookup: cs[3] } : null;
     const n = indexed ? 1 : channels(cs), w = get(d['/Width']), h = get(d['/Height']), bits = get(d['/BitsPerComponent']);
-    if ((n === 1 || n === 3) && (bits === 8 || (n === 1 && (bits === 2 || bits === 4))) && w > 0 && h > 0 && w * h < 1e8) pics.push({ key, dict: d, w, h, n, bits, indexed, get });
-    else other++;
+    if (!(w > 0 && h > 0 && w * h < 1e8)) { other++; continue; }
+    // n is 0 when the picture needs the PDF viewer's decoder.
+    const easy = !d['/Decode'] && (n === 1 || n === 3) && (bits === 8 || (n === 1 && (bits === 2 || bits === 4)));
+    pics.push({ key, dict: d, w, h, n: easy ? n : 0, bits, indexed: easy && indexed, get });
   }
   return { pics, other };
 }
@@ -184,6 +190,82 @@ async function palette({ base, lookup }, bytes, where, objs, get) {
   return out;
 }
 
+// Any other format (JPEG 2000, JBIG2, fax, CMYK): put the picture alone in a tiny PDF and let the PDF viewer draw it.
+let viewer = null;
+const loadViewer = () => viewer ??= (async () => {
+  try {
+    // With a window it doesn't take this thread for its own and answer our messages.
+    self.window = self;
+    try { importScripts(PDFJS + 'pdf.worker.min.js', PDFJS + 'pdf.min.js'); } finally { delete self.window; }
+    return self.pdfjsLib;
+  } catch { viewer = null; throw new Error(LOAD_ERROR); }
+})();
+const canvases = {
+  create(width, height) { const canvas = new OffscreenCanvas(width, height); return { canvas, context: canvas.getContext('2d') }; },
+  reset(c, width, height) { c.canvas.width = width; c.canvas.height = height; },
+  destroy(c) { c.canvas.width = c.canvas.height = 0; c.canvas = c.context = null; },
+};
+
+async function drawn({ key, dict, w, h }, bytes, where, objs, side) {
+  const lib = await loadViewer();
+  const k = Math.min(1, side / Math.min(w, h), Math.sqrt(MAX_AREA / (w * h))), tw = Math.max(1, Math.round(w * k)), th = Math.max(1, Math.round(h * k));
+  const task = lib.getDocument({ data: alone(key, dict, tw, th, bytes, where, objs), canvasFactory: canvases, disableFontFace: true, isEvalSupported: false, stopAtErrors: true, verbosity: 0 });
+  try {
+    const page = await (await task.promise).getPage(1), c = canvases.create(tw, th);
+    await page.render({ canvasContext: c.context, viewport: page.getViewport({ scale: 1 }), canvasFactory: canvases, intent: 'print', background: 'rgba(0,0,0,0)' }).promise;
+    // Nothing drawn means it couldn't be read; never replace a picture with a blank one.
+    const dot = c.context.getImageData(tw >> 1, th >> 1, 1, 1).data;
+    if (!dot[3]) throw new Error('unreadable ' + [].concat(dict['/Filter'] ?? 'picture').join(' ').replace(/\//g, ''));
+    const src = c.canvas.transferToImageBitmap();
+    src.drawn = true;
+    return src;
+  } finally { await task.destroy(); }
+}
+
+// A one-page PDF holding just this picture and what it refers to (colour spaces, shared tables).
+function alone(key, dict, tw, th, bytes, where, objs) {
+  const ids = new Map(), todo = [], parts = [], at = [];
+  let size = 0;
+  const add = x => { const b = typeof x === 'string' ? Uint8Array.from(x, c => c.charCodeAt(0)) : x; parts.push(b); size += b.length; };
+  const id = ref => { if (!ids.has(ref)) { ids.set(ref, ids.size + 4); todo.push(ref); } return ids.get(ref) + ' 0 R'; };
+  const hex = b => '<' + b.map(c => c.toString(16).padStart(2, '0')).join('') + '>';
+  const write = v => {
+    if (Array.isArray(v)) return '[' + v.map(write).join(' ') + ']';
+    if (v && typeof v === 'object') return '<<' + Object.entries(v).map(([a, b]) => write(a) + ' ' + write(b)).join(' ') + '>>';
+    if (typeof v !== 'string') return String(v);
+    if (/^\d+ \d+ R$/.test(v)) return id(v);
+    if (v[0] === '/') return '/' + [...new TextEncoder().encode(v.slice(1))].map(c => /[\w.+-]/.test(String.fromCharCode(c)) ? String.fromCharCode(c) : '#' + c.toString(16).padStart(2, '0')).join('');
+    if (v.startsWith('b:')) return '<' + v.slice(2) + '>';
+    if (/^u:[\x20-\x7e]*$/.test(v)) return hex([...v.slice(2)].map(c => c.charCodeAt(0)));
+    throw new Error('unusual picture details');
+  };
+  const object = (n, text, data) => { at[n] = size; add(n + ' 0 obj\n' + text); if (data) { add('\nstream\n'); add(data); add('\nendstream'); } add('\nendobj\n'); };
+  const stream = (n, d, data) => object(n, write({ ...d, '/Length': data.length }), data);
+  add('%PDF-1.7\n');
+  const pick = { '/Type': '/XObject', '/Subtype': '/Image' };
+  for (const k of ['/Width', '/Height', '/ColorSpace', '/BitsPerComponent', '/Filter', '/DecodeParms', '/Decode']) if (dict[k] !== undefined) pick[k] = dict[k];
+  const draw = `q ${tw} 0 0 ${th} 0 0 cm /I Do Q`;
+  object(1, '<</Type/Catalog/Pages 2 0 R>>');
+  object(2, `<</Type/Pages/Count 1/Kids[3 0 R]/MediaBox[0 0 ${tw} ${th}]>>`);
+  const pic = id(key.slice(4)), content = id('content');
+  object(3, `<</Type/Page/Parent 2 0 R/Contents ${content}/Resources<</XObject<</I ${pic}>>>>>>`);
+  while (todo.length) {
+    const ref = todo.shift(), n = ids.get(ref), o = objs['obj:' + ref];
+    if (ref === 'content') stream(n, {}, Uint8Array.from(draw, c => c.charCodeAt(0)));
+    else if (o?.stream) {
+      const data = rawStream(bytes, where, 'obj:' + ref, objs);
+      if (!data) throw new Error('unusual file layout');
+      stream(n, 'obj:' + ref === key ? pick : o.stream.dict, data);
+    } else object(n, write(o?.value ?? null));
+  }
+  const xref = size;
+  add('xref\n0 ' + at.length + '\n0000000000 65535 f \n' + at.slice(1).map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size ${at.length}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
+  const out = new Uint8Array(size);
+  let p = 0;
+  for (const b of parts) { out.set(b, p); p += b.length; }
+  return out;
+}
+
 function fromPixels(data, parms, { w, h, n, bits, indexed, get }, colours) {
   if (indexed && !colours) return null;
   if (Array.isArray(parms)) parms = get(parms[0]);
@@ -220,7 +302,6 @@ function fromPixels(data, parms, { w, h, n, bits, indexed, get }, colours) {
 
 let canvas = null;
 async function shrink(src, w, h, side, quality) {
-  if (src.width !== w || src.height !== h) return null;
   const k = Math.min(1, side / Math.min(w, h), Math.sqrt(MAX_AREA / (w * h)));
   canvas ??= new OffscreenCanvas(1, 1);
   canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
