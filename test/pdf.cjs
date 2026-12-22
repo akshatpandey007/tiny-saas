@@ -154,7 +154,7 @@ function makePdf(text) {
   await add(pdf('big.pdf', big), pdf('t.pdf', makePdf('TTT')));
   await status.getByText('2 files, 2 pages').waitFor();
   d = await save('small', '', true);
-  await status.getByText('→').waitFor();
+  await status.getByText('Final size: ').waitFor();
   assert(d.data.length < big.length / 2, `${big.length} to ${d.data.length}`);
   assert.deepEqual(texts(d.data), ['TTT']);
   const light = d.data;
@@ -174,8 +174,10 @@ function makePdf(text) {
   await page.locator('#svsize').getByText('Try Smallest size').waitFor();
   assert.match(await page.locator('#svsize').textContent(), /^\d+ KB/);
   await page.getByLabel('Smallest size').check();
-  await page.locator('#svsize').getByText(/^\d+ KB → \d+ KB$/).waitFor();
+  await page.locator('#svsize').getByText(/^Final size: \d+ KB$/).waitFor();
+  const shown = await page.locator('#svsize').textContent();
   const smaller = await download(() => page.click('#svok'));
+  assert.equal(shown, `Final size: ${Math.round(smaller.data.length / 1000)} KB`);
   assert(smaller.data.length < light.length * .8, `${light.length} to ${smaller.data.length}`);
   assert.deepEqual(texts(smaller.data), ['TTT']);
   await page.locator('#svdlg').waitFor({ state: 'hidden' });
@@ -218,7 +220,7 @@ function makePdf(text) {
   await ph.click('#savebtn');
   await ph.evaluate(() => { builds = 0; });
   await ph.check('#svsmall');
-  await ph.locator('#svsize').getByText('→').waitFor();
+  await ph.locator('#svsize').getByText('Final size: ').waitFor();
   await ph.click('#svview');
   await ph.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
   assert.match(await ph.locator('#edsub').textContent(), /^Final PDF · \d/);

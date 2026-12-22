@@ -605,7 +605,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   let items = [], nextId = 1, busy = false, pwTarget = null;
 
   const say = (t, cls = '') => { msg.textContent = t; msg.className = 'msg ' + cls; };
-  const kb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  // Counted in thousands, as iPhone and Mac show file sizes.
+  const kb = n => n < 999500 ? Math.max(1, Math.round(n / 1000)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
   function download(name, blob) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
@@ -910,7 +911,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     svsize.className = done?.before ? 'ok' : '';
     svsize.textContent = problem ? 'Couldn\u2019t compress it.'
       : !done ? making?.step?.startsWith('Picture') ? 'Compressing\u2026 ' + making.step.toLowerCase() : 'Compressing\u2026'
-      : done.before ? kb(done.before) + ' \u2192 ' + now
+      : done.before ? 'Final size: ' + now
       : now + '. ' + (done.tryHarder ? 'Already well compressed. Try Smallest size.' : done.note);
   }
 
@@ -952,7 +953,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         ready.locked = { pw, out: r.out };
       }
       const out = pw ? ready.locked.out : ready.out, file = new File([out], filename, { type: 'application/pdf' });
-      const about = (pw ? ' It opens with your new password.' : '') + (ready.note ? ' ' + ready.note : ready.before ? ' ' + kb(ready.before) + ' \u2192 ' + kb(out.length) + '.' : '');
+      const about = (pw ? ' It opens with your new password.' : '') + (ready.note ? ' ' + ready.note : ready.before ? ' Final size: ' + kb(out.length) + '.' : '');
       if (canShare && inApp) {
         toast('Tap \u201cSave to Files\u201d on the next screen');
         svReset(); // the share screen can stay open for long, so don't look busy meanwhile
