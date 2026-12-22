@@ -23,7 +23,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:8787';
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await savedWith('update.js');
   await page.waitForTimeout(1000);
-  const apps = /^(pdf|engine)|vendor\/(qpdf|pdfjs)/;
+  const apps = /^(pdf|engine|cards)|vendor\/(qpdf|pdfjs)/;
   assert.deepEqual(seen.filter(u => apps.test(u)), []);
   assert.deepEqual((await saved()).filter(u => apps.test(u)), []);
 
