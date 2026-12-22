@@ -285,7 +285,7 @@ function makePdf(text) {
     await page.locator('#pvstage [data-sharp]').waitFor();
     await page.press('#pvstage', 'Enter');
   };
-  const keep = async () => { await page.click('#pvedit'); await page.locator('#pvsub').getByText('Hold the page').waitFor(); await page.click('#pvclose'); }; // the tick, then Close
+  const keep = async () => { await page.click('#pvedit'); await page.locator('#pvsub').getByText('Hold to edit').waitFor(); await page.click('#pvclose'); }; // the tick, then Close
   const lines = () => page.locator('.line').evaluateAll(a => a.map(b => b.getAttribute('aria-label').slice(8)));
   const change = async (from, to) => { await page.getByRole('button', { name: 'Change: ' + from, exact: true }).press('Enter'); assert.equal(await page.inputValue('#pvtext'), from); await page.fill('#pvtext', to); };
   await page.setInputFiles('#pick', pdf('letter.pdf', makePdf('Before')));
@@ -299,6 +299,26 @@ function makePdf(text) {
   const picked = () => page.evaluate(() => getSelection().toString().trim()), copied = () => page.evaluate(() => navigator.clipboard.readText());
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const sheet = await page.locator('.pvpage').boundingBox();
+  // While not editing, text can be selected and copied, and nothing else on the screen.
+  await page.locator('.words p').waitFor();
+  const word = await page.locator('.words p').boundingBox(), onWord = [word.x + word.width / 2, word.y + word.height / 2];
+  await page.mouse.dblclick(...onWord);
+  await page.click('#pvcopy');
+  assert.equal(await copied(), 'Before');
+  await page.evaluate(() => { getSelection().removeAllRanges(); return navigator.clipboard.writeText(''); });
+  await page.locator('#pvbar').waitFor({ state: 'hidden' });
+  await page.mouse.move(...onWord); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up(); // holding it selects, and doesn't edit
+  assert.equal(await picked(), 'Before');
+  assert(await page.locator('#pvedit').isHidden());
+  await page.click('#pvcopy');
+  assert.equal(await copied(), 'Before');
+  await page.click('#pvgo'); // edits that line
+  assert.equal(await page.inputValue('#pvtext'), 'Before');
+  await page.click('#pvclose');
+  await page.locator('.words p').waitFor();
+  await page.evaluate(() => getSelection().selectAllChildren(document.getElementById('pvdlg')));
+  assert.equal(await picked(), 'Before');
+  await page.evaluate(() => getSelection().removeAllRanges());
   await page.mouse.move(sheet.x + 50, sheet.y + 50); await page.mouse.down(); await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(500);
   assert(await page.locator('#pvedit').isHidden()); // a tap does nothing
   await page.mouse.down(); await page.locator('#pvedit').waitFor(); await page.mouse.up();
@@ -311,7 +331,7 @@ function makePdf(text) {
   await page.press('#pvtext', 'Enter');
   await page.getByRole('button', { name: 'Change: Gone', exact: true }).waitFor();
   await page.click('#pvclose'); // Cancel
-  await page.locator('#pvsub').getByText('Hold the page').waitFor();
+  await page.locator('#pvsub').getByText('Hold to edit').waitFor();
   await page.focus('#pvstage'); await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Change: Before', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Copy all' }).click();
