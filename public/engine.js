@@ -43,8 +43,8 @@ async function run(args, files) {
 // ---------- compress ----------
 // Shrinks the pictures inside a PDF and packs the rest tighter. Text and drawings are untouched.
 // side: longest allowed short edge (1240 is about 150 dpi on A4). light: bytes per pixel that are not worth redoing.
-const LEVELS = { good: { side: 1240, quality: 0.65, light: 0.12 }, smallest: { side: 900, quality: 0.4, light: 0.04, harder: { side: 760, quality: 0.3 } } };
-// harder: used for a picture that would otherwise stay above 60% of its size.
+const LEVELS = { good: { side: 1240, quality: 0.65, light: 0.12 }, smallest: { side: 720, quality: 0.22, light: 0.01, harder: { side: 620, quality: 0.18 } } };
+// harder: used for a picture that would otherwise stay above 40% of its size.
 const MAX_AREA = 12e6, SKIP_BELOW = 10240;
 
 async function compress(bytes, enc, level, tell) {
@@ -61,22 +61,28 @@ async function compress(bytes, enc, level, tell) {
     list = readList(q, bytes);
   }
   const { head, objs, where } = list, changed = {};
-  const { pics, other } = findPictures(objs);
+  const { pics, left } = findPictures(objs);
+  // What stays as it is, in bytes by cause, to explain a small gain.
+  const rest = {}, stays = (why, size) => { rest[why] = (rest[why] ?? 0) + size; };
+  for (const [key, why] of left) stays(why, rawStream(bytes, where, key, objs)?.length ?? 0);
+  const other = left.filter(([, why]) => why !== LAYER).length;
   let kept = 0, failed = 0, reason = '';
   for (let i = 0; i < pics.length; i++) {
     tell('Picture ' + (i + 1) + ' of ' + pics.length);
     const { key, dict: d, w, h, n, bits, indexed, get } = pics[i];
+    let size = 0;
     try {
       const data = rawStream(bytes, where, key, objs);
       if (!data) throw new Error('unusual file layout');
-      if (data.length < SKIP_BELOW) continue;
+      size = data.length;
+      if (size < SKIP_BELOW) continue;
       let filter = get(d['/Filter']);
       if (Array.isArray(filter)) filter = filter.length === 1 ? filter[0] : 'several';
       const easy = n > 0, isJpeg = easy && filter === '/DCTDecode';
       // Already as light as we would make it.
-      if ((isJpeg || filter === '/JPXDecode') && Math.min(w, h) <= side && data.length < w * h * light) { kept++; continue; }
+      if ((isJpeg || filter === '/JPXDecode') && Math.min(w, h) <= side && data.length < w * h * light) { kept++; stays(TIGHT, size); continue; }
       // Black and white pages only get blurry at this level, not smaller.
-      if (level === 'good' && bits === 1) { kept++; continue; }
+      if (level === 'good' && bits === 1) { kept++; stays(TIGHT, size); continue; }
       let src;
       if (isJpeg) src = await createImageBitmap(bareJpeg(data));
       else if (easy && filter === '/FlateDecode') src = await fromPixels(await inflate(data), get(d['/DecodeParms']), pics[i], indexed && await palette(indexed, bytes, where, objs, get));
@@ -85,10 +91,11 @@ async function compress(bytes, enc, level, tell) {
       try {
         if (easy && !src.drawn && (src.width !== w || src.height !== h)) throw new Error('wrong picture size');
         jpg = await shrink(src, src.width, src.height, side, quality);
-        if (harder && jpg?.data.length > data.length * 0.6) jpg = await shrink(src, src.width, src.height, harder.side, harder.quality) ?? jpg;
+        if (harder && jpg?.data.length > data.length * 0.4) jpg = await shrink(src, src.width, src.height, harder.side, harder.quality) ?? jpg;
       } finally { src.close(); }
-      if (!jpg) { failed++; continue; }
-      if (jpg.data.length > data.length * 0.9) { kept++; continue; }
+      if (!jpg) throw new Error('couldn\u2019t be redone');
+      // Black and white pages lose the most sharpness, so only for a big gain.
+      if (jpg.data.length > size * (bits === 1 ? 0.5 : 0.9)) { kept++; stays(TIGHT, size); continue; }
       const file = '/new' + i;
       q.put(file, jpg.data);
       const dict = { ...d, '/Width': jpg.w, '/Height': jpg.h, '/Filter': '/DCTDecode' };
@@ -96,7 +103,7 @@ async function compress(bytes, enc, level, tell) {
       dict['/BitsPerComponent'] = 8;
       delete dict['/DecodeParms']; delete dict['/Decode']; delete dict['/Length'];
       changed[key] = { stream: { datafile: file, dict } };
-    } catch (e) { failed++; reason ||= String(e?.message || e).slice(0, 80); } // leave this picture as it is
+    } catch (e) { const why = String(e?.message || e).slice(0, 80); failed++; reason ||= why; stays(why, size); } // leave this picture as it is
   }
   tell('Finishing\u2026');
   const extra = [];
@@ -107,7 +114,9 @@ async function compress(bytes, enc, level, tell) {
   const code = q.call(['/in.pdf', ...extra, '--object-streams=generate', ...enc, '/out.pdf']);
   if (!worked(code)) throw new Error('Couldn\u2019t compress this file.');
   const out = q.FS.readFile('/out.pdf'), before = bytes.length, worth = out.length < before * 0.98;
-  return { out: worth || enc.length ? out : bytes, before, after: worth ? out.length : 0, kept, failed: failed + other, reason };
+  // Name the biggest cause when it is most of what remains.
+  const [why, most] = Object.entries(rest).sort((a, b) => b[1] - a[1])[0] ?? [];
+  return { out: worth || enc.length ? out : bytes, rest: worth && most > out.length / 2 ? why : '', before, after: worth ? out.length : 0, kept, failed: failed + other, reason };
 }
 
 // Reads the PDF's structure once: every object, and where each one starts in the file.
@@ -123,6 +132,7 @@ function readList(q, bytes) {
   return { head, objs, where };
 }
 
+const TIGHT = 'already tightly packed', LAYER = 'see-through layers';
 function findPictures(objs) {
   const dictOf = ref => objs['obj:' + ref]?.stream?.dict;
   const get = v => typeof v === 'string' && /^\d+ \d+ R$/.test(v) ? objs['obj:' + v]?.value ?? v : v;
@@ -137,19 +147,20 @@ function findPictures(objs) {
   const masks = new Set();
   for (const o of Object.values(objs)) for (const k of ['/SMask', '/Mask']) { const v = o.stream?.dict?.[k]; if (typeof v === 'string') masks.add(v); }
   const pics = [];
-  let other = 0; // pictures in a format we can't redo
+  const left = []; // pictures we can't redo, and why
   for (const key of Object.keys(objs)) {
     const d = objs[key].stream?.dict;
-    if (!d || d['/Subtype'] !== '/Image' || masks.has(key.slice(4)) || get(d['/ImageMask'])) continue;
-    if (d['/SMaskInData'] || Array.isArray(get(d['/Mask'])) || dictOf(d['/SMask'])?.['/Matte']) { other++; continue; } // see-through in a way a JPEG can't be
+    if (!d || d['/Subtype'] !== '/Image') continue;
+    if (masks.has(key.slice(4)) || get(d['/ImageMask'])) { left.push([key, LAYER]); continue; }
+    if (d['/SMaskInData'] || Array.isArray(get(d['/Mask'])) || dictOf(d['/SMask'])?.['/Matte']) { left.push([key, 'see-through pictures']); continue; } // see-through in a way a JPEG can't be
     const cs = get(d['/ColorSpace']), indexed = Array.isArray(cs) && cs[0] === '/Indexed' ? { base: channels(cs[1]), lookup: cs[3] } : null;
     const n = indexed ? 1 : channels(cs), w = get(d['/Width']), h = get(d['/Height']), bits = get(d['/BitsPerComponent']);
-    if (!(w > 0 && h > 0 && w * h < 1e8)) { other++; continue; }
+    if (!(w > 0 && h > 0 && w * h < 1e8)) { left.push([key, 'unusual picture size']); continue; }
     // n is 0 when the picture needs the PDF viewer's decoder.
     const easy = !d['/Decode'] && (n === 1 || n === 3) && (bits === 8 || (n === 1 && (bits === 2 || bits === 4)));
     pics.push({ key, dict: d, w, h, n: easy ? n : 0, bits, indexed: easy && indexed, get });
   }
-  return { pics, other };
+  return { pics, left };
 }
 
 // One stream's bytes straight from the file, without copying. Null if anything looks unusual.

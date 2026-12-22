@@ -954,7 +954,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const now = done && kb(done.out.length);
     svsize.className = done?.before ? 'ok' : '';
     svsize.textContent = !done ? making?.step?.startsWith('Picture') ? 'Compressing\u2026 ' + making.step.toLowerCase() : 'Compressing\u2026'
-      : done.before ? 'Final size: ' + now
+      : done.before ? 'Final size: ' + now + (done.rest ? '. Most of it can\u2019t shrink: ' + done.rest + '.' : '')
       : now + '. ' + (done.tryHarder ? 'Already well compressed. Try Smallest size.' : done.note);
   }
 
@@ -1044,7 +1044,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       const r = await ask({ compress: bytes, enc: [], level: small }, tell, give);
       const note = r.after ? '' : r.failed > r.kept ? 'Its pictures couldn\u2019t be made smaller' + (r.reason ? ' (' + r.reason + ').' : ': their format isn\u2019t supported.')
         : 'It was already as small as it gets.';
-      return { out: r.out, before: r.after ? r.before : 0, note, tryHarder: !r.after && small === 'good' && r.kept > 0 };
+      return { out: r.out, before: r.after ? r.before : 0, rest: r.rest, note, tryHarder: !r.after && small === 'good' && r.kept > 0 };
     } catch (err) {
       if (err.memory) throw new Error('This file is too big to compress on this device. Untick Compress and save it as it is.');
       throw err;
