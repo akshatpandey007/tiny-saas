@@ -4,7 +4,7 @@ Small personal web apps, served at `apps.akshatpandey.site`, one path per app.
 
 | Path | App |
 |---|---|
-| `/pdf` | Unlock, merge, rename and protect PDFs, edit their pages, and scan with the camera, all in the browser |
+| `/pdf` | Unlock, merge, compress, rename and protect PDFs, edit their pages, and scan with the camera, all in the browser |
 
 Everything is static: no server code, framework or build step. Each page is one HTML file with its CSS and JS inline, so it loads in a single request.
 

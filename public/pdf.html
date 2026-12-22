@@ -146,6 +146,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 .adjrow button{min-height:46px;background:#24262a;color:#f2f2f3;font-size:15px}
 .adjrow .danger{color:#ff8a80}
 @media(prefers-reduced-motion:reduce){.row.moving,.pg.moving,.thumb{transition:none}.flash.go{animation:none}}
+#svdlg .actions button{flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px;text-wrap:balance}
+#svcancel{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -210,9 +212,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   </div>
   <p class="err" id="sverr" role="alert"></p>
   <div class="actions">
-    <button class="quiet" type="button" id="svcancel">Cancel</button>
+    <button class="quiet" type="button" id="svsmall">Compress &amp; save</button>
     <button class="primary" type="button" id="svok">Save</button>
   </div>
+  <button class="quiet" type="button" id="svcancel">Cancel</button>
 </dialog>
 
 <dialog id="eddlg" class="editor" aria-labelledby="edtitle">
@@ -775,7 +778,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   $('pwcancel').addEventListener('click', () => { pwin.value = ''; pwTarget = null; pwAfter = null; hide(pwdlg); });
   pwdlg.addEventListener('close', () => { pwin.value = ''; hideSecret(pwin); });
 
-  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok');
+  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall');
+  let svRun = 0; // changes when the dialog closes, so a cancelled save stops
+  const svReset = () => { svok.disabled = svsmall.disabled = false; svok.textContent = 'Save'; svsmall.textContent = 'Compress & save'; };
   saveBtn.addEventListener('click', () => {
     if (!items.length || items.some(i => i.locked)) return;
     const multi = items.length > 1;
@@ -784,7 +789,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     svname.value = base(items[0].name) + (multi ? '-merged' : items[0].edited ? '-edited' : items[0].unlocked ? '-unlocked' : '');
     newpw.value = ''; hideSecret(newpw);
     setPwBox(false);
-    sverr.textContent = ''; svok.disabled = false; svok.textContent = 'Save';
+    sverr.textContent = ''; svReset();
     show(svdlg);
   });
   function setPwBox(on) {
@@ -795,39 +800,164 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
   $('addpw').addEventListener('click', () => { const on = $('newpwbox').hidden; setPwBox(on); if (on) newpw.focus(); sverr.textContent = ''; });
   $('svcancel').addEventListener('click', () => hide(svdlg));
-  svdlg.addEventListener('close', () => { newpw.value = ''; hideSecret(newpw); });
+  svdlg.addEventListener('close', () => { svRun++; newpw.value = ''; hideSecret(newpw); });
 
-  svok.addEventListener('click', async () => {
+  svok.addEventListener('click', () => save(svok, false));
+  svsmall.addEventListener('click', () => save(svsmall, true));
+  async function save(btn, small) {
     let name = svname.value.trim().replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').slice(0, 200);
     if (!name) { sverr.textContent = 'Give the file a name.'; svname.focus(); return; }
     const wantPw = !$('newpwbox').hidden;
     const pw = newpw.value;
     if (wantPw && !pw) { sverr.textContent = 'Type a password, or cancel and save without one.'; newpw.focus(); return; }
-    svok.disabled = true; sverr.textContent = ''; svok.textContent = items.length > 1 ? 'Merging\u2026' : 'Preparing\u2026';
+    const run = ++svRun, stopped = () => run !== svRun;
+    svok.disabled = svsmall.disabled = true; sverr.textContent = ''; btn.textContent = items.length > 1 ? 'Merging\u2026' : 'Preparing\u2026';
     try {
       const files = {};
       let args;
       const enc = wantPw ? ['--encrypt', pw, pw, '256', '--'] : [];
+      const lock = small ? [] : enc; // when compressing, the password goes on last
       if (items.length === 1) {
         files['/f0.pdf'] = items[0].bytes;
-        args = ['/f0.pdf', ...(wantPw ? enc : ['--decrypt']), '/out.pdf'];
+        args = ['/f0.pdf', ...(lock.length ? lock : ['--decrypt']), '/out.pdf'];
       } else {
         args = ['--empty', '--pages'];
         items.forEach((it, i) => { files['/f' + i + '.pdf'] = it.bytes; args.push('/f' + i + '.pdf', '1-z'); });
-        args.push('--', ...enc, '/out.pdf');
+        args.push('--', ...lock, '/out.pdf');
       }
-      const r = await qpdf(args, files);
-      if (!r.out || !r.out.length) { sverr.textContent = explain(r.err); svok.disabled = false; svok.textContent = 'Save'; return; }
+      let r = await qpdf(args, files), sizes = '';
+      if (stopped()) return;
+      if (small && r.out?.length) {
+        const before = r.out.length;
+        const less = await compress(r.out, t => { btn.textContent = t; }, stopped);
+        if (stopped()) return;
+        const worth = less && less.length < before * 0.98;
+        if (worth) r.out = less;
+        sizes = worth ? ' ' + kb(before) + ' \u2192 ' + kb(less.length) + '.' : ' It was already as small as it gets.';
+        if (wantPw) r = await qpdf(['/f0.pdf', ...enc, '/out.pdf'], { '/f0.pdf': r.out });
+        if (stopped()) return;
+      }
+      if (!r.out || !r.out.length) { sverr.textContent = explain(r.err); svReset(); return; }
       const filename = name + '.pdf';
-      svok.textContent = 'Saving\u2026';
+      btn.textContent = 'Saving\u2026';
       download(filename, new Blob([r.out], { type: 'application/pdf' }));
       hide(svdlg);
-      say('Saved ' + filename + (wantPw ? ', protected with your new password.' : '.'), 'ok');
+      say('Saved ' + filename + (wantPw ? ', protected with your new password.' : '.') + sizes, 'ok');
     } catch (err) {
-      sverr.textContent = String(err?.message || err).slice(0, 160);
+      if (!stopped()) { sverr.textContent = String(err?.message || err).slice(0, 160); svReset(); }
     }
-    svok.disabled = false; svok.textContent = 'Save';
-  });
+  }
+
+  // ---------- compress ----------
+  // Shrinks the pictures inside a PDF and packs the rest tighter. Text and drawings are untouched.
+  // About 150 dpi for a picture that fills an A4 page.
+  const SHORT_SIDE = 1240, MAX_AREA = 12e6, QUALITY = 0.65, SKIP_BELOW = 10240;
+
+  async function compress(bytes, tell, stopped) {
+    const m = await createQpdf({ locateFile: () => QPDF + 'qpdf.wasm', thisProgram: 'qpdf' });
+    const FS = m.FS;
+    const call = (...args) => { let c; try { c = m.callMain(args); } catch (e) { c = typeof e?.status === 'number' ? e.status : 2; } return c === 0 || c === 3; };
+    const json = path => JSON.parse(new TextDecoder().decode(FS.readFile(path))).qpdf;
+    FS.writeFile('/in.pdf', bytes);
+    tell('Compressing\u2026');
+    await new Promise(r => setTimeout(r, 30)); // let the button text show
+    if (!call('--json=2', '--json-key=qpdf', '--json-stream-data=none', '/in.pdf', '/all.json')) return null;
+    const [head, objs] = json('/all.json');
+    FS.unlink('/all.json');
+    const dictOf = ref => objs['obj:' + ref]?.stream?.dict;
+    const get = v => typeof v === 'string' && /^\d+ \d+ R$/.test(v) ? objs['obj:' + v]?.value ?? v : v;
+    const channels = cs => {
+      cs = get(cs);
+      if (Array.isArray(cs) && cs.length === 1) cs = cs[0];
+      if (cs === '/DeviceRGB') return 3;
+      if (cs === '/DeviceGray') return 1;
+      return Array.isArray(cs) && cs[0] === '/ICCBased' ? get(dictOf(cs[1])?.['/N']) : 0;
+    };
+    // Transparency masks hold exact values, so leave them alone.
+    const masks = new Set();
+    for (const o of Object.values(objs)) for (const k of ['/SMask', '/Mask']) { const v = o.stream?.dict?.[k]; if (typeof v === 'string') masks.add(v); }
+    const pics = Object.keys(objs).filter(k => {
+      const d = objs[k].stream?.dict, ref = k.slice(4);
+      return d && d['/Subtype'] === '/Image' && !masks.has(ref) && !get(d['/ImageMask']) && !d['/Decode'] && !d['/SMaskInData']
+        && !Array.isArray(get(d['/Mask'])) && !dictOf(d['/SMask'])?.['/Matte']
+        && get(d['/BitsPerComponent']) === 8 && [1, 3].includes(channels(d['/ColorSpace']));
+    });
+    // Reads one picture's data, still packed ('none') or unpacked to JPEG or plain pixels ('generalized').
+    const read = (ref, level) => {
+      if (!call('--json=2', '--json-key=qpdf', '--json-object=' + ref.replace(/ (\d+) R/, ',$1'), '--json-stream-data=file', '--json-stream-prefix=/pic', '--decode-level=' + level, '/in.pdf', '/one.json')) return null;
+      const st = json('/one.json')[1]['obj:' + ref].stream, data = FS.readFile(st.datafile);
+      FS.unlink(st.datafile); FS.unlink('/one.json');
+      let f = get(st.dict['/Filter']);
+      if (Array.isArray(f)) f = f.length > 1 ? 'several' : f[0];
+      return { data, filter: f };
+    };
+    const changed = {};
+    for (let i = 0; i < pics.length; i++) {
+      if (pics.length > 1) tell('Picture ' + (i + 1) + ' of ' + pics.length);
+      await new Promise(r => setTimeout(r));
+      if (stopped()) return null;
+      const key = pics[i], ref = key.slice(4), d = objs[key].stream.dict;
+      try {
+        let pic = read(ref, 'none');
+        const size = pic?.data.length;
+        if (!size || size < SKIP_BELOW) continue;
+        if (pic.filter !== '/DCTDecode') pic = read(ref, 'generalized');
+        const n = channels(d['/ColorSpace']);
+        const jpg = await shrink(pic, get(d['/Width']), get(d['/Height']), n);
+        if (!jpg || jpg.data.length > size * 0.9) continue;
+        const file = '/new' + i;
+        FS.writeFile(file, jpg.data);
+        const dict = { ...d, '/Width': jpg.w, '/Height': jpg.h, '/Filter': '/DCTDecode' };
+        if (n === 1) dict['/ColorSpace'] = '/DeviceRGB';
+        delete dict['/DecodeParms']; delete dict['/Length'];
+        changed[key] = { stream: { datafile: file, dict } };
+      } catch { /* leave this picture as it is */ }
+    }
+    const extra = [];
+    if (Object.keys(changed).length) {
+      FS.writeFile('/new.json', JSON.stringify({ qpdf: [head, changed] }));
+      extra.push('--update-from-json=/new.json');
+    }
+    tell('Finishing\u2026');
+    await new Promise(r => setTimeout(r, 30));
+    return call('/in.pdf', ...extra, '--object-streams=generate', '--recompress-flate', '--compression-level=9', '/out.pdf') ? FS.readFile('/out.pdf') : null;
+  }
+
+  async function shrink({ data, filter }, w, h, n) {
+    let src;
+    if (filter === '/DCTDecode') src = await createImageBitmap(new Blob([bareJpeg(data)], { type: 'image/jpeg' }));
+    else if (!filter && data.length >= w * h * n) {
+      const px = new ImageData(w, h);
+      for (let i = 0, o = 0; o < px.data.length; i += n, o += 4) {
+        px.data[o] = data[i]; px.data[o + 1] = data[n === 3 ? i + 1 : i]; px.data[o + 2] = data[n === 3 ? i + 2 : i]; px.data[o + 3] = 255;
+      }
+      src = await createImageBitmap(px);
+    } else return null;
+    const c = document.createElement('canvas');
+    try {
+      if (src.width !== w || src.height !== h) return null;
+      const k = Math.min(1, SHORT_SIDE / Math.min(w, h), Math.sqrt(MAX_AREA / (w * h)));
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(src, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', QUALITY));
+      return blob?.type === 'image/jpeg' ? { data: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height } : null;
+    } finally { src.close(); c.width = c.height = 0; }
+  }
+
+  // PDF viewers ignore a photo's own rotation tag and colour profile, but browsers apply them. Drop both.
+  function bareJpeg(b) {
+    const keep = [b.subarray(0, 2)];
+    let p = 2;
+    while (p + 4 <= b.length && b[p] === 0xff && b[p + 1] !== 0xda) {
+      const end = p + 2 + (b[p + 2] << 8 | b[p + 3]);
+      if (b[p + 1] !== 0xe1 && b[p + 1] !== 0xe2) keep.push(b.subarray(p, end));
+      p = end;
+    }
+    keep.push(b.subarray(p));
+    return new Blob(keep);
+  }
 
   // ---------- long-press a file row to edit its pages ----------
   function longPress(e, li, it) {

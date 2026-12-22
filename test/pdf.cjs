@@ -79,12 +79,12 @@ function makePdf(text) {
   const add = (...files) => page.setInputFiles('#pick', files);
   const shot = async n => { if (process.env.SHOT) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOT}-${n}.png` }); } };
   const unlock = async (n, password) => { await row(n).locator('.lock').click(); await page.fill('#pwin', password); await page.click('#pwok'); };
-  const save = async (name, password) => {
+  const save = async (name, password, button = '#svok') => {
     await saveBtn.click();
     if (name) await page.fill('#svname', name);
     if (password) { await page.click('#addpw'); await page.fill('#newpw', password); }
     await shot('save');
-    const d = await download(() => page.click('#svok'));
+    const d = await download(() => page.click(button));
     await page.locator('#svdlg').waitFor({ state: 'hidden' });
     return d;
   };
@@ -130,6 +130,28 @@ function makePdf(text) {
   assert.notEqual(q.callMain(['--decrypt', '/r', '/t']), 0);
   assert.equal(q.callMain(['--decrypt', '--password=new pw', '/r', '/t']), 0);
   assert.deepEqual(texts(Buffer.from(q.FS.readFile('/t'))), ['AAA', 'CCC', 'BBB']);
+  await clear();
+
+  // Compress and save: pictures shrink, text stays text, and a password can be added too.
+  const big = Buffer.from(await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 2000; c.height = 2600;
+    const x = c.getContext('2d');
+    for (let i = 0; i < 4000; i++) { x.fillStyle = `hsl(${i * 7} 70% 50%)`; x.fillRect((i * 131) % 2000, (i * 373) % 2600, 60, 60); }
+    const jpeg = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', .98))).arrayBuffer());
+    const out = Scan.jpegsToPdf([{ jpeg, w: 2000, h: 2600 }]);
+    let s = ''; for (const b of out) s += String.fromCharCode(b);
+    return btoa(s);
+  }), 'base64');
+  await add(pdf('big.pdf', big), pdf('t.pdf', makePdf('TTT')));
+  await status.getByText('2 files, 2 pages').waitFor();
+  d = await save('small', '', '#svsmall');
+  await status.getByText('→').waitFor();
+  assert(d.data.length < big.length / 2, `${big.length} to ${d.data.length}`);
+  assert.deepEqual(texts(d.data), ['TTT']);
+  d = await save('small', 'pw', '#svsmall');
+  q.FS.writeFile('/r', d.data);
+  assert.notEqual(q.callMain(['--decrypt', '/r', '/t']), 0);
+  assert.equal(q.callMain(['--decrypt', '--password=pw', '/r', '/t']), 0);
   await clear();
 
   // Page editor: see thumbnails, move a page and delete one.
