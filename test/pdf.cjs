@@ -79,13 +79,14 @@ function makePdf(text) {
   const add = (...files) => page.setInputFiles('#pick', files);
   const shot = async n => { if (process.env.SHOT) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOT}-${n}.png` }); } };
   const unlock = async (n, password) => { await row(n).locator('.lock').click(); await page.fill('#pwin', password); await page.click('#pwok'); };
-  const save = async (name, password, button = '#svok') => {
+  const save = async (name, password, small) => {
     await saveBtn.click();
     assert.match(await page.locator('#svsub').textContent(), /^(.+\.pdf|\d+ files) \([\d.]+\s(KB|MB)\)/);
     if (name) await page.fill('#svname', name);
-    if (password) { await page.click('#addpw'); await page.fill('#newpw', password); }
+    if (password) { await page.check('#addpw'); await page.fill('#newpw', password); }
+    if (small) await page.check('#svsmall');
     await shot('save');
-    const d = await download(() => page.click(button));
+    const d = await download(() => page.click('#svok'));
     await page.locator('#svdlg').waitFor({ state: 'hidden' });
     return d;
   };
@@ -145,15 +146,47 @@ function makePdf(text) {
   }), 'base64');
   await add(pdf('big.pdf', big), pdf('t.pdf', makePdf('TTT')));
   await status.getByText('2 files, 2 pages').waitFor();
-  d = await save('small', '', '#svsmall');
+  d = await save('small', '', true);
   await status.getByText('→').waitFor();
   assert(d.data.length < big.length / 2, `${big.length} to ${d.data.length}`);
   assert.deepEqual(texts(d.data), ['TTT']);
-  d = await save('small', 'pw', '#svsmall');
+  d = await save('small', 'pw', true);
   q.FS.writeFile('/r', d.data);
   assert.notEqual(q.callMain(['--decrypt', '/r', '/t']), 0);
   assert.equal(q.callMain(['--decrypt', '--password=pw', '/r', '/t']), 0);
   await clear();
+
+  // iPhone: Save and Copy open the share screen with the finished file. Closing it keeps the dialog open.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOT ? 2 : 1, colorScheme: 'dark', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
+  await phone.addInitScript(() => {
+    window.shared = []; window.answers = [];
+    navigator.canShare = () => true;
+    navigator.share = async d => { const a = window.answers.shift(); if (a) throw new DOMException('', a); window.shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); };
+  });
+  const ph = await phone.newPage();
+  ph.setDefaultTimeout(8000);
+  ph.on('pageerror', e => problems.push(String(e)));
+  await ph.goto(BASE + '/pdf');
+  await ph.setInputFiles('#pick', pdf('i.pdf', makePdf('III')));
+  await ph.locator('#msg').getByText('1 page.').waitFor();
+  await ph.click('#savebtn');
+  if (process.env.SHOT) await ph.screenshot({ path: process.env.SHOT + '-phone.png' });
+  await ph.evaluate(() => { answers = ['NotAllowedError', 'AbortError']; });
+  await ph.click('#svcopy');
+  await ph.locator('.toast').getByText('Tap Copy once more').waitFor();
+  if (process.env.SHOT) { await ph.check('#svsmall'); await ph.check('#addpw'); await ph.screenshot({ path: process.env.SHOT + '-phone2.png' }); await ph.uncheck('#svsmall'); await ph.uncheck('#addpw'); }
+  await ph.click('#svcopy');
+  await ph.waitForFunction(() => !answers.length && !document.querySelector('#svok').disabled);
+  assert(await ph.locator('#svdlg').isVisible());
+  await ph.click('#svok');
+  await ph.locator('#msg').getByText('Done with i.pdf').waitFor();
+  const [sent] = await ph.evaluate(() => shared);
+  assert.deepEqual(sent.slice(0, 2), ['i.pdf', 'application/pdf']);
+  assert(sent[2] > 300);
+  await ph.click('#savebtn');
+  await ph.click('#svclose');
+  assert(!await ph.locator('#svdlg').isVisible());
+  await phone.close();
 
   // Page editor: see thumbnails, move a page and delete one.
   await add(pdf('m.pdf', merged));
