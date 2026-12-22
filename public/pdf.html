@@ -20,54 +20,6 @@
   };
 })();
 </script>
-<script>
-// Runs before the first paint so the wrong theme never flashes. No saved choice: follow the device.
-(() => {
-  const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
-  const saved = () => { try { return localStorage.theme; } catch {} };
-  const apply = () => { root.dataset.theme = saved() || (sys.matches ? 'dark' : 'light'); };
-  apply();
-  sys.onchange = apply;
-  addEventListener('storage', apply);
-  window.flipTheme = () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    try { localStorage.theme = next; } catch {}
-  };
-})();
-</script>
-<script>
-// Runs before the first paint so the wrong theme never flashes. No saved choice: follow the device.
-(() => {
-  const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
-  const saved = () => { try { return localStorage.theme; } catch {} };
-  const apply = () => { root.dataset.theme = saved() || (sys.matches ? 'dark' : 'light'); };
-  apply();
-  sys.onchange = apply;
-  addEventListener('storage', apply);
-  window.flipTheme = () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    try { localStorage.theme = next; } catch {}
-  };
-})();
-</script>
-<script>
-// Runs before the first paint so the wrong theme never flashes. No saved choice: follow the device.
-(() => {
-  const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
-  const saved = () => { try { return localStorage.theme; } catch {} };
-  const apply = () => { root.dataset.theme = saved() || (sys.matches ? 'dark' : 'light'); };
-  apply();
-  sys.onchange = apply;
-  addEventListener('storage', apply);
-  window.flipTheme = () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    try { localStorage.theme = next; } catch {}
-  };
-})();
-</script>
 <style>
 :root{color-scheme:light;--bg:#fff;--card:#fff;--soft:#f5f5f4;--ink:#0c0c0c;--dim:#5f5f5c;--line:#e4e4e1;--edge:#8a8a86;--hot:#ff6a13;--text-hot:#b84300;--tint:#fff3eb;--bad:#b3141d}
 [data-theme=dark]{color-scheme:dark;--bg:#0a0a0a;--card:#141414;--soft:#1f1f1f;--ink:#f6f6f4;--dim:#a3a3a0;--line:#2a2a2a;--edge:#6d6d6a;--text-hot:#ff8a42;--tint:#24150b;--bad:#ff8f8a}
@@ -105,11 +57,10 @@ ol:empty{display:none}
 li{counter-increment:n;padding:14px;display:grid;grid-template-columns:36px 1fr auto;gap:4px 12px;align-items:center}
 li+li{border-top:1px solid var(--line)}
 li::before{content:counter(n);width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--ink);color:var(--bg);font-weight:700;font-variant-numeric:tabular-nums}
-.name{height:36px;padding:0 8px;margin-left:-8px;border-color:transparent;border-radius:8px;background:none;font-weight:600;text-overflow:ellipsis}
-.name:hover{border-color:var(--line)}
-.name:focus{border-color:var(--edge)}
+.name{height:32px;padding:0;border:0;border-bottom:1px dashed var(--edge);border-radius:0;background:none;font-weight:600;text-overflow:ellipsis}
+.name:hover,.name:focus{border-bottom:1px solid var(--text-hot);outline:0}
 .meta{font-size:14px;overflow-wrap:anywhere}
-li .meta{margin-top:-2px}
+li .meta{margin-top:4px}
 .bad{color:var(--bad)}
 li form{grid-column:2/-1;margin-top:8px}
 .row{display:flex;gap:8px;align-items:center}
@@ -290,9 +241,6 @@ function render() {
       ? `${it.pages} page${it.pages === 1 ? '' : 's'}, ${size(it.file.size)}${it.encrypted ? '. Saves without a password.' : ''}`
       : it.state === 'locked' ? 'This PDF needs its password.' : 'Reading…');
   });
-  document.body.classList.toggle('has', items.length > 0);
-  document.body.classList.toggle('has', items.length > 0);
-  document.body.classList.toggle('has', items.length > 0);
   document.body.classList.toggle('has', items.length > 0);
   const blocked = items.filter(i => i.state !== 'ready').length;
   $('#merge').hidden = items.length < 2;
