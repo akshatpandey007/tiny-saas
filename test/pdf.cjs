@@ -59,13 +59,13 @@ function makePdf(text) {
   assert.equal(await theme(), 'dark');
   await page.goto(BASE + '/');
   assert.equal(await theme(), 'dark');
-  await page.getByRole('link', { name: 'PDF tools' }).click();
+  await page.getByRole('link', { name: 'PDF' }).click();
   await page.waitForURL(BASE + '/pdf');
 
   // Rename an ordinary PDF: bytes unchanged.
   const plain = makePdf('AAA');
   await page.setInputFiles('#file', pdf('a.pdf', plain));
-  await row(0).getByText('1 page,').waitFor();
+  await row(0).getByText('1 page').waitFor();
   await row(0).locator('.name').fill('My: file.pdf');
   let d = await download(() => row(0).locator('.save').click());
   assert.equal(d.name, 'My- file.pdf');
@@ -73,31 +73,40 @@ function makePdf(text) {
 
   // Wrong, then right password, on modern and old encryption.
   await page.setInputFiles('#file', [pdf('b.pdf', encrypt('BBB', 'pässwörd', 'own', '256')), pdf('c.pdf', encrypt('CCC', 'u', 'own', '40'))]);
-  await row(1).getByText('needs its password').waitFor();
+  await row(1).getByPlaceholder('Password', { exact: true }).waitFor();
   assert(await page.locator('#mgo').isDisabled());
   await row(1).locator('form input').fill('nope');
-  await row(1).getByText('Unlock').click();
-  await row(1).getByText('didn’t work').waitFor();
+  await row(1).getByLabel('Unlock').click();
+  await row(1).getByPlaceholder('Wrong password').waitFor();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-locked.png', fullPage: true });
   await row(1).locator('form input').fill('pässwörd');
   await row(1).locator('form input').press('Enter');
-  await row(1).getByText('Saves without').waitFor();
+  await row(1).getByLabel('Save without password').waitFor();
   await row(2).locator('form input').fill('u');
   await row(2).locator('form input').press('Enter');
-  await row(2).getByText('Saves without').waitFor();
+  await row(2).getByLabel('Save without password').waitFor();
   d = await download(() => row(1).locator('.save').click());
   assert.equal(d.name, 'b.pdf');
   assert.deepEqual(texts(d.data), ['BBB']);
 
   // Opens without a password but has restrictions: saved copy is unrestricted.
   await page.setInputFiles('#file', pdf('r.pdf', encrypt('RRR', '', 'own', '256', '--print=none')));
-  await row(3).getByText('Saves without').waitFor();
+  await row(3).getByLabel('Save without password').waitFor();
   d = await download(() => row(3).locator('.save').click());
   assert.deepEqual(texts(d.data), ['RRR']);
   await row(3).locator('.del').click();
 
   // Merge follows the on-screen order.
-  await row(2).locator('.up').click();
+  // Drag c above b, then use the keyboard to go up and back down.
+  const grip = await row(2).locator('.grip').boundingBox(), target = await row(1).boundingBox();
+  await page.mouse.move(grip.x + 10, grip.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 10, target.y + 10, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await row(1).locator('.name').inputValue(), 'c');
+  await row(1).locator('.grip').press('ArrowUp');
+  assert.equal(await row(0).locator('.name').inputValue(), 'c');
+  await row(0).locator('.grip').press('ArrowDown');
   await page.locator('#mname').fill('all');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-ready.png', fullPage: true });
   d = await download(() => page.locator('#mgo').click());
@@ -106,7 +115,7 @@ function makePdf(text) {
 
   // A non-PDF is reported and blocks merging until removed.
   await page.setInputFiles('#file', pdf('junk.pdf', Buffer.from('junk')));
-  await row(3).getByText('couldn’t be read').waitFor();
+  await row(3).getByText('Can’t read').waitFor();
   assert(await page.locator('#mgo').isDisabled());
   await row(3).locator('.del').click();
   assert(await page.locator('#mgo').isEnabled());
@@ -116,8 +125,8 @@ function makePdf(text) {
   await page.reload();
   await page.setInputFiles('#file', pdf('off.pdf', encrypt('DDD', 'x', 'y', '256')));
   await row(0).locator('form input').fill('x');
-  await row(0).getByText('Unlock').click();
-  await row(0).getByText('Saves without').waitFor();
+  await row(0).getByLabel('Unlock').click();
+  await row(0).getByLabel('Save without password').waitFor();
   d = await download(() => row(0).locator('.save').click());
   assert.deepEqual(texts(d.data), ['DDD']);
 
