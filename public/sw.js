@@ -5,7 +5,7 @@ const CACHE = 'tiny-v2';
 // Relative to this file, so the site works at a domain root or in a subfolder.
 const ROOT = new URL('.', location.href).pathname;
 const PATIENCE = 1500;   // ms to wait for the network before showing the saved copy
-const PAGES = ['', 'pdf', 'update.js'].map(p => ROOT + p);
+const PAGES = ['', 'pdf', 'update.js', 'engine.js'].map(p => ROOT + p);
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGES.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));

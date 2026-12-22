@@ -551,22 +551,36 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 {
   const $ = id => document.getElementById(id);
   // Libraries download only when first needed, so the page itself opens fast.
-  const QPDF = 'vendor/qpdf-0.3.1/', PDFJS = 'vendor/pdfjs-3.11.174/';
+  const PDFJS = 'vendor/pdfjs-3.11.174/';
   const script = src => new Promise((ok, no) => {
     const el = document.createElement('script');
     el.src = src; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('Couldn\u2019t load the PDF engine. Check your connection and try again.')); };
     document.head.append(el);
   });
-  let createQpdf;
-  const loadQpdf = async () => {
-    if (createQpdf) return;
-    if (!window.Module) await script(QPDF + 'qpdf.js');
-    // Fetch the engine here too: a failed download then gives a clear message, and later runs use the cached copy.
-    const res = await fetch(QPDF + 'qpdf.wasm').catch(() => null);
-    if (!res?.ok) throw new Error('Couldn\u2019t load the PDF engine. Check your connection and try again.');
-    await res.arrayBuffer();
-    createQpdf = window.Module;
-  };
+  // The PDF engine runs in a background thread (engine.js).
+  let engine = null, jobId = 0;
+  const jobs = new Map();
+  function stopEngine(why = 'Stopped.') {
+    engine?.terminate(); engine = null;
+    for (const j of jobs.values()) j.no(new Error(why));
+    jobs.clear();
+  }
+  function ask(job, tell, give = []) {
+    if (!engine) {
+      engine = new Worker('engine.js');
+      engine.onerror = e => { e.preventDefault(); stopEngine('Couldn\u2019t load the PDF engine. Check your connection and try again.'); };
+      engine.onmessage = ({ data: m }) => {
+        const j = jobs.get(m.id);
+        if (!j) return;
+        if (m.tell) { j.tell?.(m.tell); return; }
+        jobs.delete(m.id);
+        if (m.error) j.no(Object.assign(new Error(m.error), { memory: m.memory })); else j.ok(m.result);
+      };
+    }
+    return new Promise((ok, no) => { const id = ++jobId; jobs.set(id, { ok, no, tell }); engine.postMessage({ id, ...job }, give); });
+  }
+  let engineReady = false;
+  const loadQpdf = async () => { await ask({ load: true }); engineReady = true; };
   const ICON = {
     locked: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>',
     open: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -586,25 +600,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
   const base = n => (n || 'document.pdf').replace(/\.pdf$/i, '');
 
-  // Run qpdf once in a fresh instance. This build writes through console.log/console.error,
-  // bound when the instance is created, so collect them during that synchronous call.
-  async function qpdf(args, files) {
-    await loadQpdf();
-    const errs = [], outs = [], cl = console.log, ce = console.error;
-    let pending;
-    console.log = (...a) => outs.push(a.join(' '));
-    console.error = (...a) => errs.push(a.join(' '));
-    try { pending = createQpdf({ locateFile: () => QPDF + 'qpdf.wasm', thisProgram: 'qpdf' }); }
-    finally { console.log = cl; console.error = ce; }
-    const m = await pending;
-    for (const [p, b] of Object.entries(files)) m.FS.writeFile(p, b);
-    let code;
-    try { code = m.callMain(args); } catch (e) { code = typeof e?.status === 'number' ? e.status : 2; }
-    let out = null;
-    if (code === 0 || code === 3) { try { out = m.FS.readFile('/out.pdf'); } catch {} }
-    for (const p of [...Object.keys(files), '/out.pdf']) { try { m.FS.unlink(p); } catch {} }
-    return { code, err: errs.join(' '), stdout: outs.join(' '), out };
-  }
+  const qpdf = (args, files) => ask({ args, files });
   const explain = t => /invalid password/i.test(t) ? 'That password didn\u2019t work. Check capitals and try again.'
     : /PDF header|startxref/i.test(t) ? 'This file doesn\u2019t look like a PDF.'
     : 'Something went wrong. ' + t.replace(/^qpdf: \/[^:]*: /, '').slice(0, 140);
@@ -729,7 +725,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!files.length) return;
     busy = true; saveBtn.disabled = true;
     const bad = [];
-    if (!createQpdf) say('Getting ready\u2026');
+    if (!engineReady) say('Getting ready\u2026');
     try { await loadQpdf(); } catch (err) { busy = false; render(); say(err.message, 'bad'); return; }
     for (const [k, f] of files.entries()) {
       say('Reading ' + (k + 1) + ' of ' + files.length + '\u2026');
@@ -826,7 +822,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
   addpw.addEventListener('change', () => { setPwBox(addpw.checked); if (addpw.checked) newpw.focus(); sverr.textContent = ''; });
   $('svclose').addEventListener('click', () => hide(svdlg));
-  svdlg.addEventListener('close', () => { svRun++; ready = null; newpw.value = ''; hideSecret(newpw); });
+  svdlg.addEventListener('close', () => { svRun++; ready = null; if (building) { building = false; stopEngine(); } newpw.value = ''; hideSecret(newpw); });
 
   // A Home Screen app on iPhone opens a download instead of saving it. The share screen can save it
   // ("Save to Files") and copy it ("Copy"); a web page may not put a PDF on the clipboard itself.
@@ -846,6 +842,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     toastTimer = setTimeout(() => t.remove(), 4000);
   }
 
+  let building = false;
   let ready = null; // the finished file, kept while the dialog is open so a second tap is instant
   svok.addEventListener('click', () => save(svok, false));
   svcopy.addEventListener('click', () => save(svcopy, true));
@@ -861,8 +858,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     try {
       if (ready?.key !== key) {
         btn.textContent = items.length > 1 ? 'Merging\u2026' : 'Preparing\u2026';
-        const made = await build(small, pw, t => { btn.textContent = t; }, stopped);
+        building = true;
+        const made = await build(small, pw, t => { if (!stopped()) btn.textContent = t; });
         if (stopped()) return;
+        building = false;
         ready = { key, ...made };
       }
       const file = new File([ready.out], filename, { type: 'application/pdf' });
@@ -872,6 +871,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         hide(svdlg); toast('Copied. Paste it anywhere.'); say('Copied ' + filename + '.' + about, 'ok');
       } else if (canShare && (copy || inApp)) {
         toast(copy ? 'Tap \u201cCopy\u201d on the next screen' : 'Tap \u201cSave to Files\u201d on the next screen');
+        svReset(); // the share screen can stay open for long, so don't look busy meanwhile
+        // Phones only open it right after a tap.
+        if (navigator.userActivation && !navigator.userActivation.isActive) throw new DOMException('', 'NotAllowedError');
         await navigator.share({ files: [file] });
         if (stopped()) return;
         document.querySelector('.toast')?.remove();
@@ -882,150 +884,45 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       }
     } catch (err) {
       if (stopped()) return;
+      building = false;
       svReset();
       if (err?.name === 'AbortError') { document.querySelector('.toast')?.remove(); return; } // closed the share screen
-      // Phones only open the share screen right after a tap. If preparing took too long, ask for one more.
+      if (err?.name === 'InvalidStateError') return; // already open
+      // Preparing took too long after the tap, so ask for one more.
       if (err?.name === 'NotAllowedError') toast('Ready. Tap ' + (copy ? 'Copy' : 'Save') + ' once more.');
       else sverr.textContent = String(err?.message || err).slice(0, 160);
     }
   }
 
   // Makes the final PDF from the list: merged, compressed and protected as chosen.
-  async function build(small, pw, tell, stopped) {
-    const files = {};
-    let args;
+  async function build(small, pw, tell) {
     const enc = pw ? ['--encrypt', pw, pw, '256', '--'] : [];
-    const lock = small ? [] : enc; // when compressing, the password goes on last
-    if (items.length === 1) {
-      files['/f0.pdf'] = items[0].bytes;
-      args = ['/f0.pdf', ...(lock.length ? lock : ['--decrypt']), '/out.pdf'];
-    } else {
-      args = ['--empty', '--pages'];
-      items.forEach((it, i) => { files['/f' + i + '.pdf'] = it.bytes; args.push('/f' + i + '.pdf', '1-z'); });
-      args.push('--', ...lock, '/out.pdf');
-    }
-    let r = await qpdf(args, files), sizes = '';
-    if (small && r.out?.length && !stopped()) {
-      const before = r.out.length;
-      const less = await compress(r.out, tell, stopped);
-      const worth = less && less.length < before * 0.98;
-      if (worth) r.out = less;
-      sizes = worth ? ' ' + kb(before) + ' \u2192 ' + kb(less.length) + '.' : ' It was already as small as it gets.';
-      if (pw && !stopped()) r = await qpdf(['/f0.pdf', ...enc, '/out.pdf'], { '/f0.pdf': r.out });
-    }
-    if (!r.out?.length) throw new Error(explain(r.err));
-    return { out: r.out, sizes };
-  }
-
-  // ---------- compress ----------
-  // Shrinks the pictures inside a PDF and packs the rest tighter. Text and drawings are untouched.
-  // About 150 dpi for a picture that fills an A4 page.
-  const SHORT_SIDE = 1240, MAX_AREA = 12e6, QUALITY = 0.65, SKIP_BELOW = 10240;
-
-  async function compress(bytes, tell, stopped) {
-    const m = await createQpdf({ locateFile: () => QPDF + 'qpdf.wasm', thisProgram: 'qpdf' });
-    const FS = m.FS;
-    const call = (...args) => { let c; try { c = m.callMain(args); } catch (e) { c = typeof e?.status === 'number' ? e.status : 2; } return c === 0 || c === 3; };
-    const json = path => JSON.parse(new TextDecoder().decode(FS.readFile(path))).qpdf;
-    FS.writeFile('/in.pdf', bytes);
-    tell('Compressing\u2026');
-    await new Promise(r => setTimeout(r, 30)); // let the button text show
-    if (!call('--json=2', '--json-key=qpdf', '--json-stream-data=none', '/in.pdf', '/all.json')) return null;
-    const [head, objs] = json('/all.json');
-    FS.unlink('/all.json');
-    const dictOf = ref => objs['obj:' + ref]?.stream?.dict;
-    const get = v => typeof v === 'string' && /^\d+ \d+ R$/.test(v) ? objs['obj:' + v]?.value ?? v : v;
-    const channels = cs => {
-      cs = get(cs);
-      if (Array.isArray(cs) && cs.length === 1) cs = cs[0];
-      if (cs === '/DeviceRGB') return 3;
-      if (cs === '/DeviceGray') return 1;
-      return Array.isArray(cs) && cs[0] === '/ICCBased' ? get(dictOf(cs[1])?.['/N']) : 0;
-    };
-    // Transparency masks hold exact values, so leave them alone.
-    const masks = new Set();
-    for (const o of Object.values(objs)) for (const k of ['/SMask', '/Mask']) { const v = o.stream?.dict?.[k]; if (typeof v === 'string') masks.add(v); }
-    const pics = Object.keys(objs).filter(k => {
-      const d = objs[k].stream?.dict, ref = k.slice(4);
-      return d && d['/Subtype'] === '/Image' && !masks.has(ref) && !get(d['/ImageMask']) && !d['/Decode'] && !d['/SMaskInData']
-        && !Array.isArray(get(d['/Mask'])) && !dictOf(d['/SMask'])?.['/Matte']
-        && get(d['/BitsPerComponent']) === 8 && [1, 3].includes(channels(d['/ColorSpace']));
-    });
-    // Reads one picture's data, still packed ('none') or unpacked to JPEG or plain pixels ('generalized').
-    const read = (ref, level) => {
-      if (!call('--json=2', '--json-key=qpdf', '--json-object=' + ref.replace(/ (\d+) R/, ',$1'), '--json-stream-data=file', '--json-stream-prefix=/pic', '--decode-level=' + level, '/in.pdf', '/one.json')) return null;
-      const st = json('/one.json')[1]['obj:' + ref].stream, data = FS.readFile(st.datafile);
-      FS.unlink(st.datafile); FS.unlink('/one.json');
-      let f = get(st.dict['/Filter']);
-      if (Array.isArray(f)) f = f.length > 1 ? 'several' : f[0];
-      return { data, filter: f };
-    };
-    const changed = {};
-    for (let i = 0; i < pics.length; i++) {
-      if (pics.length > 1) tell('Picture ' + (i + 1) + ' of ' + pics.length);
-      await new Promise(r => setTimeout(r));
-      if (stopped()) return null;
-      const key = pics[i], ref = key.slice(4), d = objs[key].stream.dict;
-      try {
-        let pic = read(ref, 'none');
-        const size = pic?.data.length;
-        if (!size || size < SKIP_BELOW) continue;
-        if (pic.filter !== '/DCTDecode') pic = read(ref, 'generalized');
-        const n = channels(d['/ColorSpace']);
-        const jpg = await shrink(pic, get(d['/Width']), get(d['/Height']), n);
-        if (!jpg || jpg.data.length > size * 0.9) continue;
-        const file = '/new' + i;
-        FS.writeFile(file, jpg.data);
-        const dict = { ...d, '/Width': jpg.w, '/Height': jpg.h, '/Filter': '/DCTDecode' };
-        if (n === 1) dict['/ColorSpace'] = '/DeviceRGB';
-        delete dict['/DecodeParms']; delete dict['/Length'];
-        changed[key] = { stream: { datafile: file, dict } };
-      } catch { /* leave this picture as it is */ }
-    }
-    const extra = [];
-    if (Object.keys(changed).length) {
-      FS.writeFile('/new.json', JSON.stringify({ qpdf: [head, changed] }));
-      extra.push('--update-from-json=/new.json');
-    }
-    tell('Finishing\u2026');
-    await new Promise(r => setTimeout(r, 30));
-    return call('/in.pdf', ...extra, '--object-streams=generate', '--recompress-flate', '--compression-level=9', '/out.pdf') ? FS.readFile('/out.pdf') : null;
-  }
-
-  async function shrink({ data, filter }, w, h, n) {
-    let src;
-    if (filter === '/DCTDecode') src = await createImageBitmap(new Blob([bareJpeg(data)], { type: 'image/jpeg' }));
-    else if (!filter && data.length >= w * h * n) {
-      const px = new ImageData(w, h);
-      for (let i = 0, o = 0; o < px.data.length; i += n, o += 4) {
-        px.data[o] = data[i]; px.data[o + 1] = data[n === 3 ? i + 1 : i]; px.data[o + 2] = data[n === 3 ? i + 2 : i]; px.data[o + 3] = 255;
+    let bytes = items[0].bytes, give = [];
+    if (items.length > 1 || !small) {
+      const files = {};
+      let args;
+      const lock = small ? [] : enc; // when compressing, the password goes on last
+      if (items.length === 1) {
+        files['/f0.pdf'] = bytes;
+        args = ['/f0.pdf', ...(lock.length ? lock : ['--decrypt']), '/out.pdf'];
+      } else {
+        args = ['--empty', '--pages'];
+        items.forEach((it, i) => { files['/f' + i + '.pdf'] = it.bytes; args.push('/f' + i + '.pdf', '1-z'); });
+        args.push('--', ...lock, '/out.pdf');
       }
-      src = await createImageBitmap(px);
-    } else return null;
-    const c = document.createElement('canvas');
-    try {
-      if (src.width !== w || src.height !== h) return null;
-      const k = Math.min(1, SHORT_SIDE / Math.min(w, h), Math.sqrt(MAX_AREA / (w * h)));
-      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-      const x = c.getContext('2d');
-      x.imageSmoothingQuality = 'high';
-      x.drawImage(src, 0, 0, c.width, c.height);
-      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', QUALITY));
-      return blob?.type === 'image/jpeg' ? { data: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height } : null;
-    } finally { src.close(); c.width = c.height = 0; }
-  }
-
-  // PDF viewers ignore a photo's own rotation tag and colour profile, but browsers apply them. Drop both.
-  function bareJpeg(b) {
-    const keep = [b.subarray(0, 2)];
-    let p = 2;
-    while (p + 4 <= b.length && b[p] === 0xff && b[p + 1] !== 0xda) {
-      const end = p + 2 + (b[p + 2] << 8 | b[p + 3]);
-      if (b[p + 1] !== 0xe1 && b[p + 1] !== 0xe2) keep.push(b.subarray(p, end));
-      p = end;
+      const r = await qpdf(args, files);
+      if (!r.out?.length) throw new Error(explain(r.err));
+      if (!small) return { out: r.out, sizes: '' };
+      bytes = r.out; give = [bytes.buffer];
+      stopEngine(); // free the memory merging used
     }
-    keep.push(b.subarray(p));
-    return new Blob(keep);
+    try {
+      const r = await ask({ compress: bytes, enc }, tell, give);
+      return { out: r.out, sizes: r.after ? ' ' + kb(r.before) + ' \u2192 ' + kb(r.after) + '.' : ' It was already as small as it gets.' };
+    } catch (err) {
+      if (err.memory) throw new Error('This file is too big to compress on this device. Untick Compress and save it as it is.');
+      throw err;
+    } finally { if (!jobs.size) stopEngine(); } // free the memory it used
   }
 
   // ---------- long-press a file row to edit its pages ----------
