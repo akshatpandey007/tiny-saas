@@ -178,6 +178,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 .toast{position:fixed;z-index:20;top:max(16px,env(safe-area-inset-top));left:0;right:0;width:fit-content;max-width:calc(100vw - 32px);margin:0 auto;padding:12px 18px;border-radius:999px;background:var(--ink);color:var(--card);font-size:15px;font-weight:500;line-height:1.35;text-align:center;box-shadow:0 8px 30px rgb(0 0 0/.35);pointer-events:none}
 .preview .edhead span{flex:none;width:76px}
 #pvdlg::backdrop{background:#0d0e10}
+#pvdlg,#sgdlg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#pvtext,.words p{-webkit-user-select:text;user-select:text}
+.words p{position:absolute;left:0;top:0;margin:0;font-size:20px;line-height:25px;white-space:pre;tab-size:1;-moz-tab-size:1;color:transparent;transform-origin:0 0;-webkit-text-size-adjust:none;text-size-adjust:none;cursor:text}
+.words p::selection{color:transparent;background:rgb(0 100 255/.3)}
 #pvbar{flex:none;display:flex;justify-content:center;gap:8px;padding:0 12px max(12px,env(safe-area-inset-bottom))}
 #pvbar button{flex:none;width:auto;min-width:56px;min-height:48px;margin:0;padding:0 20px}
 .pvpage{position:relative;transform-origin:0 0;transition:transform .22s}
@@ -1279,13 +1283,13 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       pvPage = { n, page, vp, cv, ratio, lines: null };
       if (edText.get(n)?.size) repaint();
       place(cv, ratio); cv.dataset.sharp = '';
-      if (pvEditing) { fit(); showLines(); }
+      if (pvEditing) { fit(); showLines(); } else showWords();
     } catch {
       if (run === pvRun && !th) pvstage.textContent = 'This page can\u2019t be previewed.';
     }
   }
   $('pvclose').addEventListener('click', () => hide(pvdlg));
-  pvdlg.addEventListener('close', () => { pvRun++; if (pvPage?.base) pvPage.base.width = 0; pvPage = null; pvLine = null; keyboard(); pvstage.replaceChildren(); });
+  pvdlg.addEventListener('close', () => { if (pvdlg.open) return; /* already open again */ pvRun++; if (pvPage?.base) pvPage.base.width = 0; pvPage = null; pvLine = null; keyboard(); pvstage.replaceChildren(); });
 
   // ---------- change the text of a page ----------
   // The old line is covered with its background colour and the new text is written over it, in the closest standard font.
@@ -1296,7 +1300,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   function setEditing(on) {
     pvEditing = on; pvLine = null; pvtext.remove(); pvbar.hidden = !on; showBar();
     pvedit.textContent = on ? 'Done' : 'Edit'; pvedit.setAttribute('aria-pressed', String(on));
-    pvstage.querySelectorAll('.line').forEach(b => b.remove());
+    pvstage.querySelectorAll('.line, .words').forEach(b => b.remove());
+    getSelection().removeAllRanges();
     $('pvsub').textContent = '';
     if (on) { fit(); showLines(); }
   }
@@ -1373,6 +1378,26 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     for (const [key, l] of edText.get(now.n) ?? []) if (l.added) now.targets.set(key, l);
     drawLines();
   }
+  // The page is a picture. Its words lie on top, unseen, so they can be selected and copied the usual way.
+  async function showWords() {
+    const now = pvPage;
+    if (!now.lines) try { now.lines = await readLines(now.page); } catch { now.lines = []; }
+    if (now !== pvPage || pvEditing || !now.lines.length || edGone.has(now.n)) return;
+    const holder = pvstage.querySelector('.pvpage'), box = document.createElement('div'), mine = edText.get(now.n);
+    const all = now.lines.map((l, i) => mine?.get(String(i)) ?? l).concat([...mine?.values() ?? []].filter(l => l.added && !l.strokes));
+    box.className = 'words';
+    for (const [i, l] of all.entries()) {
+      if (!l.text) continue;
+      const o = all[i + 1], dx = o ? o.x - l.x : 0, dy = o ? o.y - l.y : 0; // columns of one row stay together when copied
+      const row = o && dx * l.ux + dy * l.uy > 0 && Math.abs(dy * l.ux - dx * l.uy) < l.size * 0.5;
+      const p = document.createElement('p'), type = l.type ?? l.size;
+      p.textContent = l.text + (row ? '\t' : '\n'); p.style.fontFamily = FAMILIES[l.font.family][0]; p.style.fontWeight = l.font.bold ? '700' : '400'; p.style.fontStyle = l.font.italic ? 'italic' : 'normal';
+      p.style.transform = placeOf(l, type, l.stretch ?? l.width / (widthOf(l.text, l.font) * type || 1));
+      box.append(p);
+    }
+    holder.append(box);
+    $('pvsub').textContent = 'Hold text to copy it';
+  }
   // Nothing is drawn around the text, so the page stays readable. These are the places to tap.
   function drawLines() {
     const { n, vp, targets } = pvPage, holder = pvstage.querySelector('.pvpage');
@@ -1419,7 +1444,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // Lines are small on a phone, so a tap picks the nearest one. Away from any line, it starts a new one there.
   let pvDragged = false;
   // A tap on the page must not close the keyboard by itself.
-  for (const el of [pvstage, pvbar]) el.addEventListener('mousedown', e => { if (e.target !== pvtext) e.preventDefault(); });
+  for (const el of [pvstage, pvbar]) el.addEventListener('mousedown', e => { if (pvEditing && e.target !== pvtext) e.preventDefault(); });
   pvstage.addEventListener('click', e => {
     const holder = e.target.closest('.pvpage'), now = pvPage;
     if (!pvEditing || !now?.targets || e.target === pvtext) return;
@@ -1465,15 +1490,18 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
   // Puts the typing exactly where the finished text will be: same place, size, slant and direction.
   const TYPE = 20; // phones zoom into anything smaller by themselves
-  function layText() {
-    const { vp, targets } = pvPage, l = targets.get(pvLine), k = pvstage.querySelector('.pvpage').clientWidth / vp.width, text = pvtext.value;
-    const { type, stretch } = fitOf(l, text), at = (a, u) => vp.convertToViewportPoint(...pointOf(l, a, u)).map(v => v * k), o = at(0, 0), a = at(1, 0), u = at(0, 1);
+  function placeOf(l, type, stretch) {
+    const { vp } = pvPage, k = pvstage.querySelector('.pvpage').clientWidth / vp.width, at = (a, u) => vp.convertToViewportPoint(...pointOf(l, a, u)).map(v => v * k), o = at(0, 0), a = at(1, 0), u = at(0, 1);
     ruler.font = cssFont(l.font);
     const m = ruler.measureText('x'), up = (m.fontBoundingBoxAscent ?? 90) / 100, down = (m.fontBoundingBoxDescent ?? 21) / 100, base = ((25 / TYPE - up - down) / 2 + up) * TYPE;
     const ax = (a[0] - o[0]) * type * stretch / TYPE, ay = (a[1] - o[1]) * type * stretch / TYPE, bx = (o[0] - u[0]) * type / TYPE, by = (o[1] - u[1]) * type / TYPE;
+    return `matrix(${[ax, ay, bx, by, o[0] - bx * base, o[1] - by * base].map(v => +v.toFixed(5)).join()})`;
+  }
+  function layText() {
+    const l = pvPage.targets.get(pvLine), text = pvtext.value, { type, stretch } = fitOf(l, text);
     pvtext.style.fontSize = TYPE + 'px';
     pvtext.style.width = Math.max(1, widthOf(text || pvtext.placeholder, l.font) + 0.5) * TYPE + 'px';
-    pvtext.style.transform = `matrix(${[ax, ay, bx, by, o[0] - bx * base, o[1] - by * base].map(v => +v.toFixed(5)).join()})`;
+    pvtext.style.transform = placeOf(l, type, stretch);
   }
   // Brings the line being typed close enough to read, and keeps the cursor in view.
   function zoom() {
@@ -1513,7 +1541,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
   pvtext.addEventListener('blur', () => { if (pvtext.isConnected && document.hasFocus()) finish(); });
   pvtext.addEventListener('input', () => { layText(); zoom(); });
-  document.addEventListener('selectionchange', () => { if (document.activeElement === pvtext && pvLine != null) zoom(); });
+  document.addEventListener('selectionchange', () => { if (document.activeElement === pvtext && pvLine != null && pvtext.selectionStart === pvtext.selectionEnd) zoom(); }); // still while selecting, or the Copy menu goes away
   pvtext.addEventListener('keydown', e => {
     if (e.isComposing) return;
     if (e.key === 'Enter') { e.preventDefault(); finish(); }

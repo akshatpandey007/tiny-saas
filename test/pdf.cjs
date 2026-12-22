@@ -291,7 +291,17 @@ function makePdf(text) {
   await page.locator('#msg').getByText('1 page.').waitFor();
   await page.locator('#list .info').press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
+  // The words of the page can be selected and copied, and nothing else on the screen.
+  await page.locator('#strip .pg').nth(0).press('Enter');
+  await page.locator('.words p').waitFor();
+  const word = await page.locator('.words p').boundingBox(), picked = () => page.evaluate(() => getSelection().toString().trim());
+  await page.mouse.dblclick(word.x + word.width / 2, word.y + word.height / 2);
+  assert.equal(await picked(), 'Before');
+  await page.evaluate(() => getSelection().selectAllChildren(document.getElementById('pvdlg')));
+  assert.equal(await picked(), 'Before');
+  await page.click('#pvclose');
   await openText(0);
+  assert.equal(await page.locator('.words').count(), 0);
   await change('Before', 'Caf\u00e9');
   await page.press('#pvtext', 'Enter');
   await page.getByRole('button', { name: 'Change: Caf\u00e9', exact: true }).waitFor();
@@ -353,6 +363,11 @@ function makePdf(text) {
   const small = await signature.boundingBox();
   await page.click('#pvmore');
   assert((await signature.boundingBox()).width > small.width * 1.1);
+  // Holding and dragging it selects nothing.
+  const hold = await signature.boundingBox();
+  await page.mouse.move(hold.x + 9, hold.y + 9); await page.mouse.down(); await page.waitForTimeout(400); await page.mouse.move(hold.x - 20, hold.y - 30, { steps: 5 }); await page.mouse.up();
+  assert.equal(await picked(), '');
+  assert(Math.abs((await signature.boundingBox()).x - hold.x + 29) < 2);
   await page.locator('#pvstage').click({ position: { x: 2, y: 2 } }); // done with the first
   await page.click('#pvsign');
   await page.click('#sgadd');
