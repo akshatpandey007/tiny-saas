@@ -33,7 +33,7 @@ function makePdf(text) {
   const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
 
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 700 }, deviceScaleFactor: process.env.SHOT ? 2 : 1 });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   const problems = [], requests = [];
@@ -49,7 +49,7 @@ function makePdf(text) {
   await page.goto(BASE + '/pdf');
   assert(page.url().endsWith('/pdf'));
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  assert(!requests.some(r => r.includes('vendor')), 'engine must not load before a file is added');
+  assert(!requests.some(r => r.includes('qpdf')), 'engine must not load before a file is added');
 
   // Theme follows the device until switched, then the choice survives a reload and applies to every page.
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
@@ -62,73 +62,102 @@ function makePdf(text) {
   await page.getByRole('link', { name: 'PDF' }).click();
   await page.waitForURL(BASE + '/pdf');
 
+  const next = page.locator('#next'), pw = page.locator('#pw'), name = page.locator('#name'), title = page.locator('#title');
+  const names = () => page.locator('#list .t span').allTextContents();
+  const add = (...files) => page.setInputFiles('#file', files);
+  const shot = async n => { if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${n}.png` }); };
+  const press = async text => { await page.waitForFunction(t => { const b = document.querySelector('#next'); return b.textContent === t && !b.disabled; }, text); await next.click(); };
+  const finish = async as => {
+    await name.waitFor();
+    if (as) await name.fill(as);
+    const d = await download(() => page.locator('#get').click());
+    assert.equal(await page.locator('#get').textContent(), 'Done');
+    await page.locator('#get').click();
+    await page.locator('#pick').waitFor();
+    return d;
+  };
+  await shot('empty');
+
   // Rename an ordinary PDF: bytes unchanged.
   const plain = makePdf('AAA');
-  await page.setInputFiles('#file', pdf('a.pdf', plain));
-  await row(0).getByText('1 page').waitFor();
-  await row(0).locator('.name').fill('My: file.pdf');
-  let d = await download(() => row(0).locator('.save').click());
+  await add(pdf('a.pdf', plain));
+  await press('Save');
+  await name.waitFor();
+  assert.equal(await name.inputValue(), 'a');
+  await shot('name');
+  let d = await finish('My: file.pdf');
   assert.equal(d.name, 'My- file.pdf');
   assert(d.data.equals(plain));
 
-  // Wrong, then right password, on modern and old encryption.
-  await page.setInputFiles('#file', [pdf('b.pdf', encrypt('BBB', 'pässwörd', 'own', '256')), pdf('c.pdf', encrypt('CCC', 'u', 'own', '40'))]);
-  await row(1).getByPlaceholder('Password', { exact: true }).waitFor();
-  assert(await page.locator('#mgo').isDisabled());
-  await row(1).locator('form input').fill('nope');
-  await row(1).getByLabel('Unlock').click();
-  await row(1).getByPlaceholder('Wrong password').waitFor();
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-locked.png', fullPage: true });
-  await row(1).locator('form input').fill('pässwörd');
-  await row(1).locator('form input').press('Enter');
-  await row(1).getByLabel('Save without password').waitFor();
-  await row(2).locator('form input').fill('u');
-  await row(2).locator('form input').press('Enter');
-  await row(2).getByLabel('Save without password').waitFor();
-  d = await download(() => row(1).locator('.save').click());
+  // Wrong, then right password; the back gesture returns to the file without losing it.
+  await add(pdf('b.pdf', encrypt('BBB', 'pässwörd', 'own', '256')));
+  await pw.waitFor();
+  await shot('locked');
+  await pw.fill('nope');
+  await press('Unlock');
+  await page.getByPlaceholder('Wrong password').waitFor();
+  await page.waitForTimeout(400);
+  await shot('wrong');
+  await pw.fill('pässwörd');
+  await pw.press('Enter');
+  await press('Save');
+  await name.waitFor();
+  await page.goBack();
+  assert.equal(await title.textContent(), 'PDF');
+  await shot('unlocked');
+  await press('Save');
+  d = await finish();
   assert.equal(d.name, 'b.pdf');
   assert.deepEqual(texts(d.data), ['BBB']);
 
   // Opens without a password but has restrictions: saved copy is unrestricted.
-  await page.setInputFiles('#file', pdf('r.pdf', encrypt('RRR', '', 'own', '256', '--print=none')));
-  await row(3).getByLabel('Save without password').waitFor();
-  d = await download(() => row(3).locator('.save').click());
-  assert.deepEqual(texts(d.data), ['RRR']);
-  await row(3).locator('.del').click();
+  await add(pdf('r.pdf', encrypt('RRR', '', 'own', '256', '--print=none')));
+  await press('Save');
+  assert.deepEqual(texts((await finish()).data), ['RRR']);
 
-  // Merge follows the on-screen order.
-  // Drag c above b, then use the keyboard to go up and back down.
-  const grip = await row(2).locator('.grip').boundingBox(), target = await row(1).boundingBox();
+  // Merge: one password opens every file that shares it, and each other locked file is asked for in turn.
+  await add(pdf('a.pdf', plain), pdf('b.pdf', encrypt('BBB', 'same', 'own', '256')), pdf('c.pdf', encrypt('CCC', 'u', 'own', '40')), pdf('d.pdf', encrypt('DDD', 'same', 'own', '128')));
+  await page.getByPlaceholder('Password for b').waitFor();
+  await page.waitForFunction(() => !document.querySelector('#next').disabled);
+  await shot('merge-locked');
+  await pw.fill('same');
+  await press('Unlock');
+  await page.getByPlaceholder('Password for c').waitFor();
+  await pw.fill('u');
+  await press('Unlock');
+  await page.waitForFunction(() => document.querySelector('#next').textContent === 'Merge');
+  // Drag d above b, then use the keyboard to go up and back down.
+  const grip = await row(3).locator('.grip').boundingBox(), target = await row(1).boundingBox();
   await page.mouse.move(grip.x + 10, grip.y + 20);
   await page.mouse.down();
-  await page.mouse.move(grip.x + 10, target.y + 10, { steps: 5 });
+  await page.mouse.move(grip.x + 10, target.y + 10, { steps: 8 });
   await page.mouse.up();
-  assert.equal(await row(1).locator('.name').inputValue(), 'c');
+  assert.deepEqual(await names(), ['a', 'd', 'b', 'c']);
   await row(1).locator('.grip').press('ArrowUp');
-  assert.equal(await row(0).locator('.name').inputValue(), 'c');
+  assert.deepEqual(await names(), ['d', 'a', 'b', 'c']);
   await row(0).locator('.grip').press('ArrowDown');
-  await page.locator('#mname').fill('all');
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-ready.png', fullPage: true });
-  d = await download(() => page.locator('#mgo').click());
-  assert.equal(d.name, 'all.pdf');
-  assert.deepEqual(texts(d.data), ['AAA', 'CCC', 'BBB']);
+  await shot('merge');
 
   // A non-PDF is reported and blocks merging until removed.
-  await page.setInputFiles('#file', pdf('junk.pdf', Buffer.from('junk')));
-  await row(3).getByText('Can’t read').waitFor();
-  assert(await page.locator('#mgo').isDisabled());
-  await row(3).locator('.del').click();
-  assert(await page.locator('#mgo').isEnabled());
+  await add(pdf('junk.pdf', Buffer.from('junk')));
+  await row(4).getByText('Can’t read').waitFor();
+  assert(await next.isDisabled());
+  await shot('broken');
+  await row(4).locator('.del').click();
+  await press('Merge');
+  d = await finish('all');
+  assert.equal(d.name, 'all.pdf');
+  assert.deepEqual(texts(d.data), ['AAA', 'DDD', 'BBB', 'CCC']);
 
   // Works with no network after first use.
   await ctx.setOffline(true);
   await page.reload();
-  await page.setInputFiles('#file', pdf('off.pdf', encrypt('DDD', 'x', 'y', '256')));
-  await row(0).locator('form input').fill('x');
-  await row(0).getByLabel('Unlock').click();
-  await row(0).getByLabel('Save without password').waitFor();
-  d = await download(() => row(0).locator('.save').click());
-  assert.deepEqual(texts(d.data), ['DDD']);
+  await add(pdf('off.pdf', encrypt('EEE', 'x', 'y', '256')));
+  await pw.waitFor();
+  await pw.fill('x');
+  await press('Unlock');
+  await press('Save');
+  assert.deepEqual(texts((await finish()).data), ['EEE']);
 
   assert.deepEqual(problems.filter(p => !/ERR_INTERNET_DISCONNECTED/.test(p)), []);
   await browser.close();
