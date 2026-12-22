@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PDF tools</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#17211d;--dim:#56635d;--line:#d5ddd9;--edge:#7d8b85;--go:#0b6b4b;--on:#fff;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#111715;--card:#1a2220;--ink:#e8eeeb;--dim:#9daca5;--line:#2f3a36;--edge:#6e7e77;--go:#63d3a6;--on:#0c1a14;--bad:#ff9d94}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:24px 16px 48px}
+nav a{color:var(--dim)}
+h1{font-size:28px;line-height:1.2;margin:12px 0 4px}
+p{margin:0;color:var(--dim)}
+button,input{font:inherit;color:inherit;border-radius:8px}
+button{min-height:44px;padding:0 14px;background:none;border:1px solid var(--edge);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+.go{background:var(--go);border-color:var(--go);color:var(--on);font-weight:600}
+input{min-width:0;width:100%;height:44px;padding:0 10px;background:var(--bg);border:1px solid var(--edge)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#pick{display:block;width:100%;margin:20px 0 16px;padding:26px 16px;background:var(--card);border:2px dashed var(--edge)}
+#pick b{display:block;color:var(--go)}
+#pick span{color:var(--dim)}
+.over #pick{border-color:var(--go);border-style:solid}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li,#merge{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.row{display:flex;gap:8px;align-items:center}
+.row button{flex:none}
+.meta{font-size:14px;margin:6px 2px 0;overflow-wrap:anywhere}
+.bad{color:var(--bad)}
+form{margin-top:8px}
+.tools{margin-top:8px}
+.tools button{width:44px;padding:0}
+.tools .go{width:auto;padding:0 18px;margin-left:auto}
+#merge{margin-top:16px}
+#merge label{display:block;font-weight:600;margin-bottom:6px}
+#status{min-height:24px;margin-top:12px}
+</style>
+<main>
+<nav><a href="/">All apps</a></nav>
+<h1>PDF tools</h1>
+<p>Remove a password, rename, or merge. Files stay on this device.</p>
+<button id="pick"><b>Choose PDFs</b><span>or drop them here</span></button>
+<input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
+<ol id="list"></ol>
+<form id="merge" hidden>
+<label for="mname">Merge in the order above</label>
+<div class="row"><input id="mname" value="merged" autocomplete="off" spellcheck="false"><button class="go" id="mgo">Merge</button></div>
+<p class="meta" id="mhint"></p>
+</form>
+<p id="status" role="status"></p>
+</main>
+
+<template id="tpl"><li>
+<input class="name" aria-label="File name" autocomplete="off" spellcheck="false">
+<p class="meta"></p>
+<form class="row" hidden><input type="password" aria-label="PDF password" placeholder="Current password" autocomplete="off"><button class="go">Unlock</button></form>
+<div class="row tools"><button class="up" aria-label="Move up">↑</button><button class="down" aria-label="Move down">↓</button><button class="del" aria-label="Remove from list">✕</button><button class="go save">Save</button></div>
+</li></template>
+
+<!-- Runs in a background thread so the page never freezes. type=worker keeps it from running here. -->
+<script type="worker" id="work">
+const V = ORIGIN + '/vendor/qpdf-0.3.1/', WASM_BYTES = 1334286;
+let log = [], compiled;
+// The engine prints to the console; that is how results such as page counts come back.
+console.log = console.error = console.warn = (...a) => log.push(a.join(' '));
+
+async function download() {
+  importScripts(V + 'qpdf.js');
+  const res = await fetch(V + 'qpdf.wasm');
+  if (!res.ok) throw Error('download');
+  let got = 0;
+  const counted = res.body.pipeThrough(new TransformStream({
+    transform(chunk, c) { got += chunk.length; postMessage({ progress: Math.min(99, got / WASM_BYTES * 100 | 0) }); c.enqueue(chunk); }
+  }));
+  return WebAssembly.compileStreaming(new Response(counted, { headers: { 'Content-Type': 'application/wasm' } }));
+}
+
+// A fresh instance per job gives its memory back afterwards; the compiled code is reused.
+async function engine() {
+  compiled ||= download().catch(e => { compiled = null; throw e; });
+  const mod = await compiled;
+  // This build has no hook for supplying compiled code, so answer its fetch and instantiate calls ourselves.
+  self.fetch = async () => null;
+  WebAssembly.instantiateStreaming = async (_, imports) => ({ module: mod, instance: await WebAssembly.instantiate(mod, imports) });
+  return Module({ noInitialRun: true, locateFile: f => V + f });
+}
+
+function run(q, ...args) {
+  log = [];
+  const code = q.callMain(args);
+  return { code, text: log.join('\n') };
+}
+// Exit code 3 means "worked, with warnings" (a slightly damaged file that was repaired).
+function must(r) {
+  if (r.code !== 0 && r.code !== 3) throw Error(/invalid password/.test(r.text) ? 'password' : 'broken');
+}
+async function load(q, path, file) { q.FS.writeFile(path, new Uint8Array(await file.arrayBuffer())); }
+
+const jobs = {
+  async inspect({ file, password }) {
+    const q = await engine();
+    await load(q, '/in', file);
+    const r = run(q, '--password=' + password, '--show-npages', '/in');
+    must(r);
+    // --requires-password exits 3 for "encrypted, and this password opens it".
+    // (--is-encrypted isn't usable: this build fails on files that need a password.)
+    return { pages: +r.text.match(/^\d+$/m)?.[0], encrypted: run(q, '--requires-password', '--password=' + password, '/in').code === 3 };
+  },
+  async unlock({ file, password }) {
+    const q = await engine();
+    await load(q, '/in', file);
+    must(run(q, '--password=' + password, '--decrypt', '/in', '/out'));
+    q.FS.unlink('/in');
+    return q.FS.readFile('/out');
+  },
+  async merge({ items }) {
+    const q = await engine(), args = [];
+    for (const [i, it] of items.entries()) {
+      await load(q, '/' + i, it.file);
+      args.push('--file=/' + i, '--password=' + it.password, '--range=1-z');
+    }
+    must(run(q, '--empty', '--pages', ...args, '--', '/out'));
+    items.forEach((_, i) => q.FS.unlink('/' + i));
+    return q.FS.readFile('/out');
+  }
+};
+let queue = Promise.resolve();
+onmessage = ({ data }) => {
+  queue = queue.then(async () => {
+    try {
+      const out = await jobs[data.job](data);
+      postMessage({ id: data.id, out }, out.buffer ? [out.buffer] : []);
+    } catch (e) {
+      postMessage({ id: data.id, error: ['password', 'broken'].includes(e.message) ? e.message : compiled ? 'memory' : 'download' });
+    }
+  });
+};
+</script>
+
+<script>
+const $ = s => document.querySelector(s), list = $('#list'), status = $('#status');
+const items = [];
+let merging = false;
+const ERR = {
+  password: 'That password didn’t work. Try again.',
+  broken: 'This file couldn’t be read as a PDF.',
+  download: 'Couldn’t download the PDF engine. Check your connection, then add the file again.',
+  memory: 'This is too large for your browser to handle. Try fewer or smaller files.'
+};
+const say = (t, bad) => { status.textContent = t; status.className = bad ? 'bad' : ''; };
+
+// The engine (about 0.4 MB) downloads only when the first PDF is added.
+let worker, seq = 0;
+const waiting = new Map();
+function call(job, data) {
+  if (!worker) {
+    const src = `const ORIGIN=${JSON.stringify(location.origin)};` + $('#work').textContent;
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    worker.onmessage = ({ data: m }) => {
+      if (m.progress) return say(`Getting the PDF engine ready (first time only): ${m.progress}%`);
+      const w = waiting.get(m.id);
+      waiting.delete(m.id);
+      m.error ? w.no(m.error) : w.ok(m.out);
+    };
+    worker.onerror = () => {
+      worker.terminate(); worker = null;
+      for (const w of waiting.values()) w.no('memory');
+      waiting.clear();
+    };
+  }
+  return new Promise((ok, no) => { waiting.set(++seq, { ok, no }); worker.postMessage({ id: seq, job, ...data }); });
+}
+
+const size = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
+function save(data, name) {
+  const base = name.trim().replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-') || 'document';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+  a.download = base + '.pdf';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  say(`Saved ${a.download}`);
+}
+
+function render() {
+  items.forEach((it, i) => {
+    if (list.children[i] !== it.el) list.insertBefore(it.el, list.children[i] || null);
+    const q = s => it.el.querySelector(s), ready = it.state === 'ready';
+    q('.up').disabled = !i;
+    q('.down').disabled = i === items.length - 1;
+    q('.save').disabled = !ready || it.busy;
+    q('.save').textContent = it.busy ? 'Saving…' : it.encrypted ? 'Save unlocked' : 'Save';
+    q('form').hidden = it.state !== 'locked';
+    q('form button').disabled = it.busy;
+    const m = q('.meta');
+    m.className = it.error ? 'meta bad' : 'meta';
+    m.textContent = it.error || (ready
+      ? `${it.pages} page${it.pages === 1 ? '' : 's'}, ${size(it.file.size)}${it.encrypted ? '. Saves without a password.' : ''}`
+      : it.state === 'locked' ? 'This PDF needs its password.' : 'Reading…');
+  });
+  const blocked = items.filter(i => i.state !== 'ready').length;
+  $('#merge').hidden = items.length < 2;
+  $('#mgo').disabled = !!blocked || merging;
+  $('#mgo').textContent = merging ? 'Merging…' : `Merge ${items.length} PDFs`;
+  $('#mhint').textContent = blocked ? 'Unlock or remove the files that aren’t ready first.' : '';
+}
+
+async function inspect(it, password) {
+  it.busy = true; it.error = ''; render();
+  try {
+    Object.assign(it, await call('inspect', { file: it.file, password }), { state: 'ready', password });
+  } catch (e) {
+    it.state = e === 'password' ? 'locked' : 'failed';
+    // An empty first attempt only tells us a password exists.
+    if (e !== 'password' || password) it.error = ERR[e];
+  }
+  it.busy = false;
+  if (status.textContent.startsWith('Getting')) say('');
+  render();
+}
+
+function add(files) {
+  say('');
+  for (const file of files) {
+    const el = $('#tpl').content.firstElementChild.cloneNode(true), q = s => el.querySelector(s);
+    const it = { file, el, state: 'reading', password: '' };
+    q('.name').value = file.name.replace(/\.pdf$/i, '');
+    const move = d => {
+      const i = items.indexOf(it);
+      items.splice(i, 1); items.splice(i + d, 0, it);
+      render();
+      const b = q(d < 0 ? '.up' : '.down');
+      (b.disabled ? q(d < 0 ? '.down' : '.up') : b).focus();
+    };
+    q('.up').onclick = () => move(-1);
+    q('.down').onclick = () => move(1);
+    q('.del').onclick = () => { items.splice(items.indexOf(it), 1); el.remove(); render(); $('#pick').focus(); };
+    q('form').onsubmit = e => { e.preventDefault(); const p = q('form input').value; if (p) inspect(it, p); };
+    q('.save').onclick = async () => {
+      if (!it.encrypted) return save(it.file, q('.name').value);   // rename only: no processing
+      it.busy = true; render();
+      try { save(await call('unlock', { file: it.file, password: it.password }), q('.name').value); }
+      catch (e) { say(ERR[e], 1); }
+      it.busy = false; render();
+    };
+    items.push(it);
+    inspect(it, '');
+  }
+}
+
+
+$('#merge').onsubmit = async e => {
+  e.preventDefault();
+  if ($('#mgo').disabled) return;
+  merging = true; say(''); render();
+  try { save(await call('merge', { items: items.map(({ file, password }) => ({ file, password })) }), $('#mname').value); }
+  catch (e) { say(ERR[e], 1); }
+  merging = false; render();
+};
+
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = e => { add([...e.target.files]); e.target.value = ''; };
+ondragover = e => { e.preventDefault(); document.body.classList.add('over'); };
+ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove('over'); };
+ondrop = e => { e.preventDefault(); document.body.classList.remove('over'); add([...e.dataTransfer.files]); };
+
+navigator.serviceWorker?.register('/sw.js');
+</script>
+</html>

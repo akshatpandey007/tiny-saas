@@ -1,0 +1,7 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tiny-saas",
+  "compatibility_date": "2026-12-01",
+  // Static files only: no server code runs. /pdf is served from public/pdf.html.
+  "assets": { "directory": "./public", "not_found_handling": "404-page" }
+}
