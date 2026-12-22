@@ -735,16 +735,33 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
 
   // ---------- adding files ----------
-  const isImage = (f, b) => String.fromCharCode(...b.subarray(0, 5)) !== '%PDF-' && (f.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?|svg)$/i.test(f.name));
-  // Turns a picture into a one-page PDF. Drawing it first fixes its rotation and colours.
-  async function imageToPdf(f) {
-    const url = URL.createObjectURL(f), c = document.createElement('canvas');
+  const isPdf = b => new TextDecoder('latin1').decode(b.subarray(0, 1024)).includes('%PDF-');
+  // Phones don't always give a type or a full name, so look at the bytes.
+  function imageType(b, given) {
+    const t = String.fromCharCode(...b.subarray(0, 12));
+    return t.startsWith('\xff\xd8') ? 'image/jpeg' : t.startsWith('\x89PNG') ? 'image/png' : t.startsWith('GIF8') ? 'image/gif'
+      : t.startsWith('RIFF') && t.endsWith('WEBP') ? 'image/webp' : /^ftyp(avif|avis)/.test(t.slice(4)) ? 'image/avif'
+      : /^ftyp(hei|hev|mif|msf)/.test(t.slice(4)) ? 'image/heic' : given;
+  }
+  // Two ways to open a picture, since some phones refuse one of them for some photos.
+  async function openImage(blob) {
+    const url = URL.createObjectURL(blob);
     try {
       const img = new Image();
-      img.src = url;
-      await img.decode();
-      const w = img.naturalWidth, h = img.naturalHeight;
-      if (!w || !h) throw new Error('No size');
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('this image can\u2019t be opened here')); img.src = url; });
+      if (!img.naturalWidth || !img.naturalHeight) throw new Error('this image has no size');
+      return { img, w: img.naturalWidth, h: img.naturalHeight, done: () => URL.revokeObjectURL(url) };
+    } catch (err) {
+      URL.revokeObjectURL(url);
+      const img = await createImageBitmap(blob).catch(() => { throw err; });
+      return { img, w: img.width, h: img.height, done: () => img.close() };
+    }
+  }
+  // Turns a picture into a one-page PDF. Drawing it first fixes its rotation and colours.
+  async function imageToPdf(bytes, given) {
+    const { img, w, h, done } = await openImage(new Blob([bytes], { type: imageType(bytes, given) }));
+    const c = document.createElement('canvas');
+    try {
       // 9 megapixels is about 300 dpi on A4. The side limit is what phones can draw.
       const k = Math.min(1, Math.sqrt(9e6 / (w * h)), 16000 / Math.max(w, h));
       c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
@@ -753,30 +770,36 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       x.imageSmoothingQuality = 'high';
       x.drawImage(img, 0, 0, c.width, c.height);
       return Scan.jpegsToPdf([{ jpeg: await IO.jpeg(c, 0.92), w: c.width, h: c.height }]);
-    } finally { URL.revokeObjectURL(url); c.width = c.height = 0; }
+    } finally { done(); c.width = c.height = 0; }
   }
   $('pick').addEventListener('change', async e => {
     const input = e.target, files = [...input.files];
-    input.value = '';
     if (!files.length) return;
     busy = true; saveBtn.disabled = true;
-    const bad = [];
+    const bad = [], got = [];
+    const skip = (f, why) => bad.push((f.name || 'a file') + ' (' + String(why || 'couldn\u2019t be read').slice(0, 80) + ')');
+    // Read everything first: phones hand over temporary copies that may not last.
+    say('Reading\u2026');
+    for (const f of files) {
+      try { got.push({ f, bytes: new Uint8Array(await f.arrayBuffer()) }); } catch (err) { skip(f, 'couldn\u2019t be read: ' + (err?.name || err)); }
+    }
+    input.value = '';
     if (!engineReady) say('Getting ready\u2026');
     try { await loadQpdf(); } catch (err) { busy = false; render(); say(err.message, 'bad'); return; }
-    for (const [k, f] of files.entries()) {
-      say('Reading ' + (k + 1) + ' of ' + files.length + '\u2026');
+    for (const [k, { f, bytes: raw }] of got.entries()) {
+      say('Reading ' + (k + 1) + ' of ' + got.length + '\u2026');
       try {
-        let bytes = new Uint8Array(await f.arrayBuffer()), name = f.name || 'document.pdf';
-        if (isImage(f, bytes)) { bytes = await imageToPdf(f); name = name.replace(/\.[^.]+$/, '') + '.pdf'; }
+        let bytes = raw, name = f.name || 'document.pdf';
+        if (!isPdf(raw)) { bytes = await imageToPdf(raw, f.type); name = (f.name || 'Image').replace(/\.[^.]+$/, '') + '.pdf'; }
         const r = await pages(bytes);
         if (r.n) items.push({ id: nextId++, name, bytes, pages: r.n, locked: false, unlocked: false });
         else if (/invalid password/i.test(r.err)) items.push({ id: nextId++, name, bytes, pages: 0, locked: true, unlocked: false });
-        else bad.push(name);
-      } catch { bad.push(f.name || 'a file'); }
+        else skip(f, 'not a readable PDF');
+      } catch (err) { skip(f, err?.message); }
     }
     busy = false;
     render();
-    if (bad.length) say('Skipped ' + bad.join(', ') + ': couldn\u2019t be read.', 'bad');
+    if (bad.length) say('Skipped ' + bad.join(', ') + '.', 'bad');
   });
 
   // ---------- password fields: always masked until the eye is tapped ----------

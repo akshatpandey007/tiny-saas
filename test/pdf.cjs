@@ -239,6 +239,18 @@ function makePdf(text) {
   assert(texts(mixedPdf).includes('MID'));
   assert.equal(mixedPdf.toString('latin1').split('/DCTDecode').length - 1, 2);
 
+  // Like a phone: no type, no extension, and an image opener that refuses. All three must arrive, in order.
+  await page.evaluate(() => { window.realSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, set() { setTimeout(() => this.onerror?.(new Event('error'))); } }); });
+  await page.setInputFiles('#pick', [
+    { name: 'IMG_1', mimeType: '', buffer: await image('image/jpeg', 400, 300) },
+    { name: 'IMG_2', mimeType: 'application/octet-stream', buffer: await image('image/png', 300, 400) },
+    pdf('last.pdf', makePdf('LAST')),
+  ]);
+  await page.locator('#msg').getByText('3 files, 3 pages').waitFor();
+  assert.deepEqual(await page.locator('#list .fname').allTextContents(), ['IMG_1.pdf', 'IMG_2.pdf', 'last.pdf']);
+  await page.evaluate(() => Object.defineProperty(HTMLImageElement.prototype, 'src', window.realSrc));
+  while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
+
   // JPEG 2000 pictures, common in scanned books, are compressed too.
   await page.bringToFront();
   while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
