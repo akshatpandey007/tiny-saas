@@ -221,6 +221,24 @@ function makePdf(text) {
   const [sent] = await ph.evaluate(() => shared);
   assert.deepEqual(sent.slice(0, 2), ['i.pdf', 'application/pdf']);
   assert(sent[2] > 300);
+  // Images become one-page PDFs as they are added, and merge with PDFs.
+  await page.bringToFront();
+  while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
+  const image = async (type, w, h) => Buffer.from((await page.evaluate(([type, w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').fillRect(0, 0, w / 2, h / 2); return c.toDataURL(type); }, [type, w, h])).split(',')[1], 'base64');
+  await page.setInputFiles('#pick', [
+    { name: 'photo.one.jpg', mimeType: 'image/jpeg', buffer: await image('image/jpeg', 400, 300) },
+    pdf('mid.pdf', makePdf('MID')),
+    { name: 'shot.PNG', mimeType: '', buffer: await image('image/png', 300, 600) },
+    { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') },
+  ]);
+  await page.locator('#msg').getByText('broken.png').waitFor();
+  assert.deepEqual(await page.locator('#list .fname').allTextContents(), ['photo.one.pdf', 'mid.pdf', 'shot.pdf']);
+  await page.click('#savebtn');
+  const [mixed] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
+  const mixedPdf = require('fs').readFileSync(await mixed.path());
+  assert(texts(mixedPdf).includes('MID'));
+  assert.equal(mixedPdf.toString('latin1').split('/DCTDecode').length - 1, 2);
+
   // JPEG 2000 pictures, common in scanned books, are compressed too.
   await page.bringToFront();
   while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();

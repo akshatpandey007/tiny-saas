@@ -181,14 +181,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 <body>
 <main>
 <h1>PDF tools</h1>
-<p class="lede">Add PDFs, unlock the locked ones, put them in order and save. Everything runs on this device.</p>
+<p class="lede">Add PDFs or images, unlock, reorder and save. Everything runs on this device.</p>
 
 <section class="card">
   <div class="adds">
   <label class="addbtn" id="addlbl">
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 3v16M3 11h16" stroke="#ff4f00" stroke-width="3" stroke-linecap="round"/></svg>
-    <span id="addtxt">Add PDF(s)</span>
-    <input type="file" id="pick" accept="application/pdf,.pdf" multiple>
+    <span id="addtxt">Add files</span>
+    <input type="file" id="pick" accept="application/pdf,.pdf,image/*" multiple>
   </label>
   <button class="scanbtn" id="scanbtn" type="button" aria-label="Scan pages with the camera">
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.6-2.4h6.8L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="#ff4f00" stroke-width="2.2"/></svg>
@@ -203,8 +203,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 <ul class="note">
   <li>Tap a red lock to type that file's password. Drag the handle on the left to change the order.</li>
   <li>Long-press a file to see its pages. There you can drag pages into a new order or delete them.</li>
+  <li>Each image you add becomes a one-page PDF.</li>
   <li>Scan takes photos of paper pages, finds the edges, straightens and cleans them, and adds them as one PDF.</li>
-  <li>Nothing is uploaded. Your PDFs and passwords stay in this page and are cleared when you close it.</li>
+  <li>Nothing is uploaded. Your files and passwords stay in this page and are cleared when you close it.</li>
   <li>Built on qpdf, an open-source PDF tool, compiled to run in the browser.</li>
 </ul>
 </main>
@@ -633,7 +634,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const locked = items.filter(i => i.locked).length;
     saveBtn.disabled = !items.length || locked > 0;
     saveBtn.textContent = items.length > 1 ? 'Merge and save' : 'Save';
-    $('addtxt').textContent = items.length ? 'Add more PDF(s)' : 'Add PDF(s)';
+    $('addtxt').textContent = items.length ? 'Add more files' : 'Add files';
     if (!items.length) say('');
     else if (locked) say(locked === 1 ? 'Tap the red lock to unlock that file.' : locked + ' files are locked. Tap each red lock to unlock it.');
     else if (items.length > 1) say(items.length + ' files, ' + items.reduce((a, i) => a + i.pages, 0) + ' pages. Drag to change the order.');
@@ -734,6 +735,26 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
 
   // ---------- adding files ----------
+  const isImage = (f, b) => String.fromCharCode(...b.subarray(0, 5)) !== '%PDF-' && (f.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?|svg)$/i.test(f.name));
+  // Turns a picture into a one-page PDF. Drawing it first fixes its rotation and colours.
+  async function imageToPdf(f) {
+    const url = URL.createObjectURL(f), c = document.createElement('canvas');
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) throw new Error('No size');
+      // 9 megapixels is about 300 dpi on A4. The side limit is what phones can draw.
+      const k = Math.min(1, Math.sqrt(9e6 / (w * h)), 16000 / Math.max(w, h));
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); // see-through parts become white
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(img, 0, 0, c.width, c.height);
+      return Scan.jpegsToPdf([{ jpeg: await IO.jpeg(c, 0.92), w: c.width, h: c.height }]);
+    } finally { URL.revokeObjectURL(url); c.width = c.height = 0; }
+  }
   $('pick').addEventListener('change', async e => {
     const input = e.target, files = [...input.files];
     input.value = '';
@@ -745,9 +766,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     for (const [k, f] of files.entries()) {
       say('Reading ' + (k + 1) + ' of ' + files.length + '\u2026');
       try {
-        const bytes = new Uint8Array(await f.arrayBuffer());
+        let bytes = new Uint8Array(await f.arrayBuffer()), name = f.name || 'document.pdf';
+        if (isImage(f, bytes)) { bytes = await imageToPdf(f); name = name.replace(/\.[^.]+$/, '') + '.pdf'; }
         const r = await pages(bytes);
-        const name = f.name || 'document.pdf';
         if (r.n) items.push({ id: nextId++, name, bytes, pages: r.n, locked: false, unlocked: false });
         else if (/invalid password/i.test(r.err)) items.push({ id: nextId++, name, bytes, pages: 0, locked: true, unlocked: false });
         else bad.push(name);
@@ -755,7 +776,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     }
     busy = false;
     render();
-    if (bad.length) say('Skipped ' + bad.join(', ') + ': not a readable PDF.', 'bad');
+    if (bad.length) say('Skipped ' + bad.join(', ') + ': couldn\u2019t be read.', 'bad');
   });
 
   // ---------- password fields: always masked until the eye is tapped ----------
