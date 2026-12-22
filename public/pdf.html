@@ -163,6 +163,13 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 .tick input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .tick input:disabled{opacity:.45}
 #newpwbox{margin-top:4px}
+.level{display:flex;gap:4px;padding:4px;margin:2px 0 6px;border-radius:12px;background:var(--bg)}
+.level[hidden]{display:none}
+.level label{flex:1;position:relative;cursor:pointer}
+.level input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.level span{display:grid;place-items:center;min-height:40px;border-radius:9px;font-size:15px;font-weight:600;color:var(--mute)}
+.level input:checked+span{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgb(0 0 0/.25)}
+.level input:focus-visible+span{outline:3px solid var(--acc);outline-offset:1px}
 .toast{position:fixed;z-index:20;top:max(16px,env(safe-area-inset-top));left:0;right:0;width:fit-content;max-width:calc(100vw - 32px);margin:0 auto;padding:12px 18px;border-radius:999px;background:var(--ink);color:var(--card);font-size:15px;font-weight:500;line-height:1.35;text-align:center;box-shadow:0 8px 30px rgb(0 0 0/.35);pointer-events:none}
 .preview .edhead span{flex:none;width:76px}
 #pvstage{flex:1;min-height:0;display:grid;place-items:center;margin:8px 12px max(12px,env(safe-area-inset-bottom));color:#a3a6ab;text-align:center}
@@ -222,7 +229,11 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <label for="svname">File name</label>
     <div class="namewrap"><input type="text" id="svname" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><span>.pdf</span></div>
   </div>
-  <label class="tick"><input type="checkbox" id="svsmall"><span>Compress before saving</span></label>
+  <label class="tick"><input type="checkbox" id="svsmall" aria-controls="svlevel"><span>Compress before saving</span></label>
+  <div class="level" id="svlevel" role="radiogroup" aria-label="Compression" hidden>
+    <label><input type="radio" name="level" value="good" checked><span>Good quality</span></label>
+    <label><input type="radio" name="level" value="smallest"><span>Smallest size</span></label>
+  </div>
   <label class="tick"><input type="checkbox" id="addpw" aria-controls="newpwbox"><span>Add password</span></label>
   <div class="field" id="newpwbox" hidden>
     <label for="newpw">New password for the saved PDF</label>
@@ -800,9 +811,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   $('pwcancel').addEventListener('click', () => { pwin.value = ''; pwTarget = null; pwAfter = null; hide(pwdlg); });
   pwdlg.addEventListener('close', () => { pwin.value = ''; hideSecret(pwin); });
 
-  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall'), svcopy = $('svcopy'), addpw = $('addpw');
+  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall'), svcopy = $('svcopy'), addpw = $('addpw'), svlevel = $('svlevel');
   let svRun = 0; // changes when the dialog closes, so a cancelled save stops
-  const svReset = () => { for (const b of [svok, svcopy, svsmall, addpw]) b.disabled = false; svok.textContent = 'Save'; svcopy.textContent = 'Copy'; };
+  const svReset = () => { for (const b of [svok, svcopy, svsmall, addpw, ...svlevel.querySelectorAll('input')]) b.disabled = false; svok.textContent = 'Save'; svcopy.textContent = 'Copy'; };
   saveBtn.addEventListener('click', () => {
     if (!items.length || items.some(i => i.locked)) return;
     const multi = items.length > 1;
@@ -811,7 +822,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     $('svsub').textContent = multi ? items.length + ' files' + size + ' become one PDF, in the order shown.' : items[0].name + size;
     svname.value = base(items[0].name) + (multi ? '-merged' : items[0].edited ? '-edited' : items[0].unlocked ? '-unlocked' : '');
     newpw.value = ''; hideSecret(newpw);
-    setPwBox(false); svsmall.checked = false;
+    setPwBox(false); svsmall.checked = false; svlevel.hidden = true; svlevel.querySelector('input').checked = true;
     sverr.textContent = ''; svReset();
     show(svdlg);
   });
@@ -821,6 +832,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!on) { newpw.value = ''; hideSecret(newpw); }
   }
   addpw.addEventListener('change', () => { setPwBox(addpw.checked); if (addpw.checked) newpw.focus(); sverr.textContent = ''; });
+  svsmall.addEventListener('change', () => { svlevel.hidden = !svsmall.checked; sverr.textContent = ''; });
+  svlevel.addEventListener('change', () => { sverr.textContent = ''; });
   $('svclose').addEventListener('click', () => hide(svdlg));
   svdlg.addEventListener('close', () => { svRun++; ready = null; if (building) { building = false; stopEngine(); } newpw.value = ''; hideSecret(newpw); });
 
@@ -851,9 +864,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!name) { sverr.textContent = 'Give the file a name.'; svname.focus(); return; }
     const pw = addpw.checked ? newpw.value : '';
     if (addpw.checked && !pw) { sverr.textContent = 'Type a password, or untick Add password.'; newpw.focus(); return; }
-    const run = ++svRun, stopped = () => run !== svRun, small = svsmall.checked;
+    const run = ++svRun, stopped = () => run !== svRun, small = svsmall.checked && svlevel.querySelector('input:checked').value;
     const key = JSON.stringify([small, pw]), filename = name + '.pdf';
-    for (const b of [svok, svcopy, svsmall, addpw]) b.disabled = true;
+    for (const b of [svok, svcopy, svsmall, addpw, ...svlevel.querySelectorAll('input')]) b.disabled = true;
     sverr.textContent = '';
     try {
       if (ready?.key !== key) {
@@ -863,6 +876,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         if (stopped()) return;
         building = false;
         ready = { key, ...made };
+        // Nothing gained, but the stronger setting would help: offer it instead of saving the same file.
+        if (made.tryHarder) {
+          svReset();
+          sverr.textContent = 'These pictures are already well compressed. Choose Smallest size, or tap ' + (copy ? 'Copy' : 'Save') + ' again to keep it as it is.';
+          return;
+        }
       }
       const file = new File([ready.out], filename, { type: 'application/pdf' });
       const about = (pw ? ' It opens with your new password.' : '') + ready.sizes;
@@ -917,8 +936,11 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       stopEngine(); // free the memory merging used
     }
     try {
-      const r = await ask({ compress: bytes, enc }, tell, give);
-      return { out: r.out, sizes: r.after ? ' ' + kb(r.before) + ' \u2192 ' + kb(r.after) + '.' : ' It was already as small as it gets.' };
+      const r = await ask({ compress: bytes, enc, level: small }, tell, give);
+      const sizes = r.after ? kb(r.before) + ' \u2192 ' + kb(r.after) + '.'
+        : r.failed > r.kept ? 'Its pictures couldn\u2019t be made smaller' + (r.reason ? ' (' + r.reason + ').' : ': their format isn\u2019t supported.')
+        : 'It was already as small as it gets.';
+      return { out: r.out, sizes: ' ' + sizes, tryHarder: !r.after && small === 'good' && r.kept > 0 };
     } catch (err) {
       if (err.memory) throw new Error('This file is too big to compress on this device. Untick Compress and save it as it is.');
       throw err;

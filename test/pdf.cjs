@@ -150,10 +150,24 @@ function makePdf(text) {
   await status.getByText('→').waitFor();
   assert(d.data.length < big.length / 2, `${big.length} to ${d.data.length}`);
   assert.deepEqual(texts(d.data), ['TTT']);
+  const light = d.data;
   d = await save('small', 'pw', true);
   q.FS.writeFile('/r', d.data);
   assert.notEqual(q.callMain(['--decrypt', '/r', '/t']), 0);
   assert.equal(q.callMain(['--decrypt', '--password=pw', '/r', '/t']), 0);
+  // Pictures that are already light: the stronger setting is offered, and it helps.
+  await clear();
+  await add(pdf('light.pdf', light));
+  await status.getByText('2 pages').waitFor();
+  await saveBtn.click();
+  await page.check('#svsmall');
+  await page.click('#svok');
+  await page.locator('#sverr').getByText('Choose Smallest size').waitFor();
+  await page.getByLabel('Smallest size').check();
+  const smaller = await download(() => page.click('#svok'));
+  assert(smaller.data.length < light.length * .8, `${light.length} to ${smaller.data.length}`);
+  assert.deepEqual(texts(smaller.data), ['TTT']);
+  await page.locator('#svdlg').waitFor({ state: 'hidden' });
   await clear();
 
   // iPhone: Save and Copy open the share screen with the finished file. Closing it keeps the dialog open.
