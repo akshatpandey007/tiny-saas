@@ -165,6 +165,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 #newpwbox{margin-top:4px}
 .level{display:flex;gap:4px;padding:4px;margin:2px 0 6px;border-radius:12px;background:var(--bg)}
 .level[hidden]{display:none}
+#svsize{margin:0 0 6px;font-size:15px;color:var(--mute)}
+#svsize.ok{color:var(--green);font-weight:600}
 .level label{flex:1;position:relative;cursor:pointer}
 .level input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .level span{display:grid;place-items:center;min-height:40px;border-radius:9px;font-size:15px;font-weight:600;color:var(--mute)}
@@ -234,6 +236,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <label><input type="radio" name="level" value="good" checked><span>Good quality</span></label>
     <label><input type="radio" name="level" value="smallest"><span>Smallest size</span></label>
   </div>
+  <p id="svsize" role="status" hidden></p>
   <label class="tick"><input type="checkbox" id="addpw" aria-controls="newpwbox"><span>Add password</span></label>
   <div class="field" id="newpwbox" hidden>
     <label for="newpw">New password for the saved PDF</label>
@@ -811,7 +814,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   $('pwcancel').addEventListener('click', () => { pwin.value = ''; pwTarget = null; pwAfter = null; hide(pwdlg); });
   pwdlg.addEventListener('close', () => { pwin.value = ''; hideSecret(pwin); });
 
-  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall'), svview = $('svview'), addpw = $('addpw'), svlevel = $('svlevel');
+  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall'), svview = $('svview'), addpw = $('addpw'), svlevel = $('svlevel'), svsize = $('svsize');
   let svTitle = '';
   let svRun = 0; // changes when the dialog closes, so a cancelled save stops
   const svReset = () => { for (const b of [svok, svview, svsmall, addpw, ...svlevel.querySelectorAll('input')]) b.disabled = false; svok.textContent = 'Save'; svview.textContent = 'Preview'; };
@@ -824,7 +827,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     $('svsub').textContent = svTitle;
     svname.value = base(items[0].name) + (multi ? '-merged' : items[0].edited ? '-edited' : items[0].unlocked ? '-unlocked' : '');
     newpw.value = ''; hideSecret(newpw);
-    setPwBox(false); svsmall.checked = false; svlevel.hidden = true; svlevel.querySelector('input').checked = true;
+    setPwBox(false); svsmall.checked = false; svlevel.hidden = svsize.hidden = true; svlevel.querySelector('input').checked = true;
     sverr.textContent = ''; svReset();
     show(svdlg);
   });
@@ -834,10 +837,16 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!on) { newpw.value = ''; hideSecret(newpw); }
   }
   addpw.addEventListener('change', () => { setPwBox(addpw.checked); if (addpw.checked) newpw.focus(); sverr.textContent = ''; });
-  svsmall.addEventListener('change', () => { svlevel.hidden = !svsmall.checked; sverr.textContent = ''; });
-  svlevel.addEventListener('change', () => { sverr.textContent = ''; });
+  // Compressing starts as soon as it is chosen, so the final size shows here and Save is quick.
+  const startEarly = () => {
+    svlevel.hidden = !svsmall.checked; sverr.textContent = '';
+    stopMaking(); showSize();
+    if (svsmall.checked) prepare().catch(() => {});
+  };
+  svsmall.addEventListener('change', startEarly);
+  svlevel.addEventListener('change', startEarly);
   $('svclose').addEventListener('click', () => hide(svdlg));
-  svdlg.addEventListener('close', () => { svRun++; ready = finalOrder = null; if (building) { building = false; stopEngine(); } newpw.value = ''; hideSecret(newpw); });
+  svdlg.addEventListener('close', () => { svRun++; ready = finalOrder = null; stopMaking(); newpw.value = ''; hideSecret(newpw); });
 
   // A Home Screen app on iPhone opens a download instead of saving it. The share screen can save it
   // ("Save to Files").
@@ -855,7 +864,6 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     toastTimer = setTimeout(() => t.remove(), 4000);
   }
 
-  let building = false;
   // The finished file (without its password), kept while the dialog is open. Preview and Save share it,
   // so the merging and compressing happen once.
   let ready = null, finalOrder = null; // finalOrder: pages left after editing them in the preview
@@ -867,34 +875,58 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   };
   const deletedText = () => { const n = finalOrder ? items.reduce((a, i) => a + i.pages, 0) - finalOrder.length : 0; return n ? ' \u00b7 ' + n + (n === 1 ? ' page deleted' : ' pages deleted') : ''; };
 
-  // Makes the file unless it is already there. Returns false if the dialog was closed meanwhile.
-  async function prepare(btn, stopped) {
-    const small = svsmall.checked && svlevel.querySelector('input:checked').value;
-    if (ready?.small === small) return true;
-    btn.textContent = items.length > 1 ? 'Merging\u2026' : 'Preparing\u2026';
-    building = true;
-    const made = await build(small, t => { if (!stopped()) btn.textContent = t; });
-    if (stopped()) return false;
-    if (finalOrder) made.out = await pickPages(made.out, finalOrder);
-    if (stopped()) return false;
-    building = false;
-    ready = { small, ...made };
-    return true;
+  const wanted = () => svsmall.checked && svlevel.querySelector('input:checked').value;
+
+  // Makes the file, or waits for the one being made, unless it is already there.
+  let making = null;
+  function stopMaking() { if (making) { making = null; stopEngine(); } }
+  function prepare() {
+    const small = wanted();
+    if (ready?.small === small) return Promise.resolve();
+    if (making?.small === small) return making.done;
+    stopMaking();
+    const me = making = { small };
+    showSize();
+    me.done = (async () => {
+      try {
+        const made = await build(small, t => { if (making === me) { me.step = t; showSize(); } });
+        if (finalOrder && making === me) made.out = await pickPages(made.out, finalOrder);
+        if (making !== me) return;
+        making = null; ready = { small, ...made };
+        showSize();
+      } catch (err) {
+        if (making !== me) return;
+        making = null; showSize(String(err?.message || err).slice(0, 160));
+        throw err;
+      }
+    })();
+    return me.done;
   }
-  const HARDER = 'These pictures are already well compressed. Choose Smallest size, or tap Save to keep it as it is.';
+  // The line under the compression choice: progress, then the final size.
+  function showSize(problem) {
+    svsize.hidden = !svsmall.checked;
+    if (svsize.hidden) return;
+    const done = ready?.small === wanted() ? ready : null, now = done && kb(done.out.length);
+    svsize.className = done?.before ? 'ok' : '';
+    svsize.textContent = problem ? 'Couldn\u2019t compress it.'
+      : !done ? making?.step?.startsWith('Picture') ? 'Compressing\u2026 ' + making.step.toLowerCase() : 'Compressing\u2026'
+      : done.before ? kb(done.before) + ' \u2192 ' + now
+      : now + '. ' + (done.tryHarder ? 'Already well compressed. Try Smallest size.' : done.note);
+  }
 
   svview.addEventListener('click', async () => {
-    const run = ++svRun, stopped = () => run !== svRun, before = ready;
+    const run = ++svRun, stopped = () => run !== svRun;
     for (const b of LOCKED_WHILE_BUSY()) b.disabled = true;
     sverr.textContent = '';
     try {
-      if (!await prepare(svview, stopped)) return;
+      if (!ready || ready.small !== wanted()) svview.textContent = 'Preparing\u2026';
+      await prepare();
+      if (stopped()) return;
       svReset();
-      if (ready !== before && ready.tryHarder) sverr.textContent = HARDER;
       openEditor({ final: true, name: 'Final PDF \u00b7 ' + kb(ready.out.length), bytes: ready.out, pages: finalOrder?.length ?? items.reduce((a, i) => a + i.pages, 0) });
     } catch (err) {
       if (stopped()) return;
-      building = false; svReset();
+      svReset();
       sverr.textContent = String(err?.message || err).slice(0, 160);
     }
   });
@@ -908,9 +940,11 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     for (const b of LOCKED_WHILE_BUSY()) b.disabled = true;
     sverr.textContent = '';
     try {
-      if (!await prepare(svok, stopped)) return;
+      if (!ready || ready.small !== wanted()) svok.textContent = items.length > 1 && !svsmall.checked ? 'Merging\u2026' : 'Preparing\u2026';
+      await prepare();
+      if (stopped()) return;
       // Nothing gained, but the stronger setting would help: offer it instead of saving the same file.
-      if (ready !== before && ready.tryHarder) { svReset(); sverr.textContent = HARDER; return; }
+      if (ready !== before && ready.tryHarder) { svReset(); sverr.textContent = 'Tap Save again to keep it as it is.'; return; }
       if (pw && ready.locked?.pw !== pw) { // the password goes on last, which is quick
         const r = await qpdf(['/f0.pdf', '--encrypt', pw, pw, '256', '--', '/out.pdf'], { '/f0.pdf': ready.out });
         if (stopped()) return;
@@ -933,7 +967,6 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       toast('File saved');
     } catch (err) {
       if (stopped()) return;
-      building = false;
       svReset();
       if (err?.name === 'AbortError') { document.querySelector('.toast')?.remove(); return; } // closed the share screen
       if (err?.name === 'InvalidStateError') return; // already open
@@ -1163,7 +1196,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         if (edItem !== it) return;
         finalOrder = left.map(n => finalOrder ? finalOrder[n - 1] : n);
         ready.out = out; ready.locked = null;
-        $('svsub').textContent = svTitle + deletedText();
+        $('svsub').textContent = svTitle + deletedText(); showSize();
         closeEditor();
         return;
       }

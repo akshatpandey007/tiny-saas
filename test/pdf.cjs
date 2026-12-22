@@ -170,9 +170,11 @@ function makePdf(text) {
   await status.getByText('2 pages').waitFor();
   await saveBtn.click();
   await page.check('#svsmall');
-  await page.click('#svok');
-  await page.locator('#sverr').getByText('Choose Smallest size').waitFor();
+  // The size shows without pressing Save.
+  await page.locator('#svsize').getByText('Try Smallest size').waitFor();
+  assert.match(await page.locator('#svsize').textContent(), /^\d+ KB/);
   await page.getByLabel('Smallest size').check();
+  await page.locator('#svsize').getByText(/^\d+ KB → \d+ KB$/).waitFor();
   const smaller = await download(() => page.click('#svok'));
   assert(smaller.data.length < light.length * .8, `${light.length} to ${smaller.data.length}`);
   assert.deepEqual(texts(smaller.data), ['TTT']);
@@ -214,8 +216,9 @@ function makePdf(text) {
   await ph.setInputFiles('#pick', [pdf('big.pdf', big), pdf('i.pdf', makePdf('III')), pdf('j.pdf', makePdf('JJJ'))]);
   await ph.locator('#msg').getByText('3 files, 3 pages').waitFor();
   await ph.click('#savebtn');
-  await ph.check('#svsmall');
   await ph.evaluate(() => { builds = 0; });
+  await ph.check('#svsmall');
+  await ph.locator('#svsize').getByText('→').waitFor();
   await ph.click('#svview');
   await ph.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
   assert.match(await ph.locator('#edsub').textContent(), /^Final PDF · \d/);
