@@ -4,7 +4,7 @@ Small personal web apps, served at `apps.akshatpandey.site`, one path per app.
 
 | Path | App |
 |---|---|
-| `/pdf` | Remove a known password, merge and rename PDFs, all in the browser |
+| `/pdf` | Unlock, merge, rename and protect PDFs, edit their pages, and scan with the camera, all in the browser |
 
 Everything is static: no server code, framework or build step. Each page is one HTML file with its CSS and JS inline, so it loads in a single request.
 
@@ -35,4 +35,4 @@ Put large libraries in `public/vendor/<library>-<version>/`. The service worker 
 
 ## Credits
 
-PDF processing by [QPDF](https://github.com/qpdf/qpdf) (Apache-2.0), using the [qpdf-wasm](https://github.com/neslinesli93/qpdf-wasm) build (ISC). Font: [Geist](https://github.com/vercel/geist-font) (OFL-1.1).
+PDF processing by [QPDF](https://github.com/qpdf/qpdf) (Apache-2.0), using the [qpdf-wasm](https://github.com/neslinesli93/qpdf-wasm) build (ISC). Page previews by [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0). Font: [Geist](https://github.com/vercel/geist-font) (OFL-1.1).
