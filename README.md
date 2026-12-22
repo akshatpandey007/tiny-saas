@@ -19,19 +19,19 @@ npm test         # in a second terminal, while dev is running
 
 ## Deploy (GitHub Pages)
 
-GitHub Pages publishes the root of `main` on every push (Settings > Pages > Deploy from a branch > `main`, `/ (root)`). `.nojekyll` makes it serve the files as they are. For the custom domain, `apps` at Namecheap is a CNAME record pointing to `akshatpandey007.github.io`.
+Every push to `main` publishes `public/` through `.github/workflows/deploy.yml`. In the repository's Settings > Pages, the source is GitHub Actions and the custom domain is `apps.akshatpandey.site`. At Namecheap, `apps` is a CNAME record pointing to `akshatpandey007.github.io`.
 
 The site is public: anyone with the link can use it. Don't put private data in these pages.
 
 ## Add an app
 
-1. Create `<name>.html`; it is served at `/<name>`.
-2. Link it from `index.html`.
-3. Add `<name>` to `PAGES` in `sw.js` so it works offline.
+1. Create `public/<name>.html`; it is served at `/<name>`.
+2. Link it from `public/index.html`.
+3. Add `<name>` to `PAGES` in `public/sw.js` so it works offline.
 
 Use relative links (`pdf`, `./`), and copy the `<head>` security tags from an existing page.
 
-Put large libraries in `vendor/<library>-<version>/`. The service worker caches those files permanently, so never change one in place; use a new version folder.
+Put large libraries in `public/vendor/<library>-<version>/`. The service worker caches those files permanently, so never change one in place; use a new version folder.
 
 ## Credits
 
