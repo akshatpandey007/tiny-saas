@@ -283,30 +283,44 @@ function makePdf(text) {
   const openText = async n => {
     await page.locator('#strip .pg').nth(n).press('Enter');
     await page.locator('#pvstage [data-sharp]').waitFor();
-    await page.click('#pvedit');
+    await page.press('#pvstage', 'Enter');
   };
+  const keep = async () => { await page.click('#pvedit'); await page.locator('#pvsub').getByText('Hold the page').waitFor(); await page.click('#pvclose'); }; // the tick, then Close
   const lines = () => page.locator('.line').evaluateAll(a => a.map(b => b.getAttribute('aria-label').slice(8)));
   const change = async (from, to) => { await page.getByRole('button', { name: 'Change: ' + from, exact: true }).press('Enter'); assert.equal(await page.inputValue('#pvtext'), from); await page.fill('#pvtext', to); };
   await page.setInputFiles('#pick', pdf('letter.pdf', makePdf('Before')));
   await page.locator('#msg').getByText('1 page.').waitFor();
   await page.locator('#list .info').press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
-  // The words of the page can be selected and copied, and nothing else on the screen.
+  // Holding the page starts the editing; Cancel puts it back; Copy takes a line or the whole page.
   await page.locator('#strip .pg').nth(0).press('Enter');
-  await page.locator('.words p').waitFor();
-  const word = await page.locator('.words p').boundingBox(), picked = () => page.evaluate(() => getSelection().toString().trim());
-  await page.mouse.dblclick(word.x + word.width / 2, word.y + word.height / 2);
-  assert.equal(await picked(), 'Before');
-  await page.evaluate(() => getSelection().selectAllChildren(document.getElementById('pvdlg')));
-  assert.equal(await picked(), 'Before');
-  await page.click('#pvclose');
-  await openText(0);
-  assert.equal(await page.locator('.words').count(), 0);
+  await page.locator('#pvstage [data-sharp]').waitFor();
+  assert(await page.locator('#pvedit').isHidden());
+  const picked = () => page.evaluate(() => getSelection().toString().trim()), copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const sheet = await page.locator('.pvpage').boundingBox();
+  await page.mouse.move(sheet.x + 50, sheet.y + 50); await page.mouse.down(); await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(500);
+  assert(await page.locator('#pvedit').isHidden()); // a tap does nothing
+  await page.mouse.down(); await page.locator('#pvedit').waitFor(); await page.mouse.up();
+  assert.equal(await page.locator('#pvtext').count(), 0);
+  assert.equal(await picked(), '');
+  await page.locator('.line').first().waitFor();
+  await change('Before', 'Gone');
+  await page.click('#pvcopy');
+  assert.equal(await copied(), 'Gone');
+  await page.press('#pvtext', 'Enter');
+  await page.getByRole('button', { name: 'Change: Gone', exact: true }).waitFor();
+  await page.click('#pvclose'); // Cancel
+  await page.locator('#pvsub').getByText('Hold the page').waitFor();
+  await page.focus('#pvstage'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Change: Before', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Copy all' }).click();
+  assert.equal(await copied(), 'Before');
   await change('Before', 'Caf\u00e9');
   await page.press('#pvtext', 'Enter');
   await page.getByRole('button', { name: 'Change: Caf\u00e9', exact: true }).waitFor();
   await change('Caf\u00e9', 'Again');
-  await page.click('#pvedit'); // Done also takes what was typed
+  await keep(); // Done also takes what was typed
   await page.click('#eddone');
   await page.locator('#msg').getByText('text changed.').waitFor();
   await page.locator('#list .info').press('Enter');
@@ -314,7 +328,7 @@ function makePdf(text) {
   await openText(0);
   await page.locator('.line').first().waitFor();
   assert.deepEqual(await lines(), ['Again']); // not the covered text
-  await page.click('#pvedit');
+  await keep();
   await page.click('#edcancel');
   await page.setInputFiles('#pick', pdf('two.pdf', makePdf('Second')));
   await page.locator('#msg').getByText('2 files, 2 pages').waitFor();
@@ -374,7 +388,7 @@ function makePdf(text) {
   assert.equal(await signature.count(), 2);
   await page.click('#pvset');
   assert.equal(await signature.count(), 1);
-  await page.click('#pvedit');
+  await keep();
   await page.locator('#strip .pg').nth(1).press('ArrowLeft');
   await page.click('#eddone');
   await page.locator('#svsub').getByText('text changed, signed').waitFor();
@@ -395,7 +409,7 @@ function makePdf(text) {
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
   await openText(0);
   await change('Guarded', 'Works');
-  await page.click('#pvedit');
+  await keep();
   await page.click('#eddone');
   await page.locator('#msg').getByText('Updated guarded.pdf: text changed.').waitFor();
   await page.click('#savebtn');

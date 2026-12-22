@@ -179,11 +179,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 .preview .edhead span{flex:none;width:76px}
 #pvdlg::backdrop{background:#0d0e10}
 #pvdlg,#sgdlg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#pvtext,.words p{-webkit-user-select:text;user-select:text}
-.words p{position:absolute;left:0;top:0;margin:0;font-size:20px;line-height:25px;white-space:pre;tab-size:1;-moz-tab-size:1;color:transparent;transform-origin:0 0;-webkit-text-size-adjust:none;text-size-adjust:none;cursor:text}
-.words p::selection{color:transparent;background:rgb(0 100 255/.3)}
+#pvtext{-webkit-user-select:text;user-select:text}
+#pvstage:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+#pvedit{width:76px;padding:0;background:var(--acc);color:#fff}
 #pvbar{flex:none;display:flex;justify-content:center;gap:8px;padding:0 12px max(12px,env(safe-area-inset-bottom))}
-#pvbar button{flex:none;width:auto;min-width:56px;min-height:48px;margin:0;padding:0 20px}
+#pvbar button{flex:none;width:auto;min-width:56px;min-height:48px;margin:0;padding:0 14px}
+#pvbar #pvsign,#pvbar #pvcopy{padding:0 20px}
 .pvpage{position:relative;transform-origin:0 0;transition:transform .22s}
 .pvpage canvas{display:block;width:100%;height:100%}
 .line{position:absolute;width:auto;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:3px;background:transparent}
@@ -289,13 +290,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   <div class="edhead">
     <button class="quiet" type="button" id="pvclose">Close</button>
     <div><h2 id="pvtitle"></h2><p id="pvsub"></p></div>
-    <button class="quiet" type="button" id="pvedit" aria-pressed="false">Edit</button>
+    <button class="primary" type="button" id="pvedit" aria-label="Keep changes"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
-  <div id="pvstage"></div>
+  <div id="pvstage" tabindex="0" role="group" aria-label="Page. Hold it, or press Enter, to edit."></div>
   <div id="pvbar" hidden>
     <button class="quiet" type="button" id="pvless" aria-label="Smaller">−</button>
     <button class="quiet" type="button" id="pvmore" aria-label="Bigger">+</button>
     <button class="quiet" type="button" id="pvset">Remove</button>
+    <button class="quiet" type="button" id="pvcopy">Copy all</button>
     <button class="quiet" type="button" id="pvsign"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c3-1 6-11 8.5-11s-2 10 0 10 2.5-4 4-4 0 4 2 4 2-1 3.5-1M3 21h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Sign</button>
   </div>
 </dialog>
@@ -1250,7 +1252,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   async function openPreview(n) {
     const run = ++pvRun, card = edCards.get(n);
     pvPage = null;
-    pvedit.hidden = edGone.has(n); setEditing(false);
+    setEditing(false);
     $('pvtitle').textContent = 'Page ' + n;
     $('pvsub').textContent = edGone.has(n) ? 'Deleted' : '';
     pvstage.textContent = ''; show(pvdlg);
@@ -1283,12 +1285,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       pvPage = { n, page, vp, cv, ratio, lines: null };
       if (edText.get(n)?.size) repaint();
       place(cv, ratio); cv.dataset.sharp = '';
-      if (pvEditing) { fit(); showLines(); } else showWords();
+      if (pvEditing) { fit(); showLines(); } else hint();
     } catch {
       if (run === pvRun && !th) pvstage.textContent = 'This page can\u2019t be previewed.';
     }
   }
-  $('pvclose').addEventListener('click', () => hide(pvdlg));
+  $('pvclose').addEventListener('mousedown', e => e.preventDefault());
+  $('pvclose').addEventListener('click', () => { if (pvEditing && pvPage) cancelEditing(); else hide(pvdlg); });
+  pvdlg.addEventListener('cancel', e => { if (e.target === pvdlg && pvEditing && pvPage) { e.preventDefault(); cancelEditing(); } });
   pvdlg.addEventListener('close', () => { if (pvdlg.open) return; /* already open again */ pvRun++; if (pvPage?.base) pvPage.base.width = 0; pvPage = null; pvLine = null; keyboard(); pvstage.replaceChildren(); });
 
   // ---------- change the text of a page ----------
@@ -1297,19 +1301,44 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   Object.assign(pvtext, { id: 'pvtext', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, enterKeyHint: 'done' });
   pvtext.setAttribute('aria-label', 'Text'); pvtext.setAttribute('autocorrect', 'off');
   let pvPage = null, pvEditing = false, pvLine = null, pvLook = null, pvNew = 0;
+  // Hold the page to edit it. The tick keeps the changes; Cancel puts the page back as it was.
+  let pvBefore = null, pvHeld = false;
+  const hint = () => { $('pvsub').textContent = pvPage && edGone.has(pvPage.n) ? 'Deleted' : 'Hold the page to edit'; };
   function setEditing(on) {
-    pvEditing = on; pvLine = null; pvtext.remove(); pvbar.hidden = !on; showBar();
-    pvedit.textContent = on ? 'Done' : 'Edit'; pvedit.setAttribute('aria-pressed', String(on));
-    pvstage.querySelectorAll('.line, .words').forEach(b => b.remove());
-    getSelection().removeAllRanges();
+    pvEditing = on; pvLine = null; pvtext.remove(); pvbar.hidden = !on;
+    pvedit.style.visibility = on ? '' : 'hidden'; $('pvclose').textContent = on ? 'Cancel' : 'Close';
+    pvstage.querySelectorAll('.line').forEach(b => b.remove());
     $('pvsub').textContent = '';
-    if (on) { fit(); showLines(); }
+    showBar();
+    if (on) { fit(); showLines(); } else if (pvPage) hint();
   }
-  pvedit.addEventListener('click', () => {
-    if (!pvEditing) { setEditing(true); return; }
-    finish(); // takes what was typed
-    hide(pvdlg);
+  function startEditing() {
+    if (!pvPage || pvEditing || edGone.has(pvPage.n)) return;
+    const mine = edText.get(pvPage.n);
+    pvBefore = mine ? new Map([...mine].map(([key, l]) => [key, { ...l }])) : null;
+    setEditing(true);
+  }
+  function cancelEditing() {
+    const { n } = pvPage;
+    if (pvBefore) edText.set(n, pvBefore); else edText.delete(n);
+    setEditing(false); keyboard(); zoom();
+    if (pvPage.base) repaint();
+    drawThumb(n, edToken).catch(() => {});
+  }
+  pvedit.addEventListener('mousedown', e => e.preventDefault()); // the keyboard closes after the text is taken
+  pvedit.addEventListener('click', () => { finish(); setEditing(false); });
+  let pvWait = 0;
+  pvstage.addEventListener('pointerdown', e => {
+    clearTimeout(pvWait); pvHeld = false;
+    if (pvEditing || !e.isPrimary || e.pointerType === 'mouse' && e.button !== 0) return; // a second finger means zooming
+    const from = [e.clientX, e.clientY], stop = () => { clearTimeout(pvWait); pvstage.removeEventListener('pointermove', move); };
+    const move = ev => { if (Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) > 10) stop(); };
+    pvWait = setTimeout(() => { stop(); if (!pvPage || !pvdlg.open) return; pvHeld = true; startEditing(); navigator.vibrate?.(10); }, 450);
+    pvstage.addEventListener('pointermove', move);
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, stop, { once: true });
   });
+  pvstage.addEventListener('contextmenu', e => { if (e.target !== pvtext) e.preventDefault(); });
+  pvstage.addEventListener('keydown', e => { if (e.target === pvstage && e.key === 'Enter' && !pvEditing) { e.preventDefault(); startEditing(); } });
 
   const FAMILIES = { sans: ['Helvetica, Arial, sans-serif', ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique']],
     serif: ['"Times New Roman", Times, serif', ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic']],
@@ -1376,28 +1405,22 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     // Every line that can be tapped: the page's own (by number), then the added ones (by name).
     now.targets = new Map(now.lines.map((l, i) => [String(i), l]));
     for (const [key, l] of edText.get(now.n) ?? []) if (l.added) now.targets.set(key, l);
-    drawLines();
+    showBar(); drawLines();
   }
-  // The page is a picture. Its words lie on top, unseen, so they can be selected and copied the usual way.
-  async function showWords() {
-    const now = pvPage;
-    if (!now.lines) try { now.lines = await readLines(now.page); } catch { now.lines = []; }
-    if (now !== pvPage || pvEditing || !now.lines.length || edGone.has(now.n)) return;
-    const holder = pvstage.querySelector('.pvpage'), box = document.createElement('div'), mine = edText.get(now.n);
-    const all = now.lines.map((l, i) => mine?.get(String(i)) ?? l).concat([...mine?.values() ?? []].filter(l => l.added && !l.strokes));
-    box.className = 'words';
-    for (const [i, l] of all.entries()) {
-      if (!l.text) continue;
-      const o = all[i + 1], dx = o ? o.x - l.x : 0, dy = o ? o.y - l.y : 0; // columns of one row stay together when copied
-      const row = o && dx * l.ux + dy * l.uy > 0 && Math.abs(dy * l.ux - dx * l.uy) < l.size * 0.5;
-      const p = document.createElement('p'), type = l.type ?? l.size;
-      p.textContent = l.text + (row ? '\t' : '\n'); p.style.fontFamily = FAMILIES[l.font.family][0]; p.style.fontWeight = l.font.bold ? '700' : '400'; p.style.fontStyle = l.font.italic ? 'italic' : 'normal';
-      p.style.transform = placeOf(l, type, l.stretch ?? l.width / (widthOf(l.text, l.font) * type || 1));
-      box.append(p);
-    }
-    holder.append(box);
-    $('pvsub').textContent = 'Hold text to copy it';
+  // All the words of the page as they read now. Columns of one row stay together.
+  function pageText() {
+    const mine = edText.get(pvPage.n), all = pvPage.lines.map((l, i) => mine?.get(String(i)) ?? l).concat([...mine?.values() ?? []].filter(l => l.added)).filter(l => l.text);
+    return all.map((l, i) => {
+      const o = all[i + 1], dx = o ? o.x - l.x : 0, dy = o ? o.y - l.y : 0;
+      return l.text + (!o ? '' : dx * l.ux + dy * l.uy > 0 && Math.abs(dy * l.ux - dx * l.uy) < l.size * 0.5 ? '\t' : '\n');
+    }).join('');
   }
+  $('pvcopy').addEventListener('click', async () => {
+    if (!pvPage?.targets) return;
+    const a = pvtext.selectionStart, z = pvtext.selectionEnd, text = pvLine == null ? pageText() : a < z ? pvtext.value.slice(a, z) : pvtext.value;
+    try { await navigator.clipboard.writeText(text); $('pvcopy').textContent = 'Copied'; } catch { $('pvcopy').textContent = 'Can\u2019t copy'; }
+    setTimeout(showBar, 1200);
+  });
   // Nothing is drawn around the text, so the page stays readable. These are the places to tap.
   function drawLines() {
     const { n, vp, targets } = pvPage, holder = pvstage.querySelector('.pvpage');
@@ -1427,11 +1450,13 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     cv.getContext('2d').drawImage(now.base, 0, 0);
     paintText(cv, vp, n, all);
   }
+  const pageHasText = () => !!pvPage?.lines && (pvPage.lines.length > 0 || [...edText.get(pvPage.n)?.values() ?? []].some(l => l.text));
   function showBar() {
     const l = pvPage?.targets?.get(pvLine);
     $('pvless').hidden = $('pvmore').hidden = $('pvset').hidden = !l?.added;
     $('pvsign').hidden = !!l;
-    pvbar.style.visibility = l && !l.added ? 'hidden' : '';
+    $('pvcopy').hidden = !!l?.strokes || !l && !pageHasText();
+    $('pvcopy').textContent = l ? 'Copy' : 'Copy all';
   }
   // The whole page on the screen.
   function fit() {
@@ -1444,10 +1469,11 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // Lines are small on a phone, so a tap picks the nearest one. Away from any line, it starts a new one there.
   let pvDragged = false;
   // A tap on the page must not close the keyboard by itself.
-  for (const el of [pvstage, pvbar]) el.addEventListener('mousedown', e => { if (pvEditing && e.target !== pvtext) e.preventDefault(); });
+  for (const el of [pvstage, pvbar]) el.addEventListener('mousedown', e => { if (e.target !== pvtext) e.preventDefault(); });
   pvstage.addEventListener('click', e => {
     const holder = e.target.closest('.pvpage'), now = pvPage;
-    if (!pvEditing || !now?.targets || e.target === pvtext) return;
+    if (!pvEditing || e.target === pvtext || !pvHeld && !now?.targets) return;
+    if (pvHeld) { pvHeld = false; return; } // the hold that started the editing
     if (pvDragged) { pvDragged = false; return; }
     if (!holder) { finish(); return; }
     let key = e.target.closest('.line.new')?.dataset.key ?? (e.detail === 0 ? e.target.dataset.key : null);
