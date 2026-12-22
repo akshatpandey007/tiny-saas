@@ -81,6 +81,7 @@ function makePdf(text) {
   const unlock = async (n, password) => { await row(n).locator('.lock').click(); await page.fill('#pwin', password); await page.click('#pwok'); };
   const save = async (name, password, button = '#svok') => {
     await saveBtn.click();
+    assert.match(await page.locator('#svsub').textContent(), /^(.+\.pdf|\d+ files) \([\d.]+\s(KB|MB)\)/);
     if (name) await page.fill('#svname', name);
     if (password) { await page.click('#addpw'); await page.fill('#newpw', password); }
     await shot('save');

@@ -785,7 +785,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!items.length || items.some(i => i.locked)) return;
     const multi = items.length > 1;
     $('svtitle').textContent = multi ? 'Save merged PDF' : 'Save PDF';
-    $('svsub').textContent = multi ? items.length + ' files become one PDF, in the order shown.' : items[0].name;
+    const size = ' (' + kb(items.reduce((a, i) => a + i.bytes.length, 0)).replace(' ', '\u00a0') + ')';
+    $('svsub').textContent = multi ? items.length + ' files' + size + ' become one PDF, in the order shown.' : items[0].name + size;
     svname.value = base(items[0].name) + (multi ? '-merged' : items[0].edited ? '-edited' : items[0].unlocked ? '-unlocked' : '');
     newpw.value = ''; hideSecret(newpw);
     setPwBox(false);
