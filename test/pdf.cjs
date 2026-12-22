@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require('playwright');
-const createEngine = require('../public/vendor/qpdf-0.3.1/qpdf.js');
+const createEngine = require('../vendor/qpdf-0.3.1/qpdf.js');
 const BASE = process.env.BASE_URL || 'http://localhost:8787';
 
 function makePdf(text) {
