@@ -155,8 +155,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 .adjrow button{min-height:46px;background:#24262a;color:#f2f2f3;font-size:15px}
 .adjrow .danger{color:#ff8a80}
 @media(prefers-reduced-motion:reduce){.row.moving,.pg.moving,.thumb{transition:none}.flash.go{animation:none}}
-#svdlg .actions{display:flex}
-#svdlg .actions button{flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px}
+#svdlg .actions,#sgdlg .actions{display:flex}
+#svdlg .actions button,#sgdlg .actions button{flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px}
 #svdlg h2,#svdlg .sub{padding-right:40px}
 #svclose{float:right;width:44px;height:44px;min-height:0;padding:0;margin:-10px -10px 0 0;background:none;color:var(--red)}
 #svclose svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
@@ -181,11 +181,24 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 #pvform input{flex:1;height:48px;font-size:16px}
 #pvform button{flex:none;width:auto;min-height:48px;margin:0;padding:0 18px}
 #pvform .size{width:44px;padding:0}
+#pvform.signing{justify-content:center}
+#pvform.signing .size{width:56px;font-size:20px}
+#pvform.signing .primary{background:#24262a;color:#f2f2f3}
+.pvpage .line.ink-only{background:transparent}
 .line.new{touch-action:none;cursor:move}
 .pvpage{position:relative}
 .pvpage canvas{display:block;width:100%;height:100%}
 .line{position:absolute;width:auto;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:3px;background:rgb(255 79 0/.13);box-shadow:0 0 0 1px rgb(255 79 0/.7),0 0 0 2px rgb(255 255 255/.7)}
 .line.on{background:rgb(255 79 0/.3);box-shadow:0 0 0 2px #ff4f00,0 0 0 4px #fff}
+#pvsign{flex:none;align-self:center;display:flex;align-items:center;gap:8px;width:auto;min-height:48px;margin:0 0 max(12px,env(safe-area-inset-bottom));padding:0 22px}
+#sgpad{display:block;margin-top:14px;width:100%;height:200px;border-radius:12px;background:#fff;border:1px solid var(--line);touch-action:none;cursor:crosshair}
+.sgrow{display:flex;align-items:center;gap:4px;margin:10px 0 14px}
+.sgrow button{width:auto;min-height:44px;margin:0 0 0 auto;padding:0 16px}
+.ink{width:44px;height:44px;display:grid;place-items:center;cursor:pointer}
+.ink input{position:absolute;opacity:0}
+.ink span{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1px var(--mute)}
+.ink input:checked+span{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--acc)}
+.ink input:focus-visible+span{outline:2px solid var(--ink);outline-offset:7px}
 #pvstage{flex:1;min-height:0;display:grid;place-items:center;margin:8px 12px max(12px,env(safe-area-inset-bottom));color:#a3a6ab;text-align:center}
 #pvstage canvas{display:block;background:#fff;border-radius:4px}
 </style>
@@ -214,7 +227,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 
 <ul class="note">
   <li>Tap a red lock to type that file's password. Drag the handle on the left to change the order.</li>
-  <li>Long-press a file to see its pages. There you can move, turn or delete pages, and change and add text.</li>
+  <li>Long-press a file to see its pages. There you can move, turn or delete pages, and change text, add text and sign.</li>
   <li>Each image you add becomes a one-page PDF.</li>
   <li>Scan takes photos of paper pages, finds the edges, straightens and cleans them, and adds them as one PDF.</li>
   <li>Nothing is uploaded. Your files and passwords stay in this page and are cleared when you close it.</li>
@@ -269,14 +282,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <button class="primary" type="button" id="eddone">Done</button>
   </div>
   <div class="strip" id="strip" aria-label="Pages"></div>
-  <p class="edhint" id="edhint">Hold a page to see it full screen or edit its text, or hold and drag to move it. Tap ↻ to turn it, × to delete it.</p>
+  <p class="edhint" id="edhint">Hold a page to see it full screen or edit it, or hold and drag to move it. Tap ↻ to turn it, × to delete it.</p>
 </dialog>
 
 <dialog id="pvdlg" class="scanner preview" aria-labelledby="pvtitle">
   <div class="edhead">
     <button class="quiet" type="button" id="pvclose">Close</button>
     <div><h2 id="pvtitle"></h2><p id="pvsub"></p></div>
-    <button class="quiet" type="button" id="pvedit" aria-pressed="false">Edit text</button>
+    <button class="quiet" type="button" id="pvedit" aria-pressed="false">Edit</button>
   </div>
   <form id="pvform" hidden>
     <input id="pvtext" type="text" aria-label="New text for this line" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -285,6 +298,18 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <button class="primary" type="submit" id="pvset">Change</button>
   </form>
   <div id="pvstage"></div>
+  <button class="quiet" type="button" id="pvsign" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c3-1 6-11 8.5-11s-2 10 0 10 2.5-4 4-4 0 4 2 4 2-1 3.5-1M3 21h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Sign</button>
+</dialog>
+
+<dialog id="sgdlg" aria-labelledby="sgtitle">
+  <h2 id="sgtitle">Sign with your finger</h2>
+  <canvas id="sgpad" aria-label="Signature area"></canvas>
+  <div class="sgrow">
+    <label class="ink"><input type="radio" name="ink" value="0,0,0" checked aria-label="Black ink"><span style="background:#000"></span></label>
+    <label class="ink"><input type="radio" name="ink" value="20,50,160" aria-label="Blue ink"><span style="background:#1432a0"></span></label>
+    <button class="quiet" type="button" id="sgclear">Clear</button>
+  </div>
+  <div class="actions"><button class="quiet" type="button" id="sgcancel">Cancel</button><button class="primary" type="button" id="sgadd" disabled>Add</button></div>
 </dialog>
 
 <dialog id="scdlg" class="scanner" aria-labelledby="sctitle">
@@ -937,8 +962,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!r.out?.length) throw new Error(explain(r.err));
     return r.out;
   };
-  const editText = (gone, turned, retyped) => [[gone, 'deleted'], [turned, 'turned']].filter(([n]) => n).map(([n, what]) => n + (n === 1 ? ' page ' : ' pages ') + what).concat(retyped ? 'text changed' : []).join(', ');
-  const deletedText = () => { const t = finalOrder ? editText(items.reduce((a, i) => a + i.pages, 0) - finalOrder.length, finalTurns.filter(Boolean).length, finalEdits.length) : ''; return t && ' \u00b7 ' + t; };
+  const editText = (gone, turned, retyped) => [[gone, 'deleted'], [turned, 'turned']].filter(([n]) => n).map(([n, what]) => n + (n === 1 ? ' page ' : ' pages ') + what).concat(retyped.some(l => !l.strokes) ? 'text changed' : [], retyped.some(l => l.strokes) ? 'signed' : []).join(', ');
+  const deletedText = () => { const t = finalOrder ? editText(items.reduce((a, i) => a + i.pages, 0) - finalOrder.length, finalTurns.filter(Boolean).length, finalEdits.flatMap(e => e.lines)) : ''; return t && ' \u00b7 ' + t; };
 
   const wanted = () => svsmall.checked && svlevel.querySelector('input:checked').value;
 
@@ -1160,7 +1185,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     });
     $('edtitle').textContent = left.length + (left.length === 1 ? ' page' : ' pages') + (removed ? ', ' + removed + ' deleted' : '');
     $('edhint').textContent = removed ? 'Tap the arrow to bring a page back. Done removes the deleted pages.'
-      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page to see it full screen or edit its text, or hold and drag to move it. Tap \u21bb to turn it, \u00d7 to delete it.';
+      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page to see it full screen or edit it, or hold and drag to move it. Tap \u21bb to turn it, \u00d7 to delete it.';
   }
   function layout() { strip.append(...edOrder.map(n => edCards.get(n))); renumber(); }
 
@@ -1274,8 +1299,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const pvedit = $('pvedit'), pvform = $('pvform'), pvtext = $('pvtext');
   let pvPage = null, pvEditing = false, pvLine = null, pvDraft = null, pvNew = 0, pvHold = null;
   function setEditing(on) {
-    pvEditing = on; pvLine = pvDraft = null; pvform.hidden = true;
-    pvedit.textContent = on ? 'Done' : 'Edit text'; pvedit.setAttribute('aria-pressed', String(on));
+    pvEditing = on; pvLine = pvDraft = null; pvform.hidden = $('pvsign').hidden = true;
+    pvedit.textContent = on ? 'Done' : 'Edit'; pvedit.setAttribute('aria-pressed', String(on));
     pvstage.querySelectorAll('.line').forEach(b => b.remove());
     $('pvsub').textContent = '';
     if (on) showLines();
@@ -1326,7 +1351,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const LOW = -0.27, HIGH = 0.98; // how far letters reach below and above the line, for size 1
   const pointOf = (l, along, up) => [l.x + l.ux * along - l.uy * up * l.up, l.y + l.uy * along + l.ux * up * l.up];
   const boxOf = (l, vp) => {
-    const at = [[0, LOW], [l.width, LOW], [0, HIGH], [l.width, HIGH]].map(([a, u]) => vp.convertToViewportPoint(...pointOf(l, a, u * l.size)));
+    const lo = l.strokes ? 0 : LOW, hi = l.strokes ? 1 : HIGH;
+    const at = [[0, lo], [l.width, lo], [0, hi], [l.width, hi]].map(([a, u]) => vp.convertToViewportPoint(...pointOf(l, a, u * l.size)));
     const xs = at.map(q => q[0]), ys = at.map(q => q[1]);
     return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
   };
@@ -1337,6 +1363,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!now.lines) try { now.lines = await readLines(now.page); } catch { now.lines = []; }
     if (now !== pvPage || !pvEditing) return;
     $('pvsub').textContent = now.lines.length ? 'Tap text, or any empty space' : 'Tap where you want to add text';
+    $('pvsign').hidden = false;
     const holder = pvstage.querySelector('.pvpage'), mine = edText.get(now.n);
     holder.querySelectorAll('.line').forEach(b => b.remove());
     // Every line that can be tapped: the page's own (by number), then the added ones (by name).
@@ -1345,8 +1372,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (pvDraft && pvDraft.key === pvLine && !now.targets.has(pvDraft.key)) now.targets.set(pvDraft.key, pvDraft.line);
     for (const [key, l] of now.targets) {
       const b = document.createElement('button'), text = mine?.get(key)?.text ?? l.text;
-      b.type = 'button'; b.className = 'line' + (l.added ? ' new' : '') + (key === pvLine ? ' on' : ''); b.dataset.key = key;
-      b.setAttribute('aria-label', 'Change: ' + text);
+      b.type = 'button'; b.className = 'line' + (l.added ? ' new' : '') + (l.strokes ? ' ink-only' : '') + (key === pvLine ? ' on' : ''); b.dataset.key = key;
+      b.setAttribute('aria-label', l.strokes ? 'Signature' : 'Change: ' + text);
       l.box = boxOf(l, now.vp); setBox(b, l.box);
       if (l.added) b.addEventListener('pointerdown', e => dragText(e, b, key, l));
       holder.append(b);
@@ -1373,14 +1400,22 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     pvDraft = null;
     pick(key);
   });
+  function formFor(l) {
+    pvtext.hidden = !!l.strokes; pvform.classList.toggle('signing', !!l.strokes);
+    $('pvless').hidden = $('pvmore').hidden = !l.added;
+    $('pvless').textContent = l.strokes ? '\u2212' : 'A\u2212'; $('pvmore').textContent = l.strokes ? '+' : 'A+';
+    $('pvless').setAttribute('aria-label', l.strokes ? 'Smaller signature' : 'Smaller text'); $('pvmore').setAttribute('aria-label', l.strokes ? 'Bigger signature' : 'Bigger text');
+    $('pvset').textContent = l.strokes ? 'Remove' : l === pvDraft?.line ? 'Add' : 'Change';
+    pvform.hidden = false;
+  }
   function pick(key) {
     pvLine = key;
     const l = pvPage.targets.get(key);
     pvstage.querySelectorAll('.line').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+    formFor(l);
+    if (l.strokes) return;
     pvtext.value = edText.get(pvPage.n)?.get(key)?.text ?? l.text;
-    $('pvless').hidden = $('pvmore').hidden = !l.added;
-    $('pvset').textContent = l === pvDraft?.line ? 'Add' : 'Change';
-    pvform.hidden = false; pvtext.focus();
+    pvtext.focus();
   }
   // New text, upright as the page is seen now, in the size and style of the nearest text.
   function startText(x, y, like) {
@@ -1392,7 +1427,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     pvDraft = { key: 'new' + ++pvNew, line };
     pvLine = pvDraft.key;
     showLines().then(() => { if (pvPage?.targets?.has(pvLine)) pick(pvLine); });
-    pvform.hidden = false; pvtext.value = ''; pvtext.focus(); // at once: phones open the keyboard only during the tap
+    formFor(line); pvtext.value = ''; pvtext.focus(); // at once: phones open the keyboard only during the tap
   }
   function dragText(e, b, key, l) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1421,10 +1456,25 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     b.addEventListener('pointermove', move); b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
   }
   function redraw(n, keep) { openPreview(n, true, keep); drawThumb(n, edToken).catch(() => {}); }
-  pvform.addEventListener('submit', e => { e.preventDefault(); const n = changeLine(); pvtext.blur(); if (pvDraft && !edText.get(n)?.has(pvDraft.key)) pvstage.querySelector('.line.on')?.remove(); pvDraft = null; if (n != null) redraw(n); });
+  pvform.addEventListener('submit', e => {
+    e.preventDefault();
+    if (pvPage?.targets?.get(pvLine)?.strokes) { // Remove
+      const { n } = pvPage, mine = edText.get(n);
+      mine.delete(pvLine); if (!mine.size) edText.delete(n);
+      redraw(n);
+    }
+  });
+  pvform.addEventListener('submit', () => { if (pvtext.hidden) return; const n = changeLine(); pvtext.blur(); if (pvDraft && !edText.get(n)?.has(pvDraft.key)) pvstage.querySelector('.line.on')?.remove(); pvDraft = null; if (n != null) redraw(n); });
   const resize = by => {
     const l = pvPage?.targets?.get(pvLine);
     if (!l?.added) return;
+    if (l.strokes) {
+      const mine = edText.get(pvPage.n), size = Math.min(600, Math.max(6, l.size * by));
+      l.x += (l.width - size * l.wide) / 2 * l.ux; l.y += (l.width - size * l.wide) / 2 * l.uy; // grow from the middle
+      l.size = size; l.width = size * l.wide;
+      mine.set(pvLine, { ...l }); redraw(pvPage.n, pvLine);
+      return;
+    }
     l.size = Math.min(200, Math.max(4, l.size * by));
     if (l === pvDraft?.line) l.width = l.size * 6;
     if (pvtext.value.trim()) { const n = changeLine(); if (n != null) redraw(n, pvLine); } else showLines();
@@ -1434,7 +1484,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // Takes what was typed. Returns the page, or nothing if there was no line to change.
   function changeLine() {
     const { n, targets } = pvPage ?? {}, l = targets?.get(pvLine);
-    if (!l) return;
+    if (!l || l.strokes) return;
     const text = pvtext.value.replace(/\s+/g, ' ').trimEnd(), mine = edText.get(n) ?? new Map(), had = mine.get(pvLine);
     if (l.added ? !text : text === l.text) mine.delete(pvLine); // nothing to add, or back to the original
     else {
@@ -1473,6 +1523,76 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const ink = all.reduce((a, b) => apart(b) > apart(a) ? b : a);
     return { paper, ink: !l.added && apart(ink) > 40 ? ink : paper[0] + paper[1] + paper[2] > 380 ? [0, 0, 0] : [255, 255, 255] };
   }
+  // ---------- signature ----------
+  // Kept as lines rather than a picture: sharp at any size, and tiny. It stays in memory only until the page is closed.
+  const sgdlg = $('sgdlg'), sgpad = $('sgpad'), PEN = 3;
+  let sgStrokes = [], sgOn = null;
+  const sgInk = () => sgdlg.querySelector('[name=ink]:checked').value.split(',').map(Number);
+  // Smooth curves through the points: [[x, y], [x1, y1, x2, y2, x, y], ...]
+  function curves(points) {
+    const [p, ...rest] = points, out = [p];
+    if (!rest.length) return [p, [...p, p[0] + 0.001, p[1], p[0] + 0.001, p[1]]]; // a dot
+    let from = p;
+    rest.forEach((c, i) => {
+      const next = rest[i + 1], to = next ? [(c[0] + next[0]) / 2, (c[1] + next[1]) / 2] : c;
+      out.push([from[0] + (c[0] - from[0]) * 2 / 3, from[1] + (c[1] - from[1]) * 2 / 3, to[0] + (c[0] - to[0]) * 2 / 3, to[1] + (c[1] - to[1]) * 2 / 3, ...to]);
+      from = to;
+    });
+    return out;
+  }
+  function drawStrokes(c, strokes, pen, ink) {
+    c.strokeStyle = `rgb(${ink})`; c.lineWidth = pen; c.lineCap = c.lineJoin = 'round';
+    c.beginPath();
+    for (const s of strokes) { const [p, ...rest] = curves(s); c.moveTo(...p); for (const b of rest) c.bezierCurveTo(...b); }
+    c.stroke();
+  }
+  function drawPad() {
+    const k = window.devicePixelRatio || 1, w = Math.round(sgpad.clientWidth * k), h = Math.round(sgpad.clientHeight * k), c = sgpad.getContext('2d');
+    if (sgpad.width !== w || sgpad.height !== h) { sgpad.width = w; sgpad.height = h; }
+    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h);
+    if (sgStrokes.length) drawStrokes(c, sgStrokes, PEN, sgInk());
+    else { c.strokeStyle = '#c9ccd1'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(24, sgpad.clientHeight - 46); c.lineTo(sgpad.clientWidth - 24, sgpad.clientHeight - 46); c.stroke(); }
+    $('sgadd').disabled = !sgStrokes.length;
+  }
+  const padPoint = e => { const r = sgpad.getBoundingClientRect(); return [e.clientX - r.left - sgpad.clientLeft, e.clientY - r.top - sgpad.clientTop]; };
+  sgpad.addEventListener('pointerdown', e => {
+    if (sgOn != null || e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); sgOn = e.pointerId;
+    try { sgpad.setPointerCapture(sgOn); } catch {}
+    sgStrokes.push([padPoint(e)]); drawPad();
+  });
+  sgpad.addEventListener('pointermove', e => {
+    if (e.pointerId !== sgOn) return;
+    const s = sgStrokes.at(-1), all = e.getCoalescedEvents?.() ?? [];
+    for (const one of all.length ? all : [e]) { const p = padPoint(one), q = s.at(-1); if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= 1.5) s.push(p); }
+    drawPad();
+  });
+  for (const type of ['pointerup', 'pointercancel']) sgpad.addEventListener(type, e => { if (e.pointerId === sgOn) sgOn = null; });
+  sgpad.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  $('sgclear').addEventListener('click', () => { sgStrokes = []; drawPad(); });
+  sgdlg.addEventListener('change', drawPad);
+  $('sgcancel').addEventListener('click', () => hide(sgdlg));
+  sgdlg.addEventListener('close', () => { sgOn = null; });
+  // The last signature is still there, ready to add to another page.
+  $('pvsign').addEventListener('click', () => { if (!pvform.hidden && !pvtext.hidden) { const n = changeLine(); pvDraft = null; if (n != null) redraw(n); } show(sgdlg); drawPad(); });
+  $('sgadd').addEventListener('click', () => {
+    if (!pvPage || !sgStrokes.length) return;
+    const { n, vp } = pvPage, all = sgStrokes.flat(), half = PEN / 2;
+    const left = Math.min(...all.map(p => p[0])) - half, right = Math.max(...all.map(p => p[0])) + half, top = Math.min(...all.map(p => p[1])) - half, bottom = Math.max(...all.map(p => p[1])) + half;
+    const tall = Math.max(bottom - top, (right - left) / 6), base = (top + bottom) / 2 + tall / 2, wide = (right - left) / tall; // in units of its height
+    const strokes = sgStrokes.map(s => s.map(([x, y]) => [(x - left) / tall, (base - y) / tall]));
+    // Upright as the page is seen now: a third of its width, low on the page. Drag it from there.
+    const o = vp.convertToPdfPoint(vp.width * 0.55, vp.height * 0.85), r = vp.convertToPdfPoint(vp.width * 0.55 + 100, vp.height * 0.85), t = vp.convertToPdfPoint(vp.width * 0.55, vp.height * 0.85 - 100);
+    const d = Math.hypot(r[0] - o[0], r[1] - o[1]), ux = (r[0] - o[0]) / d, uy = (r[1] - o[1]) / d, up = (t[1] - o[1]) * ux - (t[0] - o[0]) * uy < 0 ? -1 : 1;
+    const page = [vp.width / vp.scale, vp.height / vp.scale], size = Math.min(page[0] * 0.33 / wide, page[1] * 0.12), key = 'new' + ++pvNew;
+    const mine = edText.get(n) ?? new Map();
+    mine.set(key, { x: o[0], y: o[1], ux, uy, up, size, width: size * wide, wide, strokes, pen: PEN / tall, ink: sgInk(), added: true, text: '' });
+    edText.set(n, mine);
+    hide(sgdlg);
+    formFor(mine.get(key));
+    redraw(n, key);
+  });
+
   const PAD = 0.04;
   function paintText(cv, vp, n) {
     const c = cv.getContext('2d');
@@ -1480,6 +1600,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       c.save();
       c.setTransform(...vp.transform);
       c.transform(l.ux, l.uy, -l.uy * l.up, l.ux * l.up, l.x, l.y);
+      if (l.strokes) { c.scale(l.size, l.size); drawStrokes(c, l.strokes, l.pen, l.ink); c.restore(); continue; }
       if (!l.added) { c.fillStyle = `rgb(${l.paper})`; c.fillRect(-PAD * l.size, LOW * l.size, l.width + 2 * PAD * l.size, (HIGH - LOW) * l.size); }
       c.scale(l.type / 100 * l.stretch, -l.type / 100);
       c.fillStyle = `rgb(${l.ink})`; c.font = cssFont(l.font); c.textBaseline = 'alphabetic';
@@ -1505,6 +1626,13 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     let draw = '';
     for (const l of edits) {
       draw += `q ${f(l.ux)} ${f(l.uy)} ${f(-l.uy * l.up)} ${f(l.ux * l.up)} ${f(l.x)} ${f(l.y)} cm\n`;
+      if (l.strokes) {
+        const at = v => f(v * l.size);
+        draw += `${rgb(l.ink)} RG ${at(l.pen)} w 1 J 1 j\n`;
+        for (const s of l.strokes) { const [p, ...rest] = curves(s); draw += p.map(at).join(' ') + ' m\n' + rest.map(b => b.map(at).join(' ') + ' c\n').join(''); }
+        draw += 'S Q\n';
+        continue;
+      }
       if (!l.added) draw += `${rgb(l.paper)} rg ${f(-PAD * l.size)} ${f(LOW * l.size)} ${f(l.width + 2 * PAD * l.size)} ${f((HIGH - LOW) * l.size)} re f\n`;
       const hex = toWinAnsi(l.text);
       if (hex) {
@@ -1569,7 +1697,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       const removed = it.pages - left.length;
       it.bytes = out; it.pages = left.length; it.edited = true;
       closeEditor(); render();
-      say('Updated ' + it.name + ': ' + (editText(removed, turned, edits.length) || 'pages reordered') + '.', 'ok');
+      say('Updated ' + it.name + ': ' + (editText(removed, turned, edits.flatMap(e => e.lines)) || 'pages reordered') + '.', 'ok');
     } catch (err) {
       eddone.disabled = false; eddone.textContent = 'Done';
       $('edhint').textContent = String(err?.message || err).slice(0, 160);

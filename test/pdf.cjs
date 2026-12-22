@@ -336,14 +336,33 @@ function makePdf(text) {
   await page.locator('#pvform').waitFor({ state: 'hidden' });
   await added.waitFor();
   assert.equal((await lines()).length, 2);
+  // Signing: drawn once, kept as lines, added twice, then one removed.
+  await page.click('#pvsign');
+  assert(await page.locator('#sgadd').isDisabled());
+  const pad = await page.locator('#sgpad').boundingBox();
+  await page.mouse.move(pad.x + 40, pad.y + 120); await page.mouse.down();
+  for (let i = 1; i <= 20; i++) await page.mouse.move(pad.x + 40 + i * 10, pad.y + 100 + 40 * Math.sin(i));
+  await page.mouse.up();
+  await page.getByLabel('Blue ink').check({ force: true });
+  await redrawn(() => page.click('#sgadd'));
+  const signature = page.getByRole('button', { name: 'Signature', exact: true });
+  const small = await signature.boundingBox();
+  await redrawn(() => page.click('#pvmore'));
+  assert((await signature.boundingBox()).width > small.width * 1.1);
+  await page.click('#pvsign');
+  await redrawn(() => page.click('#sgadd'));
+  assert.equal(await signature.count(), 2);
+  await redrawn(() => page.click('#pvset'));
+  assert.equal(await signature.count(), 1);
   await page.click('#pvedit');
   await page.locator('#strip .pg').nth(1).press('ArrowLeft');
   await page.click('#eddone');
-  await page.locator('#svsub').getByText('text changed').waitFor();
+  await page.locator('#svsub').getByText('text changed, signed').waitFor();
   await page.check('#svsmall'); // makes the file again, with the same changes
   const [letter] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
   const wrote = plain(fs.readFileSync(await letter.path()));
   assert(wrote.includes('(Added) Tj'));
+  assert.equal(wrote.match(/^0\.0784 0\.1961 0\.6275 RG/gm).length, 1);
   assert(wrote.includes('(Again) Tj') && !wrote.includes('(Caf'));
   assert.equal(wrote.match(/\/TinyP\d+ Do/g).length, 1);
 
