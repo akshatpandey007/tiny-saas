@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="version" content="__VERSION__">
+<meta name="files" content="engine.js">
 <script src="update.js" defer></script>
 <meta name="apple-mobile-web-app-title" content="Tiny apps">
 <meta name="theme-color" content="#e9eaec" media="(prefers-color-scheme:light)">
@@ -1716,7 +1717,6 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   });
   addEventListener('resize', () => { if (addlg.open) layoutCrop(); });
 
-  navigator.serviceWorker?.register('sw.js');
   render();
 }
 </script>

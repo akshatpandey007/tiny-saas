@@ -26,8 +26,11 @@ The site is public: anyone with the link can use it. Don't put private data in t
 ## Add an app
 
 1. Create `public/<name>.html`; it is served at `/<name>`.
-2. Link it from `public/index.html`.
-3. Add `<name>` to `PAGES` in `public/sw.js` so it works offline.
+2. In its `<head>`, add `<meta name="version" content="__VERSION__">` and `<script src="update.js" defer></script>`. They give it offline use and its own update message.
+3. If it has its own scripts, list them: `<meta name="files" content="name-worker.js other.js">`.
+4. Link it from `public/index.html`.
+
+Apps are independent. An app is downloaded and saved only when someone opens it, and has its own version, so changing one never affects another. Don't add shared code beyond `update.js` and `sw.js`.
 
 Use relative links (`pdf`, `./`), and copy the `<head>` security tags from an existing page.
 

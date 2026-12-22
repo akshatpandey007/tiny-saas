@@ -1,6 +1,16 @@
-// Shows "New update available" with a Reload button when the site has changed since this page was opened.
-// The deploy workflow writes the same version into each page and into version.txt.
+// Every page loads this. It keeps the app for offline use, and shows "New update available" with a Reload
+// button when this app has changed since it was opened. Other apps' changes don't matter: the deploy workflow
+// gives each app its own version, in the page and in versions/<app>.txt.
 (() => {
+  const app = location.pathname.split('/').pop() || 'index';
+  // The app's other files, listed in its page: <meta name="files" content="engine.js">
+  const files = (document.querySelector('meta[name=files]')?.content ?? '').split(' ').filter(Boolean);
+  const sw = navigator.serviceWorker;
+  if (sw) {
+    sw.register('sw.js').catch(() => {});
+    sw.ready.then(r => r.active.postMessage({ save: ['', 'update.js', ...files].map(f => f ? new URL(f, location.href).pathname : location.pathname) }));
+  }
+
   const mine = document.querySelector('meta[name=version]')?.content;
   if (!mine || mine.startsWith('__')) return;
   let bar = null, skipped = '', last = 0;
@@ -9,7 +19,7 @@
     if (bar || document.hidden || Date.now() - last < 5000) return;
     last = Date.now();
     try {
-      const res = await fetch('version.txt', { cache: 'no-store' });
+      const res = await fetch('versions/' + app + '.txt', { cache: 'no-store' });
       const now = res.ok ? (await res.text()).trim() : '';
       if (/^[0-9a-f]{12}$/.test(now) && now !== mine && now !== skipped && !bar) showBar(now);
     } catch { /* offline: try again next time */ }
@@ -37,8 +47,8 @@
       go.disabled = true; go.textContent = 'Updating\u2026';
       try {
         // Get the new page first, so a slow connection can't bring the old one back.
-        const res = await fetch('?fresh', { cache: 'no-store' });
-        if (!res.ok) throw 0;
+        const all = await Promise.all(['', ...files].map(f => fetch(f + '?fresh', { cache: 'no-store' })));
+        if (all.some(res => !res.ok)) throw 0;
         location.reload();
       } catch { note.textContent = 'No connection. Try again.'; go.disabled = false; go.textContent = 'Reload'; }
     });

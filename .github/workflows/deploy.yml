@@ -17,11 +17,18 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
-      # Lets open pages notice a new version. Changes only when the site's files do.
+      # Lets an open app notice its own new version. Each app's version changes only when its own files do:
+      # its page, and the files the page lists in <meta name="files">.
       - run: |
-          V=$(find public -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12)
-          sed -i "s/__VERSION__/$V/" public/index.html public/pdf.html
-          echo "$V" > public/version.txt
+          cd public && mkdir versions
+          for page in *.html; do
+            app=${page%.html}
+            files=$(sed -n 's/.*<meta name="files" content="\([^"]*\)">.*/\1/p' "$page")
+            V=$(cat "$page" $files | sha256sum | cut -c1-12)
+            sed -i "s/__VERSION__/$V/" "$page"
+            echo "$V" > "versions/$app.txt"
+          done
+          cp versions/pdf.txt version.txt # pages opened before versions/ existed still look here
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public

@@ -1,14 +1,26 @@
-// Offline support.
+// Offline support. Each app is saved only once it has been opened, so apps never slow each other down.
 // Pages: always the newest version; the saved copy is used only when offline or the network is slow.
 // vendor/: versioned paths that never change, so cache once and keep.
 const CACHE = 'tiny-v2';
 // Relative to this file, so the site works at a domain root or in a subfolder.
 const ROOT = new URL('.', location.href).pathname;
 const PATIENCE = 1500;   // ms to wait for the network before showing the saved copy
-const PAGES = ['', 'pdf', 'update.js', 'engine.js'].map(p => ROOT + p);
+const HOME = ['', 'update.js'];
+const vendorFile = path => path.startsWith(ROOT + 'vendor/');
+// A page (/pdf) or its script (/engine.js). No list to keep: new apps work without changing this file.
+const appFile = path => path.startsWith(ROOT) && /^([\w-]+(\.js)?)?$/.test(path.slice(ROOT.length));
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGES.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(HOME.map(p => new Request(ROOT + p, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+
+// An app that was just opened asks for its own files to be kept.
+self.addEventListener('message', e => {
+  if (!Array.isArray(e.data?.save)) return;
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    for (const path of e.data.save) if (appFile(path) && !await cache.match(path)) await cache.add(path).catch(() => {});
+  })());
 });
 
 self.addEventListener('activate', e => {
@@ -24,8 +36,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  const vendor = url.pathname.startsWith(ROOT + 'vendor/');
-  if (!vendor && !PAGES.includes(url.pathname)) return;
+  const vendor = vendorFile(url.pathname);
+  if (!vendor && !appFile(url.pathname)) return;
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
