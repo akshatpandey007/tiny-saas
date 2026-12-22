@@ -51,6 +51,16 @@ function makePdf(text) {
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   assert(!requests.some(r => r.includes('vendor')), 'engine must not load before a file is added');
 
+  // Theme follows the device until switched, then the choice survives a reload and applies to every page.
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  assert.equal(await theme(), 'light');
+  await page.locator('#theme').click();
+  await page.reload();
+  assert.equal(await theme(), 'dark');
+  await page.goto(BASE + '/');
+  assert.equal(await theme(), 'dark');
+  await page.goto(BASE + '/pdf');
+
   // Rename an ordinary PDF: bytes unchanged.
   const plain = makePdf('AAA');
   await page.setInputFiles('#file', pdf('a.pdf', plain));
