@@ -170,10 +170,17 @@ function makePdf(text) {
   await status.getByText('2 pages').waitFor();
   await saveBtn.click();
   await page.check('#svsmall');
-  // The size shows without pressing Save.
+  // Nothing runs until Save or Preview is pressed.
+  await page.waitForTimeout(300);
+  assert(!await page.locator('#svsize').isVisible());
+  await page.click('#svok');
+  await page.locator('#sverr').getByText('Tap Save again').waitFor();
   await page.locator('#svsize').getByText('Try Smallest size').waitFor();
   assert.match(await page.locator('#svsize').textContent(), /^\d+ KB/);
   await page.getByLabel('Smallest size').check();
+  await page.click('#svview');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 2);
+  await page.click('#edcancel');
   await page.locator('#svsize').getByText(/^Final size: \d+ KB$/).waitFor();
   const shown = await page.locator('#svsize').textContent();
   const smaller = await download(() => page.click('#svok'));
@@ -220,7 +227,7 @@ function makePdf(text) {
   await ph.click('#savebtn');
   await ph.evaluate(() => { builds = 0; });
   await ph.check('#svsmall');
-  await ph.locator('#svsize').getByText('Final size: ').waitFor();
+  assert.equal(await ph.evaluate(() => builds), 0);
   await ph.click('#svview');
   await ph.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
   assert.match(await ph.locator('#edsub').textContent(), /^Final PDF · \d/);

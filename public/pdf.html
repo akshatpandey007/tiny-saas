@@ -838,14 +838,13 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!on) { newpw.value = ''; hideSecret(newpw); }
   }
   addpw.addEventListener('change', () => { setPwBox(addpw.checked); if (addpw.checked) newpw.focus(); sverr.textContent = ''; });
-  // Compressing starts as soon as it is chosen, so the final size shows here and Save is quick.
-  const startEarly = () => {
+  // Only picks the setting. Compressing starts with Preview or Save.
+  const choose = () => {
     svlevel.hidden = !svsmall.checked; sverr.textContent = '';
-    stopMaking(); showSize();
-    if (svsmall.checked) prepare().catch(() => {});
+    showSize();
   };
-  svsmall.addEventListener('change', startEarly);
-  svlevel.addEventListener('change', startEarly);
+  svsmall.addEventListener('change', choose);
+  svlevel.addEventListener('change', choose);
   $('svclose').addEventListener('click', () => hide(svdlg));
   svdlg.addEventListener('close', () => { svRun++; ready = finalOrder = null; stopMaking(); newpw.value = ''; hideSecret(newpw); });
 
@@ -897,20 +896,20 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         showSize();
       } catch (err) {
         if (making !== me) return;
-        making = null; showSize(String(err?.message || err).slice(0, 160));
+        making = null; showSize();
         throw err;
       }
     })();
     return me.done;
   }
-  // The line under the compression choice: progress, then the final size.
-  function showSize(problem) {
-    svsize.hidden = !svsmall.checked;
+  // The line under the compression choice: progress while it runs, then the final size.
+  function showSize() {
+    const done = ready?.small === wanted() ? ready : null;
+    svsize.hidden = !svsmall.checked || !(done || making);
     if (svsize.hidden) return;
-    const done = ready?.small === wanted() ? ready : null, now = done && kb(done.out.length);
+    const now = done && kb(done.out.length);
     svsize.className = done?.before ? 'ok' : '';
-    svsize.textContent = problem ? 'Couldn\u2019t compress it.'
-      : !done ? making?.step?.startsWith('Picture') ? 'Compressing\u2026 ' + making.step.toLowerCase() : 'Compressing\u2026'
+    svsize.textContent = !done ? making?.step?.startsWith('Picture') ? 'Compressing\u2026 ' + making.step.toLowerCase() : 'Compressing\u2026'
       : done.before ? 'Final size: ' + now
       : now + '. ' + (done.tryHarder ? 'Already well compressed. Try Smallest size.' : done.note);
   }
