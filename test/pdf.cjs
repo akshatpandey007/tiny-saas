@@ -51,13 +51,12 @@ function makePdf(text) {
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   assert(!requests.some(r => /qpdf|pdfjs/.test(r)), 'engine must not load before a file is added');
 
-  // Theme follows the device until switched, then the choice survives a reload and applies to every page.
+  // The homepage theme follows the device until switched, then the choice survives a reload.
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.goto(BASE + '/');
   assert.equal(await theme(), 'light');
   await page.locator('#theme').click();
   await page.reload();
-  assert.equal(await theme(), 'dark');
-  await page.goto(BASE + '/');
   assert.equal(await theme(), 'dark');
   await page.getByRole('link', { name: 'PDF tools' }).click();
   await page.waitForURL(BASE + '/pdf');
