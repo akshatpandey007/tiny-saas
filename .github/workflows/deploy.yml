@@ -17,6 +17,11 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+      # Lets open pages notice a new version. Changes only when the site's files do.
+      - run: |
+          V=$(find public -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12)
+          sed -i "s/__VERSION__/$V/" public/index.html public/pdf.html
+          echo "$V" > public/version.txt
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public

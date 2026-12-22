@@ -5,7 +5,7 @@ const CACHE = 'tiny-v2';
 // Relative to this file, so the site works at a domain root or in a subfolder.
 const ROOT = new URL('.', location.href).pathname;
 const PATIENCE = 1500;   // ms to wait for the network before showing the saved copy
-const PAGES = ['', 'pdf'].map(p => ROOT + p);
+const PAGES = ['', 'pdf', 'update.js'].map(p => ROOT + p);
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGES.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -36,7 +36,8 @@ self.addEventListener('fetch', e => {
       if (res.ok && !res.redirected && res.type === 'basic') await cache.put(url.pathname, res.clone());
       return res;
     });
-    if (!hit) return fresh;
+    // ?fresh: the Reload button on the update message, which must get the new version.
+    if (!hit || url.search === '?fresh') return fresh;
     e.waitUntil(fresh.catch(() => {}));
     return Promise.race([fresh.then(r => r.ok ? r : hit), new Promise(r => setTimeout(r, PATIENCE, hit))]).catch(() => hit);
   })());
