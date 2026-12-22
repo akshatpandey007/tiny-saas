@@ -99,6 +99,11 @@ function makePdf(text) {
   let d = await save('My: file.pdf');
   assert.equal(d.name, 'My- file.pdf');
   assert.deepEqual(texts(d.data), ['AAA']);
+  // Saving empties the list and says so.
+  await page.locator('.toast').getByText('File saved').waitFor();
+  assert.equal(await page.locator('#list > li').count(), 0);
+  await add(pdf('a.pdf', makePdf('AAA')));
+  await status.getByText('1 page.').waitFor();
 
   // Wrong, then right password, on modern and old encryption.
   await add(pdf('b.pdf', encrypt('BBB', 'pässwörd', 'own', '256')), pdf('c.pdf', encrypt('CCC', 'u', 'own', '40')));
@@ -127,6 +132,8 @@ function makePdf(text) {
   const merged = d.data;
 
   // Save with a new password: it opens only with that password.
+  await add(pdf('m0.pdf', merged));
+  await status.getByText('3 pages.').waitFor();
   d = await save('secret', 'new pw');
   q.FS.writeFile('/r', d.data);
   assert.notEqual(q.callMain(['--decrypt', '/r', '/t']), 0);
@@ -151,6 +158,8 @@ function makePdf(text) {
   assert(d.data.length < big.length / 2, `${big.length} to ${d.data.length}`);
   assert.deepEqual(texts(d.data), ['TTT']);
   const light = d.data;
+  await add(pdf('big.pdf', big), pdf('t.pdf', makePdf('TTT')));
+  await status.getByText('2 files, 2 pages').waitFor();
   d = await save('small', 'pw', true);
   q.FS.writeFile('/r', d.data);
   assert.notEqual(q.callMain(['--decrypt', '/r', '/t']), 0);
@@ -170,13 +179,15 @@ function makePdf(text) {
   await page.locator('#svdlg').waitFor({ state: 'hidden' });
   await clear();
 
-  // iPhone: Save and Copy open the share screen with the finished file. Closing it keeps the dialog open.
+  // iPhone: Save opens the share screen with the finished file. Closing it keeps the dialog open.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOT ? 2 : 1, colorScheme: 'dark', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
   await phone.addInitScript(() => {
-    window.shared = []; window.answers = [];
+    window.shared = []; window.answers = []; window.builds = 0;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, t) { if (m.compress) window.builds++; return post.call(this, m, t); };
     Object.defineProperty(navigator, 'standalone', { value: !location.search });
     navigator.canShare = () => true;
-    navigator.share = async d => { const a = window.answers.shift(); if (a) throw new DOMException('', a); window.shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); };
+    navigator.share = async d => { const a = window.answers.shift(); if (a) throw new DOMException('', a); const b = new Uint8Array(await d.files[0].arrayBuffer()); let t = ''; for (const c of b) t += String.fromCharCode(c); window.last = btoa(t); window.shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); };
   });
   const ph = await phone.newPage();
   ph.setDefaultTimeout(8000);
@@ -187,30 +198,60 @@ function makePdf(text) {
   await ph.click('#savebtn');
   if (process.env.SHOT) await ph.screenshot({ path: process.env.SHOT + '-phone.png' });
   await ph.evaluate(() => { answers = ['NotAllowedError', 'AbortError']; });
-  await ph.click('#svcopy');
-  await ph.locator('.toast').getByText('Tap Copy once more').waitFor();
+  await ph.click('#svok');
+  await ph.locator('.toast').getByText('Tap Save once more').waitFor();
   if (process.env.SHOT) { await ph.check('#svsmall'); await ph.check('#addpw'); await ph.screenshot({ path: process.env.SHOT + '-phone2.png' }); await ph.uncheck('#svsmall'); await ph.uncheck('#addpw'); }
-  await ph.click('#svcopy');
+  await ph.click('#svok');
   await ph.waitForFunction(() => !answers.length && !document.querySelector('#svok').disabled);
   assert(await ph.locator('#svdlg').isVisible());
   await ph.click('#svok');
-  await ph.locator('#msg').getByText('Done with i.pdf').waitFor();
+  await ph.locator('.toast').getByText('File saved').waitFor();
+  assert.equal(await ph.locator('#list > li').count(), 0);
   const [sent] = await ph.evaluate(() => shared);
   assert.deepEqual(sent.slice(0, 2), ['i.pdf', 'application/pdf']);
   assert(sent[2] > 300);
+  // Preview shows the final file. Pages deleted there are gone from the saved file, which is compressed only once.
+  await ph.setInputFiles('#pick', [pdf('big.pdf', big), pdf('i.pdf', makePdf('III')), pdf('j.pdf', makePdf('JJJ'))]);
+  await ph.locator('#msg').getByText('3 files, 3 pages').waitFor();
+  await ph.click('#savebtn');
+  await ph.check('#svsmall');
+  await ph.evaluate(() => { builds = 0; });
+  await ph.click('#svview');
+  await ph.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
+  assert.match(await ph.locator('#edsub').textContent(), /^Final PDF · \d/);
+  if (process.env.SHOT) await ph.screenshot({ path: process.env.SHOT + '-final.png' });
+  await ph.locator('#strip .pg').nth(1).press('Enter');
+  await ph.locator('#pvstage [data-sharp]').waitFor();
+  await ph.click('#pvclose');
+  await ph.locator('#strip .pg').nth(1).locator('.x').click();
+  await ph.click('#eddone');
+  await ph.locator('#svsub').getByText('1 page deleted').waitFor();
+  // Previewing again shows the edited file, and a second edit adds to the first.
+  await ph.click('#svview');
+  await ph.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 2);
+  await ph.locator('#strip .pg').nth(1).press('ArrowLeft');
+  await ph.click('#eddone');
+  await ph.locator('#eddlg').waitFor({ state: 'hidden' });
+  if (process.env.SHOT) await ph.screenshot({ path: process.env.SHOT + '-after.png' });
+  await ph.click('#svok');
+  await ph.locator('.toast').getByText('File saved').waitFor();
+  assert.equal(await ph.evaluate(() => builds), 1);
+  const final = Buffer.from(await ph.evaluate(() => window.last), 'base64');
+  assert.deepEqual(texts(final), ['JJJ']);
+  q.FS.writeFile('/r', final);
+  assert(final.length < big.length / 2);
+  await ph.setInputFiles('#pick', pdf('i.pdf', makePdf('III')));
+  await ph.locator('#msg').getByText('1 page.').waitFor();
   await ph.click('#savebtn');
   await ph.click('#svclose');
   assert(!await ph.locator('#svdlg').isVisible());
-  // The same phone in Safari, not the installed app: Save downloads directly, Copy still uses the share screen.
+  // The same phone in Safari, not the installed app: Save downloads directly.
   await ph.goto(BASE + '/pdf?safari');
   await ph.setInputFiles('#pick', pdf('s.pdf', makePdf('SSS')));
   await ph.locator('#msg').getByText('1 page.').waitFor();
   await ph.click('#savebtn');
   const [direct] = await Promise.all([ph.waitForEvent('download'), ph.click('#svok')]);
   assert.equal(direct.suggestedFilename(), 's.pdf');
-  await ph.click('#savebtn');
-  await ph.click('#svcopy');
-  await ph.waitForFunction(() => shared.length === 1);
   await phone.close();
 
   // Page editor: see thumbnails, move a page and delete one.

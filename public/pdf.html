@@ -241,7 +241,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   </div>
   <p class="err" id="sverr" role="alert"></p>
   <div class="actions">
-    <button class="quiet" type="button" id="svcopy">Copy</button>
+    <button class="quiet" type="button" id="svview">Preview</button>
     <button class="primary" type="button" id="svok">Save</button>
   </div>
 </dialog>
@@ -811,15 +811,17 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   $('pwcancel').addEventListener('click', () => { pwin.value = ''; pwTarget = null; pwAfter = null; hide(pwdlg); });
   pwdlg.addEventListener('close', () => { pwin.value = ''; hideSecret(pwin); });
 
-  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall'), svcopy = $('svcopy'), addpw = $('addpw'), svlevel = $('svlevel');
+  const svdlg = $('svdlg'), svname = $('svname'), newpw = $('newpw'), sverr = $('sverr'), svok = $('svok'), svsmall = $('svsmall'), svview = $('svview'), addpw = $('addpw'), svlevel = $('svlevel');
+  let svTitle = '';
   let svRun = 0; // changes when the dialog closes, so a cancelled save stops
-  const svReset = () => { for (const b of [svok, svcopy, svsmall, addpw, ...svlevel.querySelectorAll('input')]) b.disabled = false; svok.textContent = 'Save'; svcopy.textContent = 'Copy'; };
+  const svReset = () => { for (const b of [svok, svview, svsmall, addpw, ...svlevel.querySelectorAll('input')]) b.disabled = false; svok.textContent = 'Save'; svview.textContent = 'Preview'; };
   saveBtn.addEventListener('click', () => {
     if (!items.length || items.some(i => i.locked)) return;
     const multi = items.length > 1;
     $('svtitle').textContent = multi ? 'Save merged PDF' : 'Save PDF';
     const size = ' (' + kb(items.reduce((a, i) => a + i.bytes.length, 0)).replace(' ', '\u00a0') + ')';
-    $('svsub').textContent = multi ? items.length + ' files' + size + ' become one PDF, in the order shown.' : items[0].name + size;
+    svTitle = multi ? items.length + ' files' + size + ' become one PDF, in the order shown.' : items[0].name + size;
+    $('svsub').textContent = svTitle;
     svname.value = base(items[0].name) + (multi ? '-merged' : items[0].edited ? '-edited' : items[0].unlocked ? '-unlocked' : '');
     newpw.value = ''; hideSecret(newpw);
     setPwBox(false); svsmall.checked = false; svlevel.hidden = true; svlevel.querySelector('input').checked = true;
@@ -835,16 +837,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   svsmall.addEventListener('change', () => { svlevel.hidden = !svsmall.checked; sverr.textContent = ''; });
   svlevel.addEventListener('change', () => { sverr.textContent = ''; });
   $('svclose').addEventListener('click', () => hide(svdlg));
-  svdlg.addEventListener('close', () => { svRun++; ready = null; if (building) { building = false; stopEngine(); } newpw.value = ''; hideSecret(newpw); });
+  svdlg.addEventListener('close', () => { svRun++; ready = finalOrder = null; if (building) { building = false; stopEngine(); } newpw.value = ''; hideSecret(newpw); });
 
   // A Home Screen app on iPhone opens a download instead of saving it. The share screen can save it
-  // ("Save to Files") and copy it ("Copy"); a web page may not put a PDF on the clipboard itself.
+  // ("Save to Files").
   const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   const canShare = (() => { try { return iOS && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch { return false; } })();
   // Opened in Safari itself, a download goes straight to the Downloads folder.
   const inApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  const canCopy = (() => { try { return ClipboardItem.supports('application/pdf'); } catch { return false; } })();
-  svcopy.hidden = !canShare && !canCopy;
 
   let toastTimer = 0;
   function toast(text) {
@@ -856,51 +856,81 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   }
 
   let building = false;
-  let ready = null; // the finished file, kept while the dialog is open so a second tap is instant
-  svok.addEventListener('click', () => save(svok, false));
-  svcopy.addEventListener('click', () => save(svcopy, true));
-  async function save(btn, copy) {
+  // The finished file (without its password), kept while the dialog is open. Preview and Save share it,
+  // so the merging and compressing happen once.
+  let ready = null, finalOrder = null; // finalOrder: pages left after editing them in the preview
+  const LOCKED_WHILE_BUSY = () => [svok, svview, svsmall, addpw, ...svlevel.querySelectorAll('input')];
+  const pickPages = async (bytes, order) => {
+    const r = await qpdf(['/in.pdf', '--object-streams=generate', '--pages', '.', order.join(','), '--', '/out.pdf'], { '/in.pdf': bytes });
+    if (!r.out?.length) throw new Error(explain(r.err));
+    return r.out;
+  };
+  const deletedText = () => { const n = finalOrder ? items.reduce((a, i) => a + i.pages, 0) - finalOrder.length : 0; return n ? ' \u00b7 ' + n + (n === 1 ? ' page deleted' : ' pages deleted') : ''; };
+
+  // Makes the file unless it is already there. Returns false if the dialog was closed meanwhile.
+  async function prepare(btn, stopped) {
+    const small = svsmall.checked && svlevel.querySelector('input:checked').value;
+    if (ready?.small === small) return true;
+    btn.textContent = items.length > 1 ? 'Merging\u2026' : 'Preparing\u2026';
+    building = true;
+    const made = await build(small, t => { if (!stopped()) btn.textContent = t; });
+    if (stopped()) return false;
+    if (finalOrder) made.out = await pickPages(made.out, finalOrder);
+    if (stopped()) return false;
+    building = false;
+    ready = { small, ...made };
+    return true;
+  }
+  const HARDER = 'These pictures are already well compressed. Choose Smallest size, or tap Save to keep it as it is.';
+
+  svview.addEventListener('click', async () => {
+    const run = ++svRun, stopped = () => run !== svRun, before = ready;
+    for (const b of LOCKED_WHILE_BUSY()) b.disabled = true;
+    sverr.textContent = '';
+    try {
+      if (!await prepare(svview, stopped)) return;
+      svReset();
+      if (ready !== before && ready.tryHarder) sverr.textContent = HARDER;
+      openEditor({ final: true, name: 'Final PDF \u00b7 ' + kb(ready.out.length), bytes: ready.out, pages: finalOrder?.length ?? items.reduce((a, i) => a + i.pages, 0) });
+    } catch (err) {
+      if (stopped()) return;
+      building = false; svReset();
+      sverr.textContent = String(err?.message || err).slice(0, 160);
+    }
+  });
+
+  svok.addEventListener('click', async () => {
     const name = svname.value.trim().replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').slice(0, 200);
     if (!name) { sverr.textContent = 'Give the file a name.'; svname.focus(); return; }
     const pw = addpw.checked ? newpw.value : '';
     if (addpw.checked && !pw) { sverr.textContent = 'Type a password, or untick Add password.'; newpw.focus(); return; }
-    const run = ++svRun, stopped = () => run !== svRun, small = svsmall.checked && svlevel.querySelector('input:checked').value;
-    const key = JSON.stringify([small, pw]), filename = name + '.pdf';
-    for (const b of [svok, svcopy, svsmall, addpw, ...svlevel.querySelectorAll('input')]) b.disabled = true;
+    const run = ++svRun, stopped = () => run !== svRun, before = ready, filename = name + '.pdf';
+    for (const b of LOCKED_WHILE_BUSY()) b.disabled = true;
     sverr.textContent = '';
     try {
-      if (ready?.key !== key) {
-        btn.textContent = items.length > 1 ? 'Merging\u2026' : 'Preparing\u2026';
-        building = true;
-        const made = await build(small, pw, t => { if (!stopped()) btn.textContent = t; });
+      if (!await prepare(svok, stopped)) return;
+      // Nothing gained, but the stronger setting would help: offer it instead of saving the same file.
+      if (ready !== before && ready.tryHarder) { svReset(); sverr.textContent = HARDER; return; }
+      if (pw && ready.locked?.pw !== pw) { // the password goes on last, which is quick
+        const r = await qpdf(['/f0.pdf', '--encrypt', pw, pw, '256', '--', '/out.pdf'], { '/f0.pdf': ready.out });
         if (stopped()) return;
-        building = false;
-        ready = { key, ...made };
-        // Nothing gained, but the stronger setting would help: offer it instead of saving the same file.
-        if (made.tryHarder) {
-          svReset();
-          sverr.textContent = 'These pictures are already well compressed. Choose Smallest size, or tap ' + (copy ? 'Copy' : 'Save') + ' again to keep it as it is.';
-          return;
-        }
+        if (!r.out?.length) throw new Error(explain(r.err));
+        ready.locked = { pw, out: r.out };
       }
-      const file = new File([ready.out], filename, { type: 'application/pdf' });
-      const about = (pw ? ' It opens with your new password.' : '') + ready.sizes;
-      if (copy && canCopy) {
-        await navigator.clipboard.write([new ClipboardItem({ 'application/pdf': file })]);
-        hide(svdlg); toast('Copied. Paste it anywhere.'); say('Copied ' + filename + '.' + about, 'ok');
-      } else if (canShare && (copy || inApp)) {
-        toast(copy ? 'Tap \u201cCopy\u201d on the next screen' : 'Tap \u201cSave to Files\u201d on the next screen');
+      const out = pw ? ready.locked.out : ready.out, file = new File([out], filename, { type: 'application/pdf' });
+      const about = (pw ? ' It opens with your new password.' : '') + (ready.note ? ' ' + ready.note : ready.before ? ' ' + kb(ready.before) + ' \u2192 ' + kb(out.length) + '.' : '');
+      if (canShare && inApp) {
+        toast('Tap \u201cSave to Files\u201d on the next screen');
         svReset(); // the share screen can stay open for long, so don't look busy meanwhile
         // Phones only open it right after a tap.
         if (navigator.userActivation && !navigator.userActivation.isActive) throw new DOMException('', 'NotAllowedError');
         await navigator.share({ files: [file] });
         if (stopped()) return;
-        document.querySelector('.toast')?.remove();
-        hide(svdlg); say('Done with ' + filename + '.' + about, 'ok');
-      } else {
-        download(filename, file);
-        hide(svdlg); say('Saved ' + filename + '.' + about, 'ok');
-      }
+      } else download(filename, file);
+      hide(svdlg);
+      items = []; render();
+      say('Saved ' + filename + '.' + about, 'ok');
+      toast('File saved');
     } catch (err) {
       if (stopped()) return;
       building = false;
@@ -908,39 +938,36 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       if (err?.name === 'AbortError') { document.querySelector('.toast')?.remove(); return; } // closed the share screen
       if (err?.name === 'InvalidStateError') return; // already open
       // Preparing took too long after the tap, so ask for one more.
-      if (err?.name === 'NotAllowedError') toast('Ready. Tap ' + (copy ? 'Copy' : 'Save') + ' once more.');
+      if (err?.name === 'NotAllowedError') toast('Ready. Tap Save once more.');
       else sverr.textContent = String(err?.message || err).slice(0, 160);
     }
-  }
+  });
 
-  // Makes the final PDF from the list: merged, compressed and protected as chosen.
-  async function build(small, pw, tell) {
-    const enc = pw ? ['--encrypt', pw, pw, '256', '--'] : [];
+  // Makes the final PDF from the list: merged and compressed as chosen.
+  async function build(small, tell) {
     let bytes = items[0].bytes, give = [];
     if (items.length > 1 || !small) {
       const files = {};
       let args;
-      const lock = small ? [] : enc; // when compressing, the password goes on last
       if (items.length === 1) {
         files['/f0.pdf'] = bytes;
-        args = ['/f0.pdf', ...(lock.length ? lock : ['--decrypt']), '/out.pdf'];
+        args = ['/f0.pdf', '--decrypt', '/out.pdf'];
       } else {
         args = ['--empty', '--pages'];
         items.forEach((it, i) => { files['/f' + i + '.pdf'] = it.bytes; args.push('/f' + i + '.pdf', '1-z'); });
-        args.push('--', ...lock, '/out.pdf');
+        args.push('--', '/out.pdf');
       }
       const r = await qpdf(args, files);
       if (!r.out?.length) throw new Error(explain(r.err));
-      if (!small) return { out: r.out, sizes: '' };
+      if (!small) return { out: r.out };
       bytes = r.out; give = [bytes.buffer];
       stopEngine(); // free the memory merging used
     }
     try {
-      const r = await ask({ compress: bytes, enc, level: small }, tell, give);
-      const sizes = r.after ? kb(r.before) + ' \u2192 ' + kb(r.after) + '.'
-        : r.failed > r.kept ? 'Its pictures couldn\u2019t be made smaller' + (r.reason ? ' (' + r.reason + ').' : ': their format isn\u2019t supported.')
+      const r = await ask({ compress: bytes, enc: [], level: small }, tell, give);
+      const note = r.after ? '' : r.failed > r.kept ? 'Its pictures couldn\u2019t be made smaller' + (r.reason ? ' (' + r.reason + ').' : ': their format isn\u2019t supported.')
         : 'It was already as small as it gets.';
-      return { out: r.out, sizes: ' ' + sizes, tryHarder: !r.after && small === 'good' && r.kept > 0 };
+      return { out: r.out, before: r.after ? r.before : 0, note, tryHarder: !r.after && small === 'good' && r.kept > 0 };
     } catch (err) {
       if (err.memory) throw new Error('This file is too big to compress on this device. Untick Compress and save it as it is.');
       throw err;
@@ -1131,6 +1158,15 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (same) { closeEditor(); return; }
     eddone.disabled = true; eddone.textContent = 'Saving\u2026';
     try {
+      if (it.final) { // the preview of the finished file: change that file, not the ones in the list
+        const out = await pickPages(it.bytes, left);
+        if (edItem !== it) return;
+        finalOrder = left.map(n => finalOrder ? finalOrder[n - 1] : n);
+        ready.out = out; ready.locked = null;
+        $('svsub').textContent = svTitle + deletedText();
+        closeEditor();
+        return;
+      }
       const r = await qpdf(['/in.pdf', '--pages', '.', left.join(','), '--', '/out.pdf'], { '/in.pdf': it.bytes });
       if (!r.out || !r.out.length) throw new Error(explain(r.err));
       const removed = it.pages - left.length;
