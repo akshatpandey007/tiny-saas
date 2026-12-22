@@ -160,6 +160,7 @@ function makePdf(text) {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOT ? 2 : 1, colorScheme: 'dark', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
   await phone.addInitScript(() => {
     window.shared = []; window.answers = [];
+    Object.defineProperty(navigator, 'standalone', { value: !location.search });
     navigator.canShare = () => true;
     navigator.share = async d => { const a = window.answers.shift(); if (a) throw new DOMException('', a); window.shared.push([d.files[0].name, d.files[0].type, d.files[0].size]); };
   });
@@ -186,6 +187,16 @@ function makePdf(text) {
   await ph.click('#savebtn');
   await ph.click('#svclose');
   assert(!await ph.locator('#svdlg').isVisible());
+  // The same phone in Safari, not the installed app: Save downloads directly, Copy still uses the share screen.
+  await ph.goto(BASE + '/pdf?safari');
+  await ph.setInputFiles('#pick', pdf('s.pdf', makePdf('SSS')));
+  await ph.locator('#msg').getByText('1 page.').waitFor();
+  await ph.click('#savebtn');
+  const [direct] = await Promise.all([ph.waitForEvent('download'), ph.click('#svok')]);
+  assert.equal(direct.suggestedFilename(), 's.pdf');
+  await ph.click('#savebtn');
+  await ph.click('#svcopy');
+  await ph.waitForFunction(() => shared.length === 1);
   await phone.close();
 
   // Page editor: see thumbnails, move a page and delete one.

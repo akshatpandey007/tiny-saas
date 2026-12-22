@@ -832,6 +832,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // ("Save to Files") and copy it ("Copy"); a web page may not put a PDF on the clipboard itself.
   const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   const canShare = (() => { try { return iOS && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch { return false; } })();
+  // Opened in Safari itself, a download goes straight to the Downloads folder.
+  const inApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const canCopy = (() => { try { return ClipboardItem.supports('application/pdf'); } catch { return false; } })();
   svcopy.hidden = !canShare && !canCopy;
 
@@ -868,7 +870,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       if (copy && canCopy) {
         await navigator.clipboard.write([new ClipboardItem({ 'application/pdf': file })]);
         hide(svdlg); toast('Copied. Paste it anywhere.'); say('Copied ' + filename + '.' + about, 'ok');
-      } else if (canShare) {
+      } else if (canShare && (copy || inApp)) {
         toast(copy ? 'Tap \u201cCopy\u201d on the next screen' : 'Tap \u201cSave to Files\u201d on the next screen');
         await navigator.share({ files: [file] });
         if (stopped()) return;
