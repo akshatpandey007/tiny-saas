@@ -93,6 +93,10 @@ dialog.editor{width:min(980px,100vw);max-width:100vw;max-height:100dvh;margin:au
 .x{position:absolute;top:-10px;right:-10px;width:44px;height:44px;min-height:0;padding:0;background:transparent}
 .x span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--card);font-size:15px;line-height:1;margin:auto}
 .x:disabled{opacity:0}
+.x svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.gone .thumb{position:relative}
+.gone .thumb::after{content:"";position:absolute;inset:0;background:rgb(0 0 0/.65)}
+.gone .pnum{color:var(--bad);font-weight:600}
 .edhint{margin:0;padding:0 20px 18px;color:var(--mute);font-size:14px;text-align:center}
 .adds{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
 .scanbtn{width:auto;min-height:64px;padding:0 18px;border:2px dashed var(--line);background:transparent;color:var(--ink)}
@@ -982,11 +986,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 
   // ---------- page editor ----------
   const eddlg = $('eddlg'), strip = $('strip'), eddone = $('eddone');
-  let edItem = null, edOrder = [], edCards = new Map(), edToken = 0, edDoc = null, edDrag = null;
+  let edItem = null, edOrder = [], edGone = new Set(), edCards = new Map(), edToken = 0, edDoc = null, edDrag = null;
 
   function openEditor(it) {
     edItem = it; edToken++;
     edOrder = Array.from({ length: it.pages }, (_, i) => i + 1);
+    edGone = new Set();
     edCards = new Map();
     $('edsub').textContent = it.name;
     eddone.disabled = false; eddone.textContent = 'Done';
@@ -1002,8 +1007,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     card.className = 'pg'; card.dataset.p = n; card.tabIndex = 0;
     const th = document.createElement('div'); th.className = 'thumb'; th.textContent = n;
     const x = document.createElement('button'); x.type = 'button'; x.className = 'x';
-    x.innerHTML = '<span aria-hidden="true">\u00d7</span>';
-    x.addEventListener('click', () => deletePage(n));
+    x.addEventListener('click', () => togglePage(n));
     const num = document.createElement('span'); num.className = 'pnum';
     card.append(th, x, num);
     card.addEventListener('pointerdown', e => pageDown(e, card));
@@ -1015,36 +1019,37 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         const j = i + (e.key === 'ArrowLeft' ? -1 : 1);
         if (j < 0 || j >= edOrder.length) return;
         edOrder.splice(j, 0, edOrder.splice(i, 1)[0]); layout(); card.focus();
-      } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deletePage(n); }
+      } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); togglePage(n); }
     });
     edCards.set(n, card);
     return card;
   }
 
+  // Pages marked deleted stay in view, dimmed, until Done. Tapping their button brings them back.
+  const kept = () => edOrder.filter(n => !edGone.has(n));
+  const CROSS = '<span aria-hidden="true">\u00d7</span>';
+  const UNDO = '<span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></span>';
   function renumber() {
-    const one = edOrder.length < 2;
-    edOrder.forEach((n, i) => {
-      const c = edCards.get(n);
-      c.querySelector('.pnum').textContent = (i + 1) + (n !== i + 1 ? '  (was ' + n + ')' : '');
-      c.setAttribute('aria-label', 'Page ' + (i + 1) + ' of ' + edOrder.length + (n !== i + 1 ? ', originally page ' + n : '') + '. Arrow keys move it, Delete removes it.');
-      const x = c.querySelector('.x');
-      x.disabled = one;
-      x.setAttribute('aria-label', 'Delete page ' + (i + 1));
+    const left = kept(), one = left.length < 2, removed = edGone.size;
+    edOrder.forEach(n => {
+      const c = edCards.get(n), x = c.querySelector('.x'), gone = edGone.has(n), at = left.indexOf(n) + 1;
+      c.classList.toggle('gone', gone);
+      c.querySelector('.pnum').textContent = gone ? 'Deleted' : at + (n !== at ? '  (was ' + n + ')' : '');
+      c.setAttribute('aria-label', gone ? 'Page ' + n + ', deleted. Press Delete to bring it back.'
+        : 'Page ' + at + ' of ' + left.length + (n !== at ? ', originally page ' + n : '') + '. Arrow keys move it, Delete removes it.');
+      x.innerHTML = gone ? UNDO : CROSS;
+      x.disabled = one && !gone;
+      x.setAttribute('aria-label', gone ? 'Bring back page ' + n : 'Delete page ' + at);
     });
-    const removed = edItem ? edItem.pages - edOrder.length : 0;
-    $('edtitle').textContent = edOrder.length + (edOrder.length === 1 ? ' page' : ' pages') + (removed ? ', ' + removed + ' deleted' : '');
-    $('edhint').textContent = one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page, then drag to move it. Tap \u00d7 to delete it.';
+    $('edtitle').textContent = left.length + (left.length === 1 ? ' page' : ' pages') + (removed ? ', ' + removed + ' deleted' : '');
+    $('edhint').textContent = removed ? 'Tap the arrow to bring a page back. Done removes the deleted pages.'
+      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page, then drag to move it. Tap \u00d7 to delete it.';
   }
   function layout() { strip.append(...edOrder.map(n => edCards.get(n))); renumber(); }
 
-  function deletePage(n) {
-    if (edOrder.length < 2) return;
-    const i = edOrder.indexOf(n);
-    if (i < 0) return;
-    edOrder.splice(i, 1);
-    edCards.get(n).remove();
+  function togglePage(n) {
+    if (!edGone.delete(n)) { if (kept().length < 2) return; edGone.add(n); }
     renumber();
-    (edCards.get(edOrder[Math.min(i, edOrder.length - 1)]))?.focus({ preventScroll: true });
   }
 
   async function renderThumbs(it, token) {
@@ -1088,14 +1093,15 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   eddone.addEventListener('click', async () => {
     const it = edItem;
     if (!it) return;
-    const same = edOrder.length === it.pages && edOrder.every((n, i) => n === i + 1);
+    const left = kept();
+    const same = left.length === it.pages && left.every((n, i) => n === i + 1);
     if (same) { closeEditor(); return; }
     eddone.disabled = true; eddone.textContent = 'Saving\u2026';
     try {
-      const r = await qpdf(['/in.pdf', '--pages', '.', edOrder.join(','), '--', '/out.pdf'], { '/in.pdf': it.bytes });
+      const r = await qpdf(['/in.pdf', '--pages', '.', left.join(','), '--', '/out.pdf'], { '/in.pdf': it.bytes });
       if (!r.out || !r.out.length) throw new Error(explain(r.err));
-      const removed = it.pages - edOrder.length;
-      it.bytes = r.out; it.pages = edOrder.length; it.edited = true;
+      const removed = it.pages - left.length;
+      it.bytes = r.out; it.pages = left.length; it.edited = true;
       closeEditor(); render();
       say('Updated ' + it.name + (removed ? ': ' + removed + (removed === 1 ? ' page' : ' pages') + ' deleted.' : ': pages reordered.'), 'ok');
     } catch (err) {

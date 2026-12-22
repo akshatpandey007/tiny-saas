@@ -160,7 +160,16 @@ function makePdf(text) {
   await row(0).locator('.info').press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
   await page.locator('.pg').nth(2).press('ArrowLeft');
-  await page.locator('.pg').nth(0).locator('.x').click();
+  // Deleted pages stay in view, marked, and can be brought back. The last page can't be deleted.
+  const labels = () => page.locator('#strip .pnum').allTextContents();
+  const cross = n => page.locator('#strip .pg').nth(n).locator('.x');
+  await cross(0).click();
+  await cross(1).click();
+  assert.deepEqual(await labels(), ['Deleted', 'Deleted', '1  (was 2)']);
+  assert(await cross(2).isDisabled());
+  await cross(1).click();
+  assert.deepEqual(await labels(), ['Deleted', '1  (was 3)', '2']);
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
   await shot('pages');
   await page.click('#eddone');
   await status.getByText('1 page deleted').waitFor();
