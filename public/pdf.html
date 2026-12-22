@@ -92,10 +92,12 @@ dialog.editor{width:min(980px,100vw);max-width:100vw;max-height:100dvh;margin:au
 .thumb{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden;aspect-ratio:var(--ar,0.77);display:grid;place-items:center;color:#9aa0a6;font-size:28px;font-weight:600;box-shadow:0 2px 6px rgb(0 0 0/.12);transition:transform .15s,box-shadow .15s}
 .thumb canvas{width:100%;height:100%;display:block;pointer-events:none}
 .pnum{display:block;text-align:center;font-size:13px;color:var(--mute);margin-top:6px}
-.x{position:absolute;top:-10px;right:-10px;width:44px;height:44px;min-height:0;padding:0;background:transparent}
-.x span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--card);font-size:15px;line-height:1;margin:auto}
+.x,.turn{position:absolute;top:-10px;right:-10px;width:44px;height:44px;min-height:0;padding:0;background:transparent}
+.turn{right:auto;left:-10px}
+.gone .turn{visibility:hidden}
+.x span,.turn span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--card);font-size:15px;line-height:1;margin:auto}
 .x:disabled{opacity:0}
-.x svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.x svg,.turn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .gone .thumb{position:relative}
 .gone .thumb::after{content:"";position:absolute;inset:0;background:rgb(0 0 0/.65)}
 .gone .pnum{color:var(--bad);font-weight:600}
@@ -257,7 +259,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <button class="primary" type="button" id="eddone">Done</button>
   </div>
   <div class="strip" id="strip" aria-label="Pages"></div>
-  <p class="edhint" id="edhint">Hold a page to see it full screen, or hold and drag to move it. Tap × to delete it.</p>
+  <p class="edhint" id="edhint">Hold a page to see it full screen, or hold and drag to move it. Tap ↻ to turn it, × to delete it.</p>
 </dialog>
 
 <dialog id="pvdlg" class="scanner preview" aria-labelledby="pvtitle">
@@ -890,7 +892,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   svsmall.addEventListener('change', choose);
   svlevel.addEventListener('change', choose);
   $('svclose').addEventListener('click', () => hide(svdlg));
-  svdlg.addEventListener('close', () => { svRun++; ready = finalOrder = null; stopMaking(); newpw.value = ''; hideSecret(newpw); });
+  svdlg.addEventListener('close', () => { svRun++; ready = finalOrder = finalTurns = null; stopMaking(); newpw.value = ''; hideSecret(newpw); });
 
   // A Home Screen app on iPhone opens a download instead of saving it. The share screen can save it
   // ("Save to Files").
@@ -910,14 +912,17 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 
   // The finished file (without its password), kept while the dialog is open. Preview and Save share it,
   // so the merging and compressing happen once.
-  let ready = null, finalOrder = null; // finalOrder: pages left after editing them in the preview
+  let ready = null, finalOrder = null, finalTurns = null; // the pages left, and how each is turned, after editing them in the preview
   const LOCKED_WHILE_BUSY = () => [svok, svview, svsmall, addpw, ...svlevel.querySelectorAll('input')];
-  const pickPages = async (bytes, order) => {
-    const r = await qpdf(['/in.pdf', '--object-streams=generate', '--pages', '.', order.join(','), '--', '/out.pdf'], { '/in.pdf': bytes });
+  const pickPages = async (bytes, order, turns) => {
+    // qpdf turns pages by their place in the new file.
+    const rotate = [90, 180, 270].map(d => [d, turns.flatMap((t, i) => t === d ? i + 1 : [])]).filter(([, at]) => at.length).map(([d, at]) => '--rotate=+' + d + ':' + at.join(','));
+    const r = await qpdf(['/in.pdf', '--object-streams=generate', ...rotate, '--pages', '.', order.join(','), '--', '/out.pdf'], { '/in.pdf': bytes });
     if (!r.out?.length) throw new Error(explain(r.err));
     return r.out;
   };
-  const deletedText = () => { const n = finalOrder ? items.reduce((a, i) => a + i.pages, 0) - finalOrder.length : 0; return n ? ' \u00b7 ' + n + (n === 1 ? ' page deleted' : ' pages deleted') : ''; };
+  const editText = (gone, turned) => [[gone, 'deleted'], [turned, 'turned']].filter(([n]) => n).map(([n, what]) => n + (n === 1 ? ' page ' : ' pages ') + what).join(', ');
+  const deletedText = () => { const t = finalOrder ? editText(items.reduce((a, i) => a + i.pages, 0) - finalOrder.length, finalTurns.filter(Boolean).length) : ''; return t && ' \u00b7 ' + t; };
 
   const wanted = () => svsmall.checked && svlevel.querySelector('input:checked').value;
 
@@ -934,7 +939,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     me.done = (async () => {
       try {
         const made = await build(small, t => { if (making === me) { me.step = t; showSize(); } });
-        if (finalOrder && making === me) made.out = await pickPages(made.out, finalOrder);
+        if (finalOrder && making === me) made.out = await pickPages(made.out, finalOrder, finalTurns);
         if (making !== me) return;
         making = null; ready = { small, ...made };
         showSize();
@@ -1073,12 +1078,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 
   // ---------- page editor ----------
   const eddlg = $('eddlg'), strip = $('strip'), eddone = $('eddone');
-  let edItem = null, edOrder = [], edGone = new Set(), edCards = new Map(), edToken = 0, edDoc = null, edLoad = null, edDrag = null;
+  let edItem = null, edOrder = [], edGone = new Set(), edTurn = new Map(), edCards = new Map(), edToken = 0, edDoc = null, edLoad = null, edDrag = null;
 
   function openEditor(it) {
     edItem = it; edToken++;
     edOrder = Array.from({ length: it.pages }, (_, i) => i + 1);
-    edGone = new Set();
+    edGone = new Set(); edTurn = new Map(); // page -> degrees clockwise
     edCards = new Map();
     $('edsub').textContent = it.name;
     eddone.disabled = false; eddone.textContent = 'Done';
@@ -1096,8 +1101,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const th = document.createElement('div'); th.className = 'thumb'; th.textContent = n;
     const x = document.createElement('button'); x.type = 'button'; x.className = 'x';
     x.addEventListener('click', () => togglePage(n));
+    const turn = document.createElement('button'); turn.type = 'button'; turn.className = 'turn'; turn.innerHTML = TURN;
+    turn.addEventListener('click', () => turnPage(n));
     const num = document.createElement('span'); num.className = 'pnum';
-    card.append(th, x, num);
+    card.append(th, turn, x, num);
     card.addEventListener('pointerdown', e => pageDown(e, card));
     card.addEventListener('contextmenu', e => e.preventDefault());
     card.addEventListener('keydown', e => {
@@ -1108,6 +1115,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         if (j < 0 || j >= edOrder.length) return;
         edOrder.splice(j, 0, edOrder.splice(i, 1)[0]); layout(); card.focus();
       } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); togglePage(n); }
+      else if (e.key === 'r' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); turnPage(n); }
       else if (e.key === 'Enter' && e.target === card) { e.preventDefault(); openPreview(n); }
     });
     edCards.set(n, card);
@@ -1118,6 +1126,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const kept = () => edOrder.filter(n => !edGone.has(n));
   const CROSS = '<span aria-hidden="true">\u00d7</span>';
   const UNDO = '<span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></span>';
+  const TURN = '<span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 4v6h-6M19.5 10A8 8 0 1 0 20 14"/></svg></span>';
   function renumber() {
     const left = kept(), one = left.length < 2, removed = edGone.size;
     edOrder.forEach(n => {
@@ -1125,20 +1134,37 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       c.classList.toggle('gone', gone);
       c.querySelector('.pnum').textContent = gone ? 'Deleted' : at + (n !== at ? '  (was ' + n + ')' : '');
       c.setAttribute('aria-label', gone ? 'Page ' + n + ', deleted. Press Delete to bring it back.'
-        : 'Page ' + at + ' of ' + left.length + (n !== at ? ', originally page ' + n : '') + '. Arrow keys move it, Delete removes it, Enter shows it full screen.');
+        : 'Page ' + at + ' of ' + left.length + (n !== at ? ', originally page ' + n : '') + (turnOf(n) ? ', turned ' + turnOf(n) + ' degrees' : '') + '. Arrow keys move it, R turns it, Delete removes it, Enter shows it full screen.');
+      c.querySelector('.turn').setAttribute('aria-label', 'Turn page ' + at);
       x.innerHTML = gone ? UNDO : CROSS;
       x.disabled = one && !gone;
       x.setAttribute('aria-label', gone ? 'Bring back page ' + n : 'Delete page ' + at);
     });
     $('edtitle').textContent = left.length + (left.length === 1 ? ' page' : ' pages') + (removed ? ', ' + removed + ' deleted' : '');
     $('edhint').textContent = removed ? 'Tap the arrow to bring a page back. Done removes the deleted pages.'
-      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page to see it full screen, or hold and drag to move it. Tap \u00d7 to delete it.';
+      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page to see it full screen, or hold and drag to move it. Tap \u21bb to turn it, \u00d7 to delete it.';
   }
   function layout() { strip.append(...edOrder.map(n => edCards.get(n))); renumber(); }
 
   function togglePage(n) {
     if (!edGone.delete(n)) { if (kept().length < 2) return; edGone.add(n); }
     renumber();
+  }
+
+  const turnOf = n => edTurn.get(n) ?? 0;
+  function turnPage(n) {
+    if (edGone.has(n) || eddone.disabled) return;
+    edTurn.set(n, (turnOf(n) + 90) % 360);
+    renumber();
+    // Turn the small picture at once, then redraw it sharply.
+    const th = edCards.get(n).querySelector('.thumb'), old = th.querySelector('canvas');
+    if (!old) return;
+    const cv = document.createElement('canvas'), c = cv.getContext('2d');
+    cv.width = old.height; cv.height = old.width;
+    c.translate(cv.width, 0); c.rotate(Math.PI / 2); c.drawImage(old, 0, 0);
+    th.style.setProperty('--ar', String(cv.width / cv.height));
+    th.replaceChildren(cv);
+    drawThumb(n, edToken).catch(() => {});
   }
 
   async function loadDoc(it, token) {
@@ -1152,26 +1178,24 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       return edDoc = doc;
     } catch { return null; }
   }
+  async function drawThumb(n, token) {
+    const page = await edDoc.getPage(n), turn = turnOf(n), rotation = (page.rotate + turn) % 360;
+    const vp1 = page.getViewport({ scale: 1, rotation });
+    const vp = page.getViewport({ scale: (140 * Math.min(2, window.devicePixelRatio || 1)) / vp1.width, rotation });
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    page.cleanup();
+    if (token !== edToken) return;
+    if (turn !== turnOf(n)) return drawThumb(n, token); // turned meanwhile
+    const th = edCards.get(n).querySelector('.thumb');
+    th.style.setProperty('--ar', String(vp1.width / vp1.height));
+    th.replaceChildren(cv);
+  }
   async function renderThumbs(token) {
     try {
       if (!await edLoad || token !== edToken) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      for (let n = 1; n <= edDoc.numPages; n++) {
-        if (token !== edToken) return;
-        const page = await edDoc.getPage(n);
-        const vp1 = page.getViewport({ scale: 1 });
-        const vp = page.getViewport({ scale: (140 * dpr) / vp1.width });
-        const card = edCards.get(n);
-        if (!card) { page.cleanup(); continue; }
-        const th = card.querySelector('.thumb');
-        th.style.setProperty('--ar', String(vp1.width / vp1.height));
-        const cv = document.createElement('canvas');
-        cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-        await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-        page.cleanup();
-        if (token !== edToken) return;
-        th.replaceChildren(cv);
-      }
+      for (let n = 1; n <= edDoc.numPages && token === edToken; n++) await drawThumb(n, token);
     } catch (err) {
       // Thumbnails are a nicety: page numbers still let you reorder and delete.
     }
@@ -1203,10 +1227,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     try {
       const doc = await edLoad;
       if (run !== pvRun) return;
-      const page = await doc.getPage(n), vp1 = page.getViewport({ scale: 1 }), ratio = vp1.width / vp1.height;
+      const page = await doc.getPage(n), rotation = (page.rotate + turnOf(n)) % 360, vp1 = page.getViewport({ scale: 1, rotation }), ratio = vp1.width / vp1.height;
       // Twice the screen's sharpness, so zooming in with two fingers stays readable.
       const w = Math.min(box.width, box.height * ratio) * Math.min(3, window.devicePixelRatio || 1) * 2;
-      const vp = page.getViewport({ scale: Math.min(w, Math.sqrt(12e6 * ratio)) / vp1.width });
+      const vp = page.getViewport({ scale: Math.min(w, Math.sqrt(12e6 * ratio)) / vp1.width, rotation });
       const cv = document.createElement('canvas');
       cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
@@ -1230,26 +1254,26 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   eddone.addEventListener('click', async () => {
     const it = edItem;
     if (!it) return;
-    const left = kept();
-    const same = left.length === it.pages && left.every((n, i) => n === i + 1);
+    const left = kept(), turns = left.map(turnOf), turned = turns.filter(Boolean).length;
+    const same = !turned && left.length === it.pages && left.every((n, i) => n === i + 1);
     if (same) { closeEditor(); return; }
     eddone.disabled = true; eddone.textContent = 'Saving\u2026';
     try {
       if (it.final) { // the preview of the finished file: change that file, not the ones in the list
-        const out = await pickPages(it.bytes, left);
+        const out = await pickPages(it.bytes, left, turns);
         if (edItem !== it) return;
+        finalTurns = left.map((n, i) => ((finalTurns?.[n - 1] ?? 0) + turns[i]) % 360);
         finalOrder = left.map(n => finalOrder ? finalOrder[n - 1] : n);
         ready.out = out; ready.locked = null;
         $('svsub').textContent = svTitle + deletedText(); showSize();
         closeEditor();
         return;
       }
-      const r = await qpdf(['/in.pdf', '--pages', '.', left.join(','), '--', '/out.pdf'], { '/in.pdf': it.bytes });
-      if (!r.out || !r.out.length) throw new Error(explain(r.err));
+      const out = await pickPages(it.bytes, left, turns);
       const removed = it.pages - left.length;
-      it.bytes = r.out; it.pages = left.length; it.edited = true;
+      it.bytes = out; it.pages = left.length; it.edited = true;
       closeEditor(); render();
-      say('Updated ' + it.name + (removed ? ': ' + removed + (removed === 1 ? ' page' : ' pages') + ' deleted.' : ': pages reordered.'), 'ok');
+      say('Updated ' + it.name + ': ' + (editText(removed, turned) || 'pages reordered') + '.', 'ok');
     } catch (err) {
       eddone.disabled = false; eddone.textContent = 'Done';
       $('edhint').textContent = String(err?.message || err).slice(0, 160);
@@ -1259,7 +1283,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // Hold a page and drag to move it; hold it still to see it full screen. A quick swipe still scrolls the strip.
   const LIFT = 280, LOOK = 600;
   function pageDown(e, card) {
-    if (e.target.closest('.x') || edDrag) return;
+    if (e.target.closest('.x, .turn') || edDrag) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const id = e.pointerId, sx = e.clientX, sy = e.clientY, mouse = e.pointerType === 'mouse', movable = edOrder.length > 1;
     const lift = () => { stop(); startPageDrag(card, id, sx, !mouse); };

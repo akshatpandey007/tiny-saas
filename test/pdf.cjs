@@ -251,6 +251,33 @@ function makePdf(text) {
   await page.evaluate(() => Object.defineProperty(HTMLImageElement.prototype, 'src', window.realSrc));
   while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
 
+  // Turning pages: in a file, then again in the final preview, with a delete and a change of setting on top.
+  const turnsOf = data => { q.FS.writeFile('/r', data); q.callMain(['--qdf', '--object-streams=disable', '/r', '/t']); return [...Buffer.from(q.FS.readFile('/t')).toString('latin1').matchAll(/\/Rotate (\d+)/g)].map(m => +m[1]); };
+  const tall = text => Buffer.from(makePdf(text).toString('latin1').replace('[0 0 200 200]', '[0 0 200 300]'), 'latin1');
+  q.FS.writeFile('/a', tall('R1')); q.FS.writeFile('/b', tall('R2'));
+  assert.equal(q.callMain(['--empty', '--pages', '/a', '1', '/b', '1', '--', '/ab']), 0);
+  const turn = n => page.locator('#strip .pg').nth(n).locator('.turn');
+  await page.setInputFiles('#pick', [pdf('r1.pdf', Buffer.from(q.FS.readFile('/ab'))), pdf('r2.pdf', makePdf('R3'))]);
+  await page.locator('#msg').getByText('2 files, 3 pages').waitFor();
+  await page.locator('#list .info').first().press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 2);
+  const shape = () => page.locator('#strip canvas').nth(1).evaluate(c => c.width / c.height);
+  const upright = await shape();
+  await turn(1).click();
+  assert(Math.abs(await shape() * upright - 1) < 0.05);
+  await page.click('#eddone');
+  await page.locator('#msg').getByText('1 page turned.').waitFor();
+  await page.click('#savebtn');
+  await page.click('#svview');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
+  await turn(1).click(); await turn(2).click(); await turn(2).click(); await turn(2).click();
+  await page.locator('#strip .pg').nth(0).locator('.x').click();
+  await page.click('#eddone');
+  await page.locator('#svsub').getByText('1 page deleted, 2 pages turned').waitFor();
+  await page.check('#svsmall');
+  const [turnedFile] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
+  assert.deepEqual(turnsOf(require('fs').readFileSync(await turnedFile.path())), [180, 270]);
+
   // JPEG 2000 pictures, common in scanned books, are compressed too.
   await page.bringToFront();
   while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
