@@ -160,6 +160,38 @@ function makePdf(text) {
   await row(0).locator('.info').press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 3);
   await page.locator('.pg').nth(2).press('ArrowLeft');
+  // Finger: hold and drag moves a page, hold still shows it full screen, a quick tap does nothing.
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const order = () => page.locator('#strip .pg').evaluateAll(a => a.map(c => c.dataset.p).join());
+  const preview = page.locator('#pvdlg');
+  const at = await page.locator('#strip .pg').nth(0).boundingBox(), tx = at.x + 60, ty = at.y + 60;
+  assert.equal(await order(), '1,3,2');
+  await touch('touchStart', tx, ty); await touch('touchEnd');
+  await touch('touchStart', tx, ty);
+  await page.waitForTimeout(400);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', tx + i * 20, ty);
+  await page.waitForTimeout(500);
+  assert(!await preview.isVisible());
+  await touch('touchEnd');
+  assert.equal(await order(), '3,1,2');
+  await touch('touchStart', tx, ty);
+  await preview.waitFor();
+  await touch('touchEnd');
+  await page.locator('#pvstage [data-sharp]').waitFor();
+  assert.equal(await page.locator('#pvtitle').textContent(), 'Page 3');
+  await shot('preview');
+  await page.click('#pvclose');
+  assert.equal(await order(), '3,1,2');
+  await page.locator('#strip .pg').nth(0).press('ArrowRight');
+  // Mouse: hold still.
+  await page.mouse.move(tx, ty);
+  await page.mouse.down();
+  await preview.waitFor();
+  await page.mouse.up();
+  assert.equal(await page.locator('#pvtitle').textContent(), 'Page 1');
+  await page.click('#pvclose');
+  assert.equal(await order(), '1,3,2');
+
   // Deleted pages stay in view, marked, and can be brought back. The last page can't be deleted.
   const labels = () => page.locator('#strip .pnum').allTextContents();
   const cross = n => page.locator('#strip .pg').nth(n).locator('.x');

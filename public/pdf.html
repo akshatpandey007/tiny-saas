@@ -152,6 +152,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 @media(prefers-reduced-motion:reduce){.row.moving,.pg.moving,.thumb{transition:none}.flash.go{animation:none}}
 #svdlg .actions button{flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px;text-wrap:balance}
 #svcancel{width:100%;margin-top:8px}
+.preview .edhead span{flex:none;width:76px}
+#pvstage{flex:1;min-height:0;display:grid;place-items:center;margin:8px 12px max(12px,env(safe-area-inset-bottom));color:#a3a6ab;text-align:center}
+#pvstage canvas{display:block;background:#fff;border-radius:4px}
 </style>
 </head>
 <body>
@@ -229,7 +232,16 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <button class="primary" type="button" id="eddone">Done</button>
   </div>
   <div class="strip" id="strip" aria-label="Pages"></div>
-  <p class="edhint" id="edhint">Hold a page, then drag to move it. Tap × to delete it.</p>
+  <p class="edhint" id="edhint">Hold a page to see it full screen, or hold and drag to move it. Tap × to delete it.</p>
+</dialog>
+
+<dialog id="pvdlg" class="scanner preview" aria-labelledby="pvtitle">
+  <div class="edhead">
+    <button class="quiet" type="button" id="pvclose">Close</button>
+    <div><h2 id="pvtitle"></h2><p id="pvsub"></p></div>
+    <span aria-hidden="true"></span>
+  </div>
+  <div id="pvstage"></div>
 </dialog>
 
 <dialog id="scdlg" class="scanner" aria-labelledby="sctitle">
@@ -986,7 +998,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 
   // ---------- page editor ----------
   const eddlg = $('eddlg'), strip = $('strip'), eddone = $('eddone');
-  let edItem = null, edOrder = [], edGone = new Set(), edCards = new Map(), edToken = 0, edDoc = null, edDrag = null;
+  let edItem = null, edOrder = [], edGone = new Set(), edCards = new Map(), edToken = 0, edDoc = null, edLoad = null, edDrag = null;
 
   function openEditor(it) {
     edItem = it; edToken++;
@@ -999,7 +1011,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     renumber();
     show(eddlg);
     strip.scrollLeft = 0;
-    renderThumbs(it, edToken);
+    edLoad = loadDoc(it, edToken);
+    renderThumbs(edToken);
   }
 
   function makeCard(n) {
@@ -1020,6 +1033,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         if (j < 0 || j >= edOrder.length) return;
         edOrder.splice(j, 0, edOrder.splice(i, 1)[0]); layout(); card.focus();
       } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); togglePage(n); }
+      else if (e.key === 'Enter' && e.target === card) { e.preventDefault(); openPreview(n); }
     });
     edCards.set(n, card);
     return card;
@@ -1036,14 +1050,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       c.classList.toggle('gone', gone);
       c.querySelector('.pnum').textContent = gone ? 'Deleted' : at + (n !== at ? '  (was ' + n + ')' : '');
       c.setAttribute('aria-label', gone ? 'Page ' + n + ', deleted. Press Delete to bring it back.'
-        : 'Page ' + at + ' of ' + left.length + (n !== at ? ', originally page ' + n : '') + '. Arrow keys move it, Delete removes it.');
+        : 'Page ' + at + ' of ' + left.length + (n !== at ? ', originally page ' + n : '') + '. Arrow keys move it, Delete removes it, Enter shows it full screen.');
       x.innerHTML = gone ? UNDO : CROSS;
       x.disabled = one && !gone;
       x.setAttribute('aria-label', gone ? 'Bring back page ' + n : 'Delete page ' + at);
     });
     $('edtitle').textContent = left.length + (left.length === 1 ? ' page' : ' pages') + (removed ? ', ' + removed + ' deleted' : '');
     $('edhint').textContent = removed ? 'Tap the arrow to bring a page back. Done removes the deleted pages.'
-      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page, then drag to move it. Tap \u00d7 to delete it.';
+      : one ? 'This is the last page. To drop the whole file, close this and tap \u2715 on its row.' : 'Hold a page to see it full screen, or hold and drag to move it. Tap \u00d7 to delete it.';
   }
   function layout() { strip.append(...edOrder.map(n => edCards.get(n))); renumber(); }
 
@@ -1052,13 +1066,20 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     renumber();
   }
 
-  async function renderThumbs(it, token) {
+  async function loadDoc(it, token) {
     try {
       if (!window.pdfjsLib) await script(PDFJS + 'pdf.min.js');
       const pdfjs = window.pdfjsLib;
       pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
-      if (token !== edToken) return;
-      edDoc = await pdfjs.getDocument({ data: it.bytes.slice(), isEvalSupported: false }).promise;
+      if (token !== edToken) return null;
+      const doc = await pdfjs.getDocument({ data: it.bytes.slice(), isEvalSupported: false }).promise;
+      if (token !== edToken) { doc.destroy().catch(() => {}); return null; }
+      return edDoc = doc;
+    } catch { return null; }
+  }
+  async function renderThumbs(token) {
+    try {
+      if (!await edLoad || token !== edToken) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       for (let n = 1; n <= edDoc.numPages; n++) {
         if (token !== edToken) return;
@@ -1081,8 +1102,49 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     }
   }
 
+  // ---------- one page, full screen ----------
+  const pvdlg = $('pvdlg'), pvstage = $('pvstage');
+  let pvRun = 0;
+  async function openPreview(n) {
+    const run = ++pvRun, card = edCards.get(n);
+    $('pvtitle').textContent = 'Page ' + n;
+    $('pvsub').textContent = edGone.has(n) ? 'Deleted' : '';
+    pvstage.textContent = '';
+    show(pvdlg);
+    const box = pvstage.getBoundingClientRect();
+    const place = (cv, ratio) => {
+      const w = Math.min(box.width, box.height * ratio);
+      cv.style.width = w + 'px'; cv.style.height = w / ratio + 'px';
+      pvstage.replaceChildren(cv);
+      return w;
+    };
+    // The thumbnail fills in at once; the sharp page replaces it.
+    const th = card.querySelector('canvas');
+    if (th) {
+      const c = document.createElement('canvas'); c.width = th.width; c.height = th.height;
+      c.getContext('2d').drawImage(th, 0, 0);
+      place(c, th.width / th.height);
+    }
+    try {
+      const doc = await edLoad;
+      if (run !== pvRun) return;
+      const page = await doc.getPage(n), vp1 = page.getViewport({ scale: 1 }), ratio = vp1.width / vp1.height;
+      // Twice the screen's sharpness, so zooming in with two fingers stays readable.
+      const w = Math.min(box.width, box.height * ratio) * Math.min(3, window.devicePixelRatio || 1) * 2;
+      const vp = page.getViewport({ scale: Math.min(w, Math.sqrt(12e6 * ratio)) / vp1.width });
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      if (run === pvRun) { place(cv, ratio); cv.dataset.sharp = ''; }
+    } catch {
+      if (run === pvRun && !th) pvstage.textContent = 'This page can\u2019t be previewed.';
+    }
+  }
+  $('pvclose').addEventListener('click', () => hide(pvdlg));
+  pvdlg.addEventListener('close', () => { pvRun++; pvstage.replaceChildren(); });
+
   function closeEditor() {
-    edToken++; edItem = null; edDrag = null;
+    edToken++; edItem = null; edDrag = null; edLoad = null;
     if (edDoc) { edDoc.destroy().catch(() => {}); edDoc = null; }
     hide(eddlg);
     strip.replaceChildren();
@@ -1110,32 +1172,28 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     }
   });
 
-  // Hold a page to pick it up, then drag sideways. A quick swipe still scrolls the strip.
+  // Hold a page and drag to move it; hold it still to see it full screen. A quick swipe still scrolls the strip.
+  const LIFT = 280, LOOK = 600;
   function pageDown(e, card) {
-    if (e.target.closest('.x') || edOrder.length < 2 || edDrag) return;
+    if (e.target.closest('.x') || edDrag) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const id = e.pointerId, sx = e.clientX, sy = e.clientY;
-    const hold = e.pointerType === 'mouse' ? 0 : 280;
-    let timer = null;
-    const pre = ev => { if (ev.pointerId === id && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) cancelPre(); };
-    const preUp = ev => { if (ev.pointerId === id) cancelPre(); };
-    function cancelPre() {
+    const id = e.pointerId, sx = e.clientX, sy = e.clientY, mouse = e.pointerType === 'mouse', movable = edOrder.length > 1;
+    const lift = () => { stop(); startPageDrag(card, id, sx, !mouse); };
+    const look = () => { stop(); openPreview(+card.dataset.p); };
+    const timer = !mouse && movable ? setTimeout(lift, LIFT) : setTimeout(look, LOOK);
+    const move = ev => {
+      if (ev.pointerId !== id || Math.hypot(ev.clientX - sx, ev.clientY - sy) <= (mouse ? 4 : 8)) return;
+      if (mouse && movable) lift(); else stop();
+    };
+    const up = ev => { if (ev.pointerId === id) stop(); };
+    function stop() {
       clearTimeout(timer);
-      card.removeEventListener('pointermove', pre); card.removeEventListener('pointerup', preUp); card.removeEventListener('pointercancel', preUp);
+      card.removeEventListener('pointermove', move); card.removeEventListener('pointerup', up); card.removeEventListener('pointercancel', up);
     }
-    const begin = () => { cancelPre(); startPageDrag(card, id, sx); };
-    if (hold) {
-      timer = setTimeout(begin, hold);
-      card.addEventListener('pointermove', pre); card.addEventListener('pointerup', preUp); card.addEventListener('pointercancel', preUp);
-    } else {
-      // mouse: start once it actually moves, so a click on the page does nothing
-      const mm = ev => { if (ev.pointerId === id && Math.abs(ev.clientX - sx) > 4) { card.removeEventListener('pointermove', mm); begin(); } };
-      const mu = () => { card.removeEventListener('pointermove', mm); card.removeEventListener('pointerup', mu); };
-      card.addEventListener('pointermove', mm); card.addEventListener('pointerup', mu);
-    }
+    card.addEventListener('pointermove', move); card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
   }
 
-  function startPageDrag(card, id, startClientX) {
+  function startPageDrag(card, id, startClientX, canLook) {
     const n = +card.dataset.p;
     const from = edOrder.indexOf(n);
     const cards = edOrder.map(k => edCards.get(k));
@@ -1145,7 +1203,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const gap = cards.length > 1 ? (lefts[1] - lefts[0]) - w : 14;
     const step = w + gap;
     const startX = startClientX + sl0;
-    let to = from, lastX = startClientX, raf = 0;
+    let to = from, lastX = startClientX, raf = 0, moved = !canLook;
     try { card.setPointerCapture(id); } catch {}
     card.classList.add('lift');
     cards.forEach((c, i) => { if (i !== from) c.classList.add('moving'); });
@@ -1172,20 +1230,28 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const edge = () => {
       const r = strip.getBoundingClientRect();
       const v = lastX < r.left + 56 ? -10 : lastX > r.right - 56 ? 10 : 0;
-      if (v) { strip.scrollLeft += v; update(); }
+      if (v && moved) { strip.scrollLeft += v; update(); }
       raf = requestAnimationFrame(edge);
     };
     raf = requestAnimationFrame(edge);
-    const move = ev => { if (ev.pointerId === id) { lastX = ev.clientX; update(); } };
-    const end = ev => {
+    // Lifted but not moved for a moment longer: put it back and show it full screen.
+    const look = canLook ? setTimeout(() => { if (!moved) { to = from; finish(); openPreview(n); } }, LOOK - LIFT) : 0;
+    const move = ev => {
       if (ev.pointerId !== id) return;
+      if (!moved && Math.abs(ev.clientX - startClientX) <= 8) return;
+      moved = true; lastX = ev.clientX; update();
+    };
+    const end = ev => { if (ev.pointerId === id) finish(); };
+    function finish() {
+      clearTimeout(look);
+      try { card.releasePointerCapture(id); } catch {}
       cancelAnimationFrame(raf);
       card.removeEventListener('pointermove', move); card.removeEventListener('pointerup', end); card.removeEventListener('pointercancel', end);
       cards.forEach(c => { c.style.transform = ''; c.classList.remove('moving', 'lift'); });
       if (to !== from) edOrder.splice(to, 0, edOrder.splice(from, 1)[0]);
       edDrag = null;
       layout();
-    };
+    }
     card.addEventListener('pointermove', move); card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
   }
   // While a page is lifted, stop the finger from scrolling the strip or the page.
