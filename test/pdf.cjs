@@ -47,7 +47,7 @@ function makePdf(text) {
   };
 
   await page.goto(BASE + '/pdf');
-  assert.equal(new URL(page.url()).pathname, '/pdf');
+  assert(page.url().endsWith('/pdf'));
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   assert(!requests.some(r => r.includes('vendor')), 'engine must not load before a file is added');
 
@@ -59,7 +59,8 @@ function makePdf(text) {
   assert.equal(await theme(), 'dark');
   await page.goto(BASE + '/');
   assert.equal(await theme(), 'dark');
-  await page.goto(BASE + '/pdf');
+  await page.getByRole('link', { name: 'PDF tools' }).click();
+  await page.waitForURL(BASE + '/pdf');
 
   // Rename an ordinary PDF: bytes unchanged.
   const plain = makePdf('AAA');

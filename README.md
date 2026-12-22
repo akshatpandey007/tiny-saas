@@ -17,20 +17,21 @@ npx playwright install chromium   # once
 npm test         # in a second terminal, while dev is running
 ```
 
-## Deploy (Cloudflare)
+## Deploy (GitHub Pages)
 
-1. Add `akshatpandey.site` to Cloudflare, check that every existing DNS record was copied, then switch the nameservers at Namecheap to the ones Cloudflare gives you.
-2. In Workers & Pages, import this GitHub repository. Leave the build command empty; the deploy command is `npx wrangler deploy`.
-3. In the Worker's settings, add the custom domain `apps.akshatpandey.site`.
-4. In Zero Trust > Access, add a self-hosted application for `apps.akshatpandey.site` with an Allow policy listing your friends' emails. Also turn off or protect the `workers.dev` and preview URLs, which would otherwise bypass that login.
+Every push to `main` publishes `public/` through `.github/workflows/deploy.yml`. In the repository's Settings > Pages, the source is GitHub Actions and the custom domain is `apps.akshatpandey.site`. At Namecheap, `apps` is a CNAME record pointing to `akshatpandey007.github.io`.
+
+The site is public: anyone with the link can use it. Don't put private data in these pages.
 
 ## Add an app
 
 1. Create `public/<name>.html`; it is served at `/<name>`.
 2. Link it from `public/index.html`.
-3. Add `/<name>` to `PAGES` in `public/sw.js` so it works offline.
+3. Add `<name>` to `PAGES` in `public/sw.js` so it works offline.
 
-Put large libraries in `public/vendor/<library>-<version>/`. Those files are cached permanently, so never change one in place; use a new version folder.
+Use relative links (`pdf`, `./`), and copy the `<head>` security tags from an existing page.
+
+Put large libraries in `public/vendor/<library>-<version>/`. The service worker caches those files permanently, so never change one in place; use a new version folder.
 
 ## Credits
 

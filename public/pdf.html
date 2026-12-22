@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PDF tools</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23ff6a13'/%3E%3C/svg%3E">
@@ -75,7 +78,7 @@ li:only-child .save:not(:disabled){background:var(--hot);color:#0c0c0c}
 #status{min-height:24px;margin-top:16px}
 </style>
 <header>
-<a class="home" href="/"><i></i>Tiny apps</a>
+<a class="home" href="./"><i></i>Tiny apps</a>
 <button id="theme" onclick="flipTheme()" aria-label="Switch between light and dark mode" title="Light or dark"><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
 </header>
 <main>
@@ -101,7 +104,7 @@ li:only-child .save:not(:disabled){background:var(--hot);color:#0c0c0c}
 
 <!-- Runs in a background thread so the page never freezes. type=worker keeps it from running here. -->
 <script type="worker" id="work">
-const V = ORIGIN + '/vendor/qpdf-0.3.1/', WASM_BYTES = 1334286;
+const V = BASE + 'vendor/qpdf-0.3.1/', WASM_BYTES = 1334286;
 let log = [], compiled;
 // The engine prints to the console; that is how results such as page counts come back.
 console.log = console.error = console.warn = (...a) => log.push(a.join(' '));
@@ -196,7 +199,7 @@ let worker, seq = 0;
 const waiting = new Map();
 function call(job, data) {
   if (!worker) {
-    const src = `const ORIGIN=${JSON.stringify(location.origin)};` + $('#work').textContent;
+    const src = `const BASE=${JSON.stringify(new URL('.', location.href).href)};` + $('#work').textContent;
     worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     worker.onmessage = ({ data: m }) => {
       if (m.progress) return say(`Getting the PDF engine ready (first time only): ${m.progress}%`);
@@ -308,6 +311,6 @@ ondragover = e => { e.preventDefault(); document.body.classList.add('over'); };
 ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove('over'); };
 ondrop = e => { e.preventDefault(); document.body.classList.remove('over'); add([...e.dataTransfer.files]); };
 
-navigator.serviceWorker?.register('/sw.js');
+navigator.serviceWorker?.register('sw.js');
 </script>
 </html>
