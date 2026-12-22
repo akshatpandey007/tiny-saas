@@ -278,6 +278,51 @@ function makePdf(text) {
   const [turnedFile] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
   assert.deepEqual(turnsOf(require('fs').readFileSync(await turnedFile.path())), [180, 270]);
 
+  // Changing text: in a file, again in the saved result, then in the final preview with a later change of setting.
+  const plain = data => { q.FS.writeFile('/r', data); assert.equal(q.callMain(['--qdf', '--object-streams=disable', '/r', '/t']), 0); return Buffer.from(q.FS.readFile('/t')).toString('latin1'); };
+  const openText = async n => {
+    await page.locator('#strip .pg').nth(n).press('Enter');
+    await page.locator('#pvstage [data-sharp]').waitFor();
+    await page.click('#pvedit');
+  };
+  const lines = () => page.locator('.line').evaluateAll(a => a.map(b => b.getAttribute('aria-label').slice(8)));
+  const change = async (from, to) => { await page.getByRole('button', { name: 'Change: ' + from, exact: true }).press('Enter'); assert.equal(await page.inputValue('#pvtext'), from); await page.fill('#pvtext', to); };
+  await page.setInputFiles('#pick', pdf('letter.pdf', makePdf('Before')));
+  await page.locator('#msg').getByText('1 page.').waitFor();
+  await page.locator('#list .info').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
+  await openText(0);
+  await change('Before', 'Caf\u00e9');
+  await page.click('#pvform button');
+  await page.getByRole('button', { name: 'Change: Caf\u00e9', exact: true }).waitFor();
+  await change('Caf\u00e9', 'Again');
+  await page.click('#pvedit'); // Done also takes what was typed
+  await page.click('#eddone');
+  await page.locator('#msg').getByText('text changed.').waitFor();
+  await page.locator('#list .info').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
+  await openText(0);
+  await page.locator('.line').first().waitFor();
+  assert.deepEqual(await lines(), ['Again']); // not the covered text
+  await page.click('#pvedit');
+  await page.click('#edcancel');
+  await page.setInputFiles('#pick', pdf('two.pdf', makePdf('Second')));
+  await page.locator('#msg').getByText('2 files, 2 pages').waitFor();
+  await page.click('#savebtn');
+  await page.click('#svview');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 2);
+  await openText(1);
+  await change('Second', '\u20b9500');
+  await page.click('#pvedit');
+  await page.locator('#strip .pg').nth(1).press('ArrowLeft');
+  await page.click('#eddone');
+  await page.locator('#svsub').getByText('text changed').waitFor();
+  await page.check('#svsmall'); // makes the file again, with the same changes
+  const [letter] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
+  const wrote = plain(fs.readFileSync(await letter.path()));
+  assert(wrote.includes('(Again) Tj') && !wrote.includes('(Caf'));
+  assert.equal(wrote.match(/\/TinyP\d+ Do/g).length, 1);
+
   // JPEG 2000 pictures, common in scanned books, are compressed too.
   await page.bringToFront();
   while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();

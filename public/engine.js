@@ -1,5 +1,5 @@
 // The PDF engine, in a background thread so the page never freezes. Stopping it frees all its memory.
-// Messages in: { id, load } | { id, args, files } | { id, compress, enc, level }. Out: { id, tell } | { id, result } | { id, error }.
+// Messages in: { id, load } | { id, args, files } | { id, compress, enc, level } | { id, retype, pages }. Out: { id, tell } | { id, result } | { id, error }.
 const QPDF = 'vendor/qpdf-0.3.1/', PDFJS = 'vendor/pdfjs-3.11.174/';
 const LOAD_ERROR = 'Couldn\u2019t load the PDF engine. Check your connection and try again.';
 
@@ -336,12 +336,55 @@ function bareJpeg(b) {
   return new Blob(keep, { type: 'image/jpeg' });
 }
 
+// ---------- change text ----------
+// Adds drawing commands on top of some pages. pages: [{ page, draw, fonts, pictures }], page counted from 1.
+async function retype(bytes, pages) {
+  const q = await start();
+  const { head, objs } = readList(q, bytes), changed = {};
+  const get = v => typeof v === 'string' && /^\d+ \d+ R$/.test(v) ? objs['obj:' + v]?.value ?? null : v;
+  // Pages in order, each with the resources it uses or inherits.
+  const list = [], seen = new Set();
+  const walk = (ref, res) => {
+    const d = get(ref);
+    if (!d || seen.has(ref)) return;
+    seen.add(ref); res = d['/Resources'] ?? res;
+    if (d['/Kids']) for (const kid of get(d['/Kids'])) walk(kid, res); else list.push({ ref, d, res });
+  };
+  walk(get(objs.trailer.value['/Root'])['/Pages'], {});
+  let next = Math.max(...Object.keys(objs).map(k => parseInt(k.slice(4)) || 0)) + 1;
+  const add = o => { const ref = next++ + ' 0 R'; changed['obj:' + ref] = o; return ref; };
+  const stream = (dict, data) => { const file = '/part' + next; q.put(file, data); return add({ stream: { dict, datafile: file } }); };
+  const text = t => Uint8Array.from(t, c => c.charCodeAt(0));
+  const made = {}, before = stream({}, text('q\n'));
+  for (const { page, draw, fonts, pictures } of pages) {
+    const { ref, d, res } = list[page - 1] ?? {};
+    if (!ref) throw new Error('Couldn\u2019t change the text on page ' + page + '.');
+    // Edited twice in one go: build on the first change.
+    const now = changed['obj:' + ref]?.value ?? d, r = get(changed['obj:' + ref] ? now['/Resources'] : res) ?? {};
+    const font = { ...get(r['/Font']) }, picture = { ...get(r['/XObject']) };
+    for (const [key, name] of Object.entries(fonts)) font[key] = made[name] ??= add({ value: { '/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/' + name, '/Encoding': '/WinAnsiEncoding' } });
+    let own = draw;
+    for (const [key, { w, h, raw }] of Object.entries(pictures)) {
+      const name = '/TinyP' + next; // a name no other change has used
+      own = own.replaceAll(key + ' Do', name + ' Do');
+      const packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+      picture[name] = stream({ '/Type': '/XObject', '/Subtype': '/Image', '/Width': w, '/Height': h, '/ColorSpace': '/DeviceRGB', '/BitsPerComponent': 8, '/Filter': '/FlateDecode' }, packed);
+    }
+    const old = now['/Contents'], parts = old == null ? [] : Array.isArray(get(old)) ? get(old) : [old];
+    changed['obj:' + ref] = { value: { ...now, '/Contents': [before, ...parts, stream({}, text('\nQ\n' + own))], '/Resources': { ...r, '/Font': font, '/XObject': picture } } };
+  }
+  q.FS.writeFile('/new.json', JSON.stringify({ qpdf: [head, changed] }));
+  const code = q.call(['/in.pdf', '--update-from-json=/new.json', '--object-streams=generate', '/out.pdf']);
+  if (!worked(code)) throw new Error('Couldn\u2019t change the text. ' + q.errs.join(' ').slice(0, 100));
+  return { out: q.FS.readFile('/out.pdf') };
+}
+
 // One job at a time, in order.
 let queue = Promise.resolve();
 onmessage = ({ data: job }) => {
   queue = queue.then(async () => {
     try {
-      const result = job.load ? await load() : job.compress ? await compress(job.compress, job.enc, job.level, tell => postMessage({ id: job.id, tell })) : await run(job.args, job.files);
+      const result = job.load ? await load() : job.compress ? await compress(job.compress, job.enc, job.level, tell => postMessage({ id: job.id, tell })) : job.retype ? await retype(job.retype, job.pages) : await run(job.args, job.files);
       postMessage({ id: job.id, result }, result?.out ? [result.out.buffer] : []);
     } catch (e) { postMessage({ id: job.id, error: String(e?.message || e), memory: e instanceof RangeError || /memory|abort/i.test(String(e)) }); }
   });
