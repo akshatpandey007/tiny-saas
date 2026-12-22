@@ -2,7 +2,7 @@
 // The site is available at / (as on the custom domain) and at /tiny-saas/ (as on github.io).
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const root = path.join(__dirname, '../public');
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 http.createServer((req, res) => {
   const url = path.posix.normalize(decodeURIComponent(req.url.split('?')[0]).replace(/^\/tiny-saas\//, '/'));
   const file = [url.endsWith('/') ? url + 'index.html' : url, url + '.html']

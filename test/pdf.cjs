@@ -51,6 +51,19 @@ function makePdf(text) {
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   assert(!requests.some(r => /qpdf|pdfjs/.test(r)), 'engine must not load before a file is added');
 
+  // Chrome accepts the site as one installable app, from either page.
+  const cdp = await ctx.newCDPSession(page);
+  for (const p of ['/', '/pdf']) {
+    await page.goto(BASE + p);
+    const m = await cdp.send('Page.getAppManifest');
+    assert.equal(m.url, BASE + '/manifest.webmanifest');
+    assert.deepEqual(m.errors, []);
+    assert.equal(new URL(JSON.parse(m.data).start_url, m.url).href, BASE + '/');
+    // Private test windows can never install, so ignore only that reason.
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    assert.deepEqual(installabilityErrors.map(e => e.errorId).filter(e => e !== 'in-incognito'), []);
+  }
+
   // The homepage theme follows the device until switched, then the choice survives a reload.
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
   await page.goto(BASE + '/');
