@@ -122,7 +122,7 @@ async function compress(bytes, enc, level, tell) {
 // Reads the PDF's structure once: every object, and where each one starts in the file.
 function readList(q, bytes) {
   q.put('/in.pdf', bytes);
-  if (!worked(q.call(['--json=2', '--json-key=qpdf', '--json-stream-data=none', '/in.pdf', '/all.json']))) throw new Error('Couldn\u2019t compress this file.');
+  if (!worked(q.call(['--json=2', '--json-key=qpdf', '--json-stream-data=none', '/in.pdf', '/all.json']))) throw new Error('Couldn\u2019t read this file.');
   const [head, objs] = JSON.parse(new TextDecoder().decode(q.FS.readFile('/all.json'))).qpdf;
   q.FS.unlink('/all.json');
   q.outs.length = 0;

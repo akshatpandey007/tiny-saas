@@ -293,7 +293,7 @@ function makePdf(text) {
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
   await openText(0);
   await change('Before', 'Caf\u00e9');
-  await page.click('#pvform button[type=submit]');
+  await page.press('#pvtext', 'Enter');
   await page.getByRole('button', { name: 'Change: Caf\u00e9', exact: true }).waitFor();
   await change('Caf\u00e9', 'Again');
   await page.click('#pvedit'); // Done also takes what was typed
@@ -313,29 +313,33 @@ function makePdf(text) {
   await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 2);
   await openText(1);
   await change('Second', '\u20b9500');
-  await page.click('#pvform button[type=submit]');
+  await page.press('#pvtext', 'Enter');
   await page.getByRole('button', { name: 'Change: \u20b9500', exact: true }).waitFor();
   // Tapping an empty place adds text there. It can be resized and dragged, and an empty one leaves nothing.
   const tap = async (x, y) => { const b = await page.locator('.pvpage').boundingBox(); await page.mouse.click(b.x + b.width * x, b.y + b.height * y); };
-  // Runs an action and waits until the page has been drawn again.
-  const redrawn = async act => { await page.locator('.pvpage').evaluate(h => { h.dataset.old = ''; }); await act(); await page.locator('.pvpage:not([data-old]) .line').first().waitFor(); };
   await tap(0.3, 0.2);
   await page.fill('#pvtext', 'Added');
-  await redrawn(() => page.click('#pvmore'));
-  await redrawn(() => page.click('#pvform button[type=submit]'));
+  await page.click('#pvmore'); // the typing goes on
+  assert(await page.locator('#pvtext').evaluate(i => i === document.activeElement));
+  await tap(0.9, 0.9); // a tap elsewhere takes the text, and adds nothing there
   const added = page.getByRole('button', { name: 'Change: Added', exact: true });
-  await page.locator('#pvform').waitFor({ state: 'hidden' });
   await added.waitFor();
+  assert.equal(await page.locator('#pvtext').count(), 0);
+  assert.equal((await lines()).length, 2);
+  await page.waitForTimeout(300); // zooming back out
   const was = await added.boundingBox();
-  await page.mouse.move(was.x + 5, was.y + 5); await page.mouse.down(); await page.mouse.move(was.x + 45, was.y + 65, { steps: 4 }); await redrawn(() => page.mouse.up());
+  await page.mouse.move(was.x + 5, was.y + 5); await page.mouse.down(); await page.mouse.move(was.x + 45, was.y + 65, { steps: 4 }); await page.mouse.up();
   const is = await added.boundingBox();
   assert(Math.abs(is.x - was.x - 40) < 2 && Math.abs(is.y - was.y - 60) < 2);
-  assert(await page.locator('#pvform').isHidden());
   await tap(0.7, 0.95);
-  await redrawn(() => page.click('#pvform button[type=submit]'));
-  await page.locator('#pvform').waitFor({ state: 'hidden' });
-  await added.waitFor();
+  await page.press('#pvtext', 'Enter');
   assert.equal((await lines()).length, 2);
+  await page.waitForTimeout(300);
+  // Escape leaves a line as it was, and the page open.
+  await added.press('Enter');
+  await page.fill('#pvtext', 'No');
+  await page.press('#pvtext', 'Escape');
+  await added.waitFor();
   // Signing: drawn once, kept as lines, added twice, then one removed.
   await page.click('#pvsign');
   assert(await page.locator('#sgadd').isDisabled());
@@ -344,15 +348,16 @@ function makePdf(text) {
   for (let i = 1; i <= 20; i++) await page.mouse.move(pad.x + 40 + i * 10, pad.y + 100 + 40 * Math.sin(i));
   await page.mouse.up();
   await page.getByLabel('Blue ink').check({ force: true });
-  await redrawn(() => page.click('#sgadd'));
+  await page.click('#sgadd');
   const signature = page.getByRole('button', { name: 'Signature', exact: true });
   const small = await signature.boundingBox();
-  await redrawn(() => page.click('#pvmore'));
+  await page.click('#pvmore');
   assert((await signature.boundingBox()).width > small.width * 1.1);
+  await page.locator('#pvstage').click({ position: { x: 2, y: 2 } }); // done with the first
   await page.click('#pvsign');
-  await redrawn(() => page.click('#sgadd'));
+  await page.click('#sgadd');
   assert.equal(await signature.count(), 2);
-  await redrawn(() => page.click('#pvset'));
+  await page.click('#pvset');
   assert.equal(await signature.count(), 1);
   await page.click('#pvedit');
   await page.locator('#strip .pg').nth(1).press('ArrowLeft');
@@ -365,6 +370,23 @@ function makePdf(text) {
   assert.equal(wrote.match(/^0\.0784 0\.1961 0\.6275 RG/gm).length, 1);
   assert(wrote.includes('(Again) Tj') && !wrote.includes('(Caf'));
   assert.equal(wrote.match(/\/TinyP\d+ Do/g).length, 1);
+
+  // A file that opens without a password but is locked for changes.
+  while (await page.locator('#list .rm').count()) await page.locator('#list .rm').first().click();
+  q.FS.writeFile('/i', makePdf('Guarded'));
+  assert.equal(q.callMain(['/i', '--encrypt', '', 'owner', '256', '--modify=none', '--', '/o']), 0);
+  await page.setInputFiles('#pick', pdf('guarded.pdf', Buffer.from(q.FS.readFile('/o'))));
+  await page.locator('#list .info').filter({ hasText: '1 page' }).press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#strip canvas').length === 1);
+  await openText(0);
+  await change('Guarded', 'Works');
+  await page.click('#pvedit');
+  await page.click('#eddone');
+  await page.locator('#msg').getByText('Updated guarded.pdf: text changed.').waitFor();
+  await page.click('#savebtn');
+  const [got] = await Promise.all([page.waitForEvent('download'), page.click('#svok')]);
+  assert(plain(fs.readFileSync(await got.path())).includes('(Works) Tj'));
+  await page.locator('#list .rm').waitFor({ state: 'detached' });
 
   // JPEG 2000 pictures, common in scanned books, are compressed too.
   await page.bringToFront();
