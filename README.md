@@ -8,6 +8,8 @@ Small personal web apps, served at `apps.akshatpandey.site`, one path per app.
 
 Everything is static: no server code, framework or build step. Each page is one HTML file with its CSS and JS inline, so it loads in a single request.
 
+AI agents: read [AGENTS.md](AGENTS.md) first.
+
 ## Run and test
 
 ```sh

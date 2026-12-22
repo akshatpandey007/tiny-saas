@@ -1,0 +1,70 @@
+# Guide for AI agents
+
+Read this before changing anything. `README.md` covers running, deploying and adding an app; this file covers how the owner likes to work, and what has been learned the hard way.
+
+This repository and its site are public. Never commit private data: no emails, no real documents, no screenshots of them. Make up sample files for tests and pictures.
+
+## Working with the owner
+
+- **Ask before publishing, every time.** A push to `main` goes live. Work on a branch, show a picture of the result, then ask "Do you want me to publish this?" A yes covers that one change only.
+- **Design talk comes before code** when they say so. If they ask a question, answer it; don't start building.
+- **"Exact" means exact.** When they point at a design they like, copy it. Don't improve it or add your own style.
+- **Do what was asked, and no more.** Suggest extras in a line; don't build them unasked.
+- **Write short, plain replies.** They are not a programmer and usually read on an iPhone. Say what changed for them and how to use it. Leave out code, file names and test details unless asked.
+- **Be straight.** Say what wasn't tested, what the limits are, and when you were wrong. Never claim something works on a real iPhone from a simulated one.
+- **Do the technical steps yourself** where you can. If only they can do a step, give exact taps, one at a time.
+- Their screenshots come from a real iPhone, usually with the app on the Home Screen. Trust them over your own tests.
+
+## Look and feel
+
+- Clean, classy and calm: orange (`#ff4f00`) with black, greys and white. Light and dark mode both have to look right.
+- Few words. Prefer a clear button to an explanation, and one short hint to a paragraph.
+- Orange is for the main action only. Never draw outlines or tints over the content someone is trying to read.
+- Things happen where you touch them: edit text on the page itself, not in a separate box.
+- Do heavy work only when it is needed (on Preview or Save, not before), and never do it twice.
+- Show real numbers, such as the exact final size, not estimates.
+- Design for a phone first: 44px touch targets, safe areas, and the keyboard open.
+
+## Rules for the code
+
+- **Light and fast comes first.** Static files, no framework, no build step. Add no library without saying what it weighs and getting a yes.
+- **Apps are independent.** The home page is only a collection. A new app must not slow down, share code with, or trigger an update message in another one.
+- Load big engines (`qpdf`, `pdf.js`) only on first use.
+- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it.
+- Match the style around you: plain JavaScript, small functions, short comments that say why.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `public/index.html` | Home page: the list of apps |
+| `public/pdf.html` | The PDF app: page, styles and logic |
+| `public/engine.js` | Its background worker: qpdf, compression, writing changed text and signatures |
+| `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
+| `test/site.cjs` | Home page, offline use, and that apps stay independent |
+| `test/pdf.cjs` | The PDF app from start to finish, in a real browser |
+
+## Before you say it's done
+
+1. Run both tests with the dev server on. They don't depend on each other, so run them at the same time. Run `pdf.cjs` with `BASE_URL=http://localhost:8787/tiny-saas` too: the site must work from a subfolder.
+2. Add a check to the tests for each new behaviour.
+3. Look at it: take phone-sized screenshots in light and dark, and open the PDF that was saved.
+4. A test that fails now and then is a bug to find, not one to retry. Never skip or weaken a test to make it pass.
+
+## Publishing, after a yes
+
+1. Merge the branch into `main` (fast-forward) and push.
+2. Wait for the "Deploy to GitHub Pages" run. If it fails, start a new run of the workflow; re-running the failed job doesn't work.
+3. Check that the live files match the repository (`__VERSION__` is replaced by a hash), then run both tests with `BASE_URL=https://apps.akshatpandey.site`.
+4. Tell them it's live, and what to check on their iPhone.
+
+## Known traps
+
+- **iPhone keyboard:** it opens only if `focus()` runs directly inside a tap, not after a timer or an `await`. It covers the page rather than shrinking it, so size things with `visualViewport`. Inputs under 16px make Safari zoom in.
+- **iPhone long press** selects text and buttons. Turn selection off wherever people hold or drag, and on only for real text.
+- **Saving on iPhone:** from the Home Screen the app uses the share sheet ("Save to Files"); in Safari it downloads. The owner chose to leave this as it is.
+- **Changed text is covered, not deleted.** The old words stay in the file. Never describe it as safe for hiding private details.
+- New text uses the standard PDF fonts. Letters they lack (₹, Hindi, emoji) are added as small pictures.
+- A dialog's `close` event arrives late, after the dialog may have been opened again.
+- Large scans can run a phone out of memory: work on one picture at a time and free canvases.
+- Files in `public/vendor/` are cached forever. Never edit one; add a new version folder.
