@@ -244,8 +244,8 @@ function readAlert(mail) {
     const time = g.time ? clock(g.time) : null, exact = !!g.time && /:\d\d:\d\d/.test(g.time);
     // The same payment always gets the same id, so reading it twice can't add it twice. The bank's reference is
     // best, then the exact second. Without either, only the same email counts as the same payment: two ₹20 teas
-    // on one day are both real.
-    const id = ref ? `${bank.card} ${last} ref ${ref}` : exact ? [bank.card, last, cur, paise, day, time, shop].join(' ') : `mail ${mail.account} ${mail.id}`;
+    // on one day are both real. An email keeps its Message-ID when Gmail forwards it to another account by a filter.
+    const id = ref ? `${bank.card} ${last} ref ${ref}` : exact ? [bank.card, last, cur, paise, day, time, shop].join(' ') : `mail ${mail.mid || mail.account + ' ' + mail.id}`;
     return { id, day, time, exact: !!(ref || exact), got: mail.got, paise: r.back || r.income ? -paise : paise, income: !!r.income, cur, raw: shop, from: `${bank.card} ${last}` };
   }
   return PAID.test(text) ? 'unread' : null;
@@ -488,7 +488,7 @@ async function check() {
         status(`Reading ${n} of ${todo.length} emails`);
         await Promise.all(todo.slice(i, i + 8).map(async id => {
           const m = await gmail(a, `messages/${id}?format=full`), head = name => m.payload.headers.find(h => h.name.toLowerCase() === name)?.value || '';
-          const mail = { id, account: a.email, subject: head('subject'), from: (head('from').match(/<([^>]+)>\s*$/)?.[1] || head('from')).trim().toLowerCase(), got: Number(m.internalDate) };
+          const mail = { id, account: a.email, mid: head('message-id').trim(), subject: head('subject'), from: (head('from').match(/<([^>]+)>\s*$/)?.[1] || head('from')).trim().toLowerCase(), got: Number(m.internalDate) };
           const found = bodyOf(m.payload).map(text => readAlert({ ...mail, text }));
           await keepMail(mail, found.find(f => f && f !== 'unread') || found.find(Boolean));
           n++;

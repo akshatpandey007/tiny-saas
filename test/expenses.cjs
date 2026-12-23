@@ -36,8 +36,9 @@ const TWO = [
 ];
 module.exports = { ONE, TWO };
 const b64 = s => Buffer.from(s).toString('base64url');
-const mail = ([from, subject, body, got, type = 'text/html'], id) => ({ id, internalDate: String(got), payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: `Alerts <${from}>` }, { name: 'Subject', value: subject }], parts: [{ mimeType: type, body: { data: b64(body) } }] } });
+const mail = ([from, subject, body, got, type = 'text/html'], id) => ({ id, internalDate: String(got), payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: `Alerts <${from}>` }, { name: 'Subject', value: subject }, { name: 'Message-ID', value: `<${id}@bank.example>` }], parts: [{ mimeType: type, body: { data: b64(body) } }] } });
 const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@example.com': TWO.map((m, i) => mail(m, 'b' + i)) };
+boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' });   // sent on by a Gmail filter: still one payment
 
 (async () => {
   const browser = await chromium.launch(), problems = [], reads = [], asked = [];
