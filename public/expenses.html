@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Expenses</title>
+<!-- The one outside address allowed is Gmail, which the owner connects. Nothing is sent anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self' https://gmail.googleapis.com; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg transform='rotate(35 50 50)'%3E%3Cpath fill='%238a8c90' d='M50 2A48 48 0 0 0 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z'/%3E%3Cpath fill='%23ff4f00' d='M50 2A48 48 0 0 1 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="version" content="__VERSION__">
+<script src="update.js" defer></script>
+<meta name="apple-mobile-web-app-title" content="Tiny apps">
+<meta name="theme-color" content="#141517">
+<link rel="preload" href="vendor/geist-5.3.1/geist.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Runs before the first paint so the wrong theme never flashes. No saved choice: follow the device.
+(() => {
+  const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
+  const saved = () => { try { return localStorage.theme; } catch {} };
+  const show = t => { root.dataset.theme = t; document.querySelector('[name=theme-color]').content = t === 'dark' ? '#0f0f0e' : '#f3f1eb'; };
+  const apply = () => show(saved() || (sys.matches ? 'dark' : 'light'));
+  apply();
+  sys.onchange = apply;
+  addEventListener('storage', apply);
+  window.flipTheme = () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    show(next);
+    try { localStorage.theme = next; } catch {}
+  };
+})();
+</script>
+<style>
+@font-face{font-family:Geist;src:url(vendor/geist-5.3.1/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light;--bg:#f3f1eb;--card:#fdfcfa;--ink:#141413;--mute:#68665f;--line:rgb(20 20 19/.08);--fill:rgb(20 20 19/.06);--acc:#d97757;--green:#11793a;--bad:#b3261e;--pane:rgb(255 255 255/.62);--glass:rgb(255 255 255/.5);--rim:rgb(255 255 255/.9);--lift:0 1px 2px rgb(20 20 19/.05),0 8px 28px rgb(20 20 19/.08);--glow:#fff;--warm:rgb(217 119 87/.13)}
+[data-theme=dark]{color-scheme:dark;--bg:#0f0f0e;--card:#1f1e1c;--ink:#f5f4ed;--mute:#a8a69d;--line:rgb(255 255 255/.08);--fill:rgb(255 255 255/.09);--green:#4cd283;--bad:#ff8a80;--pane:rgb(255 255 255/.055);--glass:rgb(60 58 54/.45);--rim:rgb(255 255 255/.14);--lift:0 8px 28px rgb(0 0 0/.4);--glow:rgb(255 255 255/.12);--warm:rgb(217 119 87/.12)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Geist,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;padding:max(16px,env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+header,main{max-width:560px;margin:auto}
+/* Soft light drifting behind everything. Only moved, never redrawn, so it costs next to nothing. */
+body::before,body::after{content:"";position:fixed;z-index:-1;width:130vmax;height:130vmax;left:-40vmax;top:-60vmax;background:radial-gradient(closest-side,var(--glow),transparent);animation:drift 24s ease-in-out infinite alternate;pointer-events:none}
+body::after{left:auto;top:auto;right:-70vmax;bottom:-70vmax;background:radial-gradient(closest-side,var(--warm),transparent);animation-duration:31s;animation-direction:alternate-reverse}
+@keyframes drift{from{transform:translate3d(-8vmax,-4vmax,0)}to{transform:translate3d(22vmax,24vmax,0) scale(1.15)}}
+@media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid var(--rim);box-shadow:var(--lift);border-radius:999px}
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:48px}
+header>h1{margin:0;font-weight:600;font-size:17px}
+header .logo{justify-self:start;border-radius:50%}
+#tools{justify-self:end;display:flex}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-select:none}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.i{flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--ink)}
+.i svg{width:22px;height:22px}
+.logo{color:var(--ink)}
+.i.glass{width:46px;height:46px;border:1px solid var(--rim);background:var(--glass)}
+.logo svg{width:26px;height:26px;stroke:none}
+#refresh.busy svg{animation:turn 1s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#refresh.busy svg{animation:none;opacity:.4}}
+.wide{width:100%;min-height:50px;border:0;border-radius:999px;padding:0 18px;font-weight:600;background:var(--fill)}
+.primary{background:var(--ink);color:var(--card)}
+.card{background:var(--pane);border:1px solid var(--rim);box-shadow:var(--lift);border-radius:24px;padding:16px;margin-top:12px}
+h1{font-size:28px;line-height:1.1;font-weight:600;margin:0 0 8px}
+h2{font-size:20px;line-height:1.2;font-weight:600;margin:0}
+h3{font-size:14px;font-weight:500;color:var(--mute);margin:22px 4px 6px;display:flex;justify-content:space-between}
+p{margin:0}
+.mute{color:var(--mute);font-size:15px}
+#welcome{margin-top:32px;padding:20px;display:grid;gap:14px}
+.month{position:fixed;z-index:2;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));width:min(300px,calc(100vw - 32px));margin:auto;padding:5px;display:flex;align-items:center;justify-content:space-between}
+/* Text scrolls under this one, so it is denser than the other glass. */
+.month.glass{background:color-mix(in srgb,var(--card) 86%,transparent)}
+.month h2{font-size:16px}
+.total{text-align:center;padding:26px 0 2px}
+#sum{font-size:48px;line-height:1.1;font-weight:600;letter-spacing:-.02em}
+#status{text-align:center;min-height:1.5em}
+#status.bad{color:var(--bad)}
+#again{margin-top:12px}
+#cats{padding:6px}
+#cats button{display:grid;grid-template-columns:1fr auto;gap:5px 12px;width:100%;min-height:52px;padding:8px 10px;border:0;border-radius:18px;background:none;text-align:left}
+#cats button[aria-pressed=true]{background:var(--fill);font-weight:600}
+#cats i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--ink);justify-self:start;min-width:5px}
+#cats button:first-child i{background:var(--acc)}
+.rows{background:var(--pane);border:1px solid var(--rim);box-shadow:var(--lift);border-radius:24px;overflow:hidden}
+.rows button{display:grid;grid-template-columns:1fr auto;gap:0 12px;width:100%;min-height:60px;padding:9px 16px;border:0;background:none;text-align:left}
+.rows button:focus-visible{outline-offset:-3px}
+.rows button+button{border-top:1px solid var(--line)}
+.rows b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rows small{grid-column:1/-1;color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rows .out b,.rows .out span{color:var(--mute)}
+.rows .out span{text-decoration:line-through}
+.plus{color:var(--green)}
+.none{text-align:center;padding:32px 0}
+dialog{border:0;padding:20px 16px max(20px,env(safe-area-inset-bottom));width:min(560px,100vw);max-width:100vw;max-height:88dvh;margin:auto auto 0;border-radius:30px 30px 0 0;background:var(--card);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+dialog::backdrop{background:rgb(20 20 19/.28);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.top{display:flex;align-items:flex-start;gap:8px}
+.top div{flex:1;padding-top:8px;overflow-wrap:anywhere}
+.top .i{margin:-4px -6px 0 0}
+#dsum{font-size:32px;font-weight:600;line-height:1.2}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:8px 0 18px}
+.chips button{min-height:44px;padding:0 6px;border:0;border-radius:999px;background:var(--fill);font-size:15px}
+.chips [aria-pressed=true]{background:var(--ink);color:var(--card);font-weight:600}
+.lbl{font-weight:500;font-size:15px;margin-top:18px}
+.acct{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--line)}
+.acct div{flex:1;overflow-wrap:anywhere;line-height:1.3}
+.acct small{display:block;color:var(--mute);font-size:14px}
+.acct button{flex:none;min-height:44px;padding:0 4px;border:0;background:none;color:var(--mute);font-size:15px}
+#sdlg .wide{margin-top:12px}
+#erase{color:var(--bad)}
+input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--fill);color:var(--ink)}
+#missed{margin:6px 0 0;padding-left:20px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<header><a class="i logo glass" href="./" aria-label="All apps"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(35 50 50)"><path fill="currentColor" d="M50 2A48 48 0 0 0 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z"/><path fill="#d97757" d="M50 2A48 48 0 0 1 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z"/></g></svg></a><h1>Expenses</h1><div class="glass" id="tools"><button class="i" id="refresh" type="button" aria-label="Check for new payments" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button><button class="i" id="settings" type="button" aria-label="Accounts and settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div></header>
+<main>
+<section class="card" id="welcome" hidden>
+  
+  <p class="mute">Reads your bank's alert emails and lists what you spent. Everything stays on this device.</p>
+  <button class="wide primary" type="button" id="start">Connect Gmail</button>
+</section>
+<section id="app" hidden>
+  <div class="month glass"><button class="i" type="button" id="prev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="mname"></h2><button class="i" type="button" id="next" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="total"><p id="sum"></p></div>
+  <p class="mute" id="status" role="status"></p>
+  <button class="wide primary" type="button" id="again" hidden>Check for new payments</button>
+  <div class="card" id="cats" role="group" aria-label="Categories"></div>
+  <div id="days"></div>
+</section>
+</main>
+
+<dialog id="ddlg" aria-labelledby="dname">
+  <div class="top"><div><h2 id="dname"></h2><p id="dsum"></p><p class="mute" id="dinfo"></p></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="lbl" id="dlbl"></p>
+  <div class="chips" id="dcats" role="group" aria-labelledby="dlbl"></div>
+  <button class="wide" type="button" id="dout"></button>
+</dialog>
+
+<dialog id="sdlg" aria-labelledby="stitle">
+  <div class="top"><div><h2 id="stitle">Gmail accounts</h2></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="accts"></div>
+  <div id="keybox"><label class="lbl" for="key" style="display:block">Google client ID</label><input id="key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></div>
+  <p class="mute" id="ssay" role="alert" style="color:var(--bad)"></p>
+  <button class="wide primary" type="button" id="add">Add Gmail</button>
+  <div id="missbox" hidden><p class="lbl">Payment emails I couldn't read</p><ul id="missed"></ul></div>
+  <button class="wide" type="button" id="theme">Light or dark</button>
+  <button class="wide" type="button" id="erase">Erase everything on this device</button>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+// ---------- Reading an alert ----------
+// Raise this when a rule below is added or fixed: emails that couldn't be read before are then tried again.
+const READER = 1;
+const AMT = '([\\d,]+(?:\\.\\d+)?)', CUR = '(₹|Rs\\.?|INR|[A-Z]{3})', TIME = '(\\d{1,2}:\\d\\d(?::\\d\\d)?(?: ?[AP]M)?)';
+const rule = (text, keys, more) => ({ re: new RegExp(text.replaceAll('AMT', AMT).replaceAll('CUR', CUR).replaceAll('TIME', TIME)), keys: keys.split(' '), ...more });
+// One entry per bank: who the alert comes from, and the sentences it uses. The keys name the brackets, in order.
+const BANKS = [
+  { from: 'credit_cards@icici.bank.in', card: 'ICICI card', rules: [
+    rule('Credit Card XX(\\d{4}) has been used for a transaction of CUR ?AMT on (\\w{3} \\d{1,2}, \\d{4}) at TIME\\. Info: (.+?)\\. The Available', 'last cur amt day time shop')] },
+  { from: 'hsbc@hsbc.bank.in', card: 'HSBC card', rules: [
+    rule('Credit Card xx(\\d{4}) was used for a transaction of CUR ?AMT at (.+?) on (\\d\\d/\\d\\d/\\d\\d)\\.', 'last cur amt shop day')] },
+  { from: 'alerts@axis.bank.in', card: 'Axis card', rules: [
+    rule('Transaction Amount: CUR ?AMT Merchant Name: (.+?) Axis Bank Credit Card No\\. XX(\\d{4}) Date & Time: (\\d\\d-\\d\\d-\\d{4}), TIME', 'cur amt shop last day time')] },
+  { from: 'alerts@hdfcbank.bank.in', card: 'HDFC card', rules: [
+    rule('CUR ?AMT has been debited from your HDFC Bank (?:RuPay )?Credit Card ending (\\d{4}) towards (.+?) on (\\d{1,2} \\w{3}, \\d{4}) at TIME', 'cur amt last shop day time')] },
+  { from: 'onlinesbicard@sbicard.com', card: 'SBI card', rules: [
+    rule('CUR ?AMT spent on your SBI Credit Card ending (?:with )?(\\d{4}) at (.+?) on (\\d\\d/\\d\\d/\\d\\d)', 'cur amt last shop day'),
+    rule('successfully processed on your SBI Credit Card XX ending with (\\d{4})\\..*? Amount: CUR ?AMT Merchant: (.+?) SiHub ID: .*?Ref\\. No\\.: (\\d+) Date: (\\d\\d-\\w{3}-\\d{4}) Time: TIME', 'last cur amt shop ref day time')] },
+  { from: 'scapiacards@federalbank.co.in', card: 'Scapia card', rules: [
+    rule('Your payment on (\\d\\d-\\d\\d-\\d{4}) at TIME using your Scapia .*?ending in (\\d{4}) has been successfully processed\\. Amount CUR ?AMT Merchant (.+?) Not you\\?', 'day time last cur amt shop'),
+    rule('on your Scapia .*?ending in (\\d{4}) has been reversed\\. Amount CUR ?AMT Merchant (.+?) Need help', 'last cur amt shop', { back: true })] },
+  { from: 'cbsalerts.sbi@alerts.sbi.bank.in', card: 'SBI account', rules: [
+    rule('A/C X*(\\d+) has a debit by (.+?) of CUR ?AMT on (\\d\\d/\\d\\d/\\d\\d)', 'last shop cur amt day'),
+    rule('A/C X*(\\d+) has a credit by (.+?) of CUR ?AMT on (\\d\\d/\\d\\d/\\d\\d)', 'last shop cur amt day', { income: true })] },
+  { from: 'alerts@dcb.bank.in', card: 'DCB account', rules: [
+    rule('Account Number X*(\\d{4}) was debited with CUR ?AMT on (\\d\\d-\\d\\d-\\d{4}) TIME IST at (.+?) ?\\. Available Bal', 'last cur amt day time shop'),
+    rule('account number X*(\\d{4}) is credited by CUR ?AMT on (\\d\\d-\\d\\d-\\d{4}) TIME IST on account of (.+?) ?\\. Available Bal', 'last cur amt day time shop', { income: true })] },
+];
+// Says a payment happened. If such an email matches no rule, it is listed in settings instead of being lost.
+const PAID = /has been debited|was debited|spent on your|used for a transaction|Transaction Amount:|has a debit|successfully processed|has been reversed|is credited|has a credit/i;
+const NOT_PAID = /declined|will be debited|One Time Password|\bOTP to\b/i;
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const two = n => String(n).padStart(2, '0');
+// Any of the banks' date styles, as 2026-12-31. Day comes before month, except in "Dec 31, 2026".
+function isoDay(s) {
+  const word = s.match(/[a-z]{3}/i), n = s.match(/\d+/g).map(Number);
+  const m = word ? MONTHS.indexOf(word[0].toLowerCase()) + 1 : n[1], y = n.at(-1);
+  if (m < 1 || m > 12 || n[0] < 1 || n[0] > 31) return null;
+  return `${y < 100 ? 2000 + y : y}-${two(m)}-${two(n[0])}`;
+}
+function clock(s) {
+  let [h, m, sec = 0] = s.match(/\d+/g).map(Number);
+  if (/PM/.test(s) && h < 12) h += 12;
+  if (/AM/.test(s) && h === 12) h = 0;
+  return `${two(h)}:${two(m)}:${two(sec)}`;
+}
+// Banks write Indian time. Kept as text, so it doesn't shift when the phone is in another country.
+const india = ms => new Date(ms + 5.5 * 36e5).toISOString().slice(0, 19);
+
+// mail: { id, account, from, text, got }. Returns a payment, 'unread' for one it can't make out, or null.
+function readAlert(mail) {
+  const bank = BANKS.find(b => b.from === mail.from);
+  if (!bank) return null;
+  const text = mail.text.replace(/[*|]/g, m => m === '|' ? ' ' : '').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ');
+  if (NOT_PAID.test(text)) return null;
+  for (const r of bank.rules) {
+    const hit = text.match(r.re);
+    if (!hit) continue;
+    const g = Object.fromEntries(r.keys.map((k, i) => [k, hit[i + 1].trim()]));
+    const paise = Math.round(parseFloat(g.amt.replaceAll(',', '')) * 100), day = g.day ? isoDay(g.day) : india(mail.got).slice(0, 10);
+    if (!(paise > 0) || !day) return 'unread';
+    const last = g.last.slice(-4), cur = /^(₹|Rs\.?|INR)$/.test(g.cur) ? 'INR' : g.cur;
+    let shop = g.shop, ref = g.ref;
+    // DCB: "VS/634013433401/18:58:18/SHOP NAME/CITY"
+    const part = shop.split('/');
+    if (part.length > 3 && /^\d{9,}$/.test(part[1])) { ref = part[1]; shop = part.slice(2).find(p => /[a-z]{2}/i.test(p)) || shop; }
+    const time = g.time ? clock(g.time) : null, exact = !!g.time && /:\d\d:\d\d/.test(g.time);
+    // The same payment always gets the same id, so reading it twice can't add it twice. The bank's reference is
+    // best, then the exact second. Without either, only the same email counts as the same payment: two ₹20 teas
+    // on one day are both real.
+    const id = ref ? `${bank.card} ${last} ref ${ref}` : exact ? [bank.card, last, cur, paise, day, time, shop].join(' ') : `mail ${mail.account} ${mail.id}`;
+    return { id, day, time, exact: !!(ref || exact), got: mail.got, paise: r.back || r.income ? -paise : paise, income: !!r.income, cur, raw: shop, from: `${bank.card} ${last}` };
+  }
+  return PAID.test(text) ? 'unread' : null;
+}
+
+// ---------- Shops and categories ----------
+const ASIDE = 'Not spending', UNSURE = 'To sort';
+const CATS = ['Food', 'Groceries', 'Travel', 'Shopping', 'Bills', 'Health', 'Insurance', 'Fun', 'Home', 'Cash', 'Other', ASIDE];
+const SHOPS = [ // what the bank writes, a readable name (or none, to keep the bank's), and the category
+  [/instamart/i, 'Swiggy Instamart', 'Groceries'], [/swiggy/i, 'Swiggy', 'Food'], [/zomato/i, 'Zomato', 'Food'], [/blinkit|grofers/i, 'Blinkit', 'Groceries'], [/zepto/i, 'Zepto', 'Groceries'],
+  [/big ?basket/i, 'BigBasket', 'Groceries'], [/d-?mart|avenue supermarts/i, 'DMart', 'Groceries'], [/^7[- ]?(11|eleven)|^CFM_/i, '7-Eleven', 'Groceries'],
+  [/uber/i, 'Uber', 'Travel'], [/\bgrab\b/i, 'Grab', 'Travel'], [/rapido/i, 'Rapido', 'Travel'], [/\bola\b|ani tech/i, 'Ola', 'Travel'], [/irctc/i, 'IRCTC', 'Travel'], [/air india/i, 'Air India', 'Travel'],
+  [/indigo|interglobe/i, 'IndiGo', 'Travel'], [/ibibo/i, 'Goibibo', 'Travel'], [/make ?my ?trip/i, 'MakeMyTrip', 'Travel'], [/agoda|booking\.com|airbnb|hotel|airlines?|metro\b|petrol|fuel/i, '', 'Travel'],
+  [/amazon/i, 'Amazon', 'Shopping'], [/duty free/i, '', 'Shopping'], [/flipkart/i, 'Flipkart', 'Shopping'], [/myntra/i, 'Myntra', 'Shopping'], [/ajio/i, 'AJIO', 'Shopping'],
+  [/youtube/i, 'YouTube', 'Fun'], [/netflix/i, 'Netflix', 'Fun'], [/spotify/i, 'Spotify', 'Fun'], [/hotstar/i, 'Hotstar', 'Fun'], [/bookmyshow/i, 'BookMyShow', 'Fun'], [/pvr|inox/i, 'PVR INOX', 'Fun'],
+  [/airtel/i, 'Airtel', 'Bills'], [/\bjio\b|reliance jio/i, 'Jio', 'Bills'], [/electric|broadband|recharge|apple\.com|google/i, '', 'Bills'],
+  [/policy ?bazaar/i, 'Policybazaar', 'Insurance'], [/insuran|\blic\b/i, '', 'Insurance'],
+  [/apollo/i, 'Apollo Pharmacy', 'Health'], [/pharm|hospital|clinic|medical|diagnost/i, '', 'Health'], [/urban ?(clap|company)/i, 'Urban Company', 'Home'],
+  [/restaurant|\bcafe\b|coffee|kitche|bakery|pizza|burger|starbucks|food/i, '', 'Food'], [/\batm\b|cash w/i, 'Cash', 'Cash'],
+];
+function shopOf(t) {
+  if (t.income) return { name: 'Money in', key: 'money in', cat: ASIDE };
+  // Automatic debits all look alike, and may be a loan or an investment, so each amount is sorted on its own.
+  if (/^(NACH|ACH|ECS)$/i.test(t.raw)) return { name: 'Automatic debit', key: `auto ${t.from} ${t.paise}`, cat: UNSURE };
+  const known = SHOPS.find(s => s[0].test(t.raw));
+  const name = known?.[1] || t.raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|UPI)[*-]/i, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
+    .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim() || t.raw;
+  return { name, key: name.toLowerCase(), cat: known?.[2] || UNSURE };
+}
+
+// ---------- Storage, on this device ----------
+const done = req => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
+let dbp;
+const db = () => dbp ??= (() => {
+  const req = indexedDB.open('expenses', 1);
+  req.onupgradeneeded = () => { req.result.createObjectStore('pay', { keyPath: 'id' }); req.result.createObjectStore('seen', { keyPath: 'id' }); req.result.createObjectStore('kv'); };
+  return done(req);
+})();
+const store = async (name, mode) => (await db()).transaction(name, mode).objectStore(name);
+const load = async key => done((await store('kv')).get(key));
+const save = async (key, value) => done((await store('kv', 'readwrite')).put(value, key));
+// The payment and "this email is read" are written together or not at all.
+async function keepMail(mail, found) {
+  const t = (await db()).transaction(['pay', 'seen'], 'readwrite'), pay = t.objectStore('pay');
+  const over = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
+  if (found && found !== 'unread') {
+    const old = pay.get(found.id);
+    old.onsuccess = () => { if (!old.result) pay.put(found); };   // already there: keep it, with any change made by hand
+  }
+  t.objectStore('seen').put({ id: `${mail.account} ${mail.id}`, ...(found === 'unread' && { unread: READER, subject: mail.subject, got: mail.got }) });
+  await over;
+}
+
+// ---------- Gmail ----------
+const CLIENT_ID = '';   // The Google client ID. It isn't a secret. While empty, settings asks for it.
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', API = 'https://gmail.googleapis.com/gmail/v1/users/me/';
+let accounts = [], rules = {}, clientId = '', since = 0, checked = 0;
+const fresh = a => a.until > Date.now() + 60000;
+const saveAccounts = () => save('accounts', accounts);
+
+// Goes to Google and comes back to this page with a one-hour, read-only key. No popup: Home Screen apps block them.
+function signIn(email, chain) {
+  const state = crypto.randomUUID();
+  localStorage.expensesState = JSON.stringify({ state, email, chain });
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: SCOPE, state });
+  if (email) q.set('login_hint', email); else q.set('prompt', 'select_account');
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+}
+// Back from Google. Returns what to tell the user, or nothing.
+async function signedIn() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (!q.has('state')) return;
+  history.replaceState(null, '', location.pathname);   // the key must not stay in the address
+  let sent = {};
+  try { sent = JSON.parse(localStorage.expensesState); } catch {}
+  delete localStorage.expensesState;
+  if (q.get('state') !== sent.state) return 'Sign-in expired. Try again.';
+  if (q.has('error')) return q.get('error') === 'access_denied' ? 'Gmail was not connected.' : 'Google refused the sign-in: ' + q.get('error');
+  if (!(q.get('scope') || '').split(' ').includes(SCOPE)) return 'Tick the box that lets this app read your email, then try again.';
+  const a = { token: q.get('access_token'), until: Date.now() + Number(q.get('expires_in')) * 1000 };
+  try { a.email = (await gmail(a, 'profile')).emailAddress; } catch (e) { return say(e); }
+  accounts = [...accounts.filter(x => x.email !== a.email), a];
+  await saveAccounts();
+  navigator.storage?.persist?.();
+  // Several accounts can need a new key at once. Do the next one, unless a different account came back.
+  const next = accounts.find(x => !fresh(x));
+  if (sent.chain && sent.email === a.email && next) { signIn(next.email, true); return new Promise(() => {}); }
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function gmail(a, path) {
+  for (let turn = 0; ; turn++) {
+    let res;
+    try { res = await fetch(API + path, { headers: { Authorization: 'Bearer ' + a.token }, cache: 'no-store' }); } catch { throw 'offline'; }
+    if (res.ok) return res.json();
+    if (res.status === 401) { a.until = 0; throw 'expired'; }
+    const why = await res.text().catch(() => '');
+    if (turn < 4 && (res.status === 429 || res.status >= 500 || /rateLimit/i.test(why))) { await wait(1000 * 2 ** turn); continue; }
+    throw /accessNotConfigured|SERVICE_DISABLED/.test(why) ? 'off' : 'gmail ' + res.status;
+  }
+}
+const say = e => e === 'offline' ? 'No connection. Try again.' : e === 'expired' ? 'Sign in to Gmail again to check for new payments.' : e === 'off' ? 'Turn on the Gmail API in your Google project.' : 'Gmail didn\'t answer (' + e + ').';
+
+function bodyOf(part) {
+  const all = [], walk = p => { if (p.body?.data && !p.filename) all.push(p); p.parts?.forEach(walk); };
+  walk(part);
+  const read = p => new TextDecoder().decode(Uint8Array.from(atob(p.body.data.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0)));
+  const html = all.find(p => p.mimeType === 'text/html'), plain = all.find(p => p.mimeType === 'text/plain');
+  // A parsed document runs no scripts and loads nothing. Tags become spaces so table cells don't join up.
+  const strip = s => new DOMParser().parseFromString(s.replace(/<(style|script|title)[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ').replace(/<\/?(td|th|tr|p|div|br|li|table|h\d)\b[^>]*>/gi, ' '), 'text/html').body.textContent;
+  return [plain && read(plain), html && strip(read(html))].filter(Boolean);
+}
+
+let busy = false;
+async function check() {
+  if (busy) return;
+  busy = true; $('refresh').classList.add('busy');
+  let problem = '';
+  try {
+    for (const a of accounts.filter(fresh)) {
+      const ids = [], q = `{${BANKS.map(b => 'from:' + b.from).join(' ')}} after:${since} -subject:statement -subject:OTP`;
+      for (let page = ''; page != null;) {
+        const r = await gmail(a, 'messages?' + new URLSearchParams({ q, maxResults: 500, ...(page && { pageToken: page }) }));
+        ids.push(...(r.messages || []).map(m => m.id)); page = r.nextPageToken;
+      }
+      const seen = new Map((await done((await store('seen')).getAll())).map(s => [s.id, s]));
+      const todo = ids.filter(id => { const s = seen.get(`${a.email} ${id}`); return !s || s.unread < READER; });
+      let n = 0;
+      for (let i = 0; i < todo.length; i += 8) {
+        status(`Reading ${n} of ${todo.length} emails`);
+        await Promise.all(todo.slice(i, i + 8).map(async id => {
+          const m = await gmail(a, `messages/${id}?format=full`), head = name => m.payload.headers.find(h => h.name.toLowerCase() === name)?.value || '';
+          const mail = { id, account: a.email, subject: head('subject'), from: (head('from').match(/<([^>]+)>\s*$/)?.[1] || head('from')).trim().toLowerCase(), got: Number(m.internalDate) };
+          const found = bodyOf(m.payload).map(text => readAlert({ ...mail, text }));
+          await keepMail(mail, found.find(f => f && f !== 'unread') || found.find(Boolean));
+          n++;
+        }));
+        if (i % 40 === 32) await show();
+      }
+    }
+    if (accounts.length && accounts.every(fresh)) await save('checked', checked = Date.now());
+  } catch (e) { problem = typeof e === 'string' ? say(e) : 'Something went wrong. Try again.'; if (typeof e !== 'string') console.error(e); await saveAccounts(); }
+  busy = false; $('refresh').classList.remove('busy');
+  await show(); status(problem, true);
+}
+
+// ---------- Screen ----------
+const money = (paise, cur = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency: cur, minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(paise / 100);
+const dayName = (iso, o) => new Date(iso + 'T12:00:00').toLocaleDateString('en-IN', o);
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
+const step = (m, by) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + by); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
+let pays = [], month = thisMonth(), only = null, open = null;
+
+function status(text, bad) {
+  $('status').classList.toggle('bad', !!text && !!bad);
+  if (!text && checked) {
+    const min = Math.round((Date.now() - checked) / 60000);
+    text = 'Checked ' + (min < 1 ? 'just now' : min < 60 ? min + ' min ago' : min < 1440 ? Math.round(min / 60) + ' h ago' : dayName(india(checked).slice(0, 10), { day: 'numeric', month: 'short' }));
+  }
+  $('status').textContent = text || '';
+  $('again').hidden = busy || !accounts.some(a => !fresh(a));
+}
+const counts = p => !p.out && p.cat !== ASIDE && p.cur === 'INR';
+
+async function show() {
+  pays = (await done((await store('pay')).getAll())).map(p => { const s = shopOf(p); return { ...p, name: s.name, key: s.key, cat: rules[s.key] || s.cat }; })
+    .sort((a, b) => a.day === b.day ? (b.time || india(b.got).slice(11)).localeCompare(a.time || india(a.got).slice(11)) : b.day.localeCompare(a.day));
+  // A bank that gives no time may send two emails for one payment. Point it out and let the owner decide.
+  const near = new Map();
+  for (const p of pays) if (!p.exact && !p.out) {
+    const k = [p.from, p.paise, p.cur, p.key, p.day].join(), before = near.get(k);
+    if (before && Math.abs(before.got - p.got) < 6e5) before.twice = p.twice = true;
+    near.set(k, p);
+  }
+  draw();
+}
+function draw() {
+  const any = accounts.length || pays.length;
+  $('welcome').hidden = !!any; $('app').hidden = !any; $('refresh').hidden = !accounts.length;
+  if (!any) return;
+  const mine = pays.filter(p => p.day.startsWith(month)), sums = new Map();
+  for (const p of mine) if (counts(p)) sums.set(p.cat, (sums.get(p.cat) || 0) + p.paise);
+  if (only && !mine.some(p => p.cat === only)) only = null;
+  $('mname').textContent = dayName(month + '-15', { month: 'long', year: 'numeric' });
+  $('next').disabled = month >= thisMonth();
+  $('prev').disabled = !pays.some(p => p.day < month);
+  $('sum').textContent = money([...sums.values()].reduce((a, b) => a + b, 0));
+
+  const rank = [...sums].sort((a, b) => b[1] - a[1]), top = Math.max(1, rank[0]?.[1] || 1);
+  $('cats').hidden = !rank.length;
+  $('cats').replaceChildren(...rank.map(([cat, sum]) => {
+    const b = el('button'), bar = el('i');
+    b.type = 'button'; b.setAttribute('aria-pressed', only === cat);
+    bar.style.width = Math.max(0, sum / top * 100) + '%';
+    b.append(el('span', cat), el('span', money(sum)), bar);
+    b.onclick = () => { only = only === cat ? null : cat; draw(); };
+    return b;
+  }));
+
+  const days = Map.groupBy ? Map.groupBy(mine.filter(p => !only || p.cat === only), p => p.day) : mine.filter(p => !only || p.cat === only).reduce((m, p) => m.set(p.day, [...(m.get(p.day) || []), p]), new Map());
+  $('days').replaceChildren(...[...days].flatMap(([day, list]) => {
+    const h = el('h3'), rows = el('div', null, 'rows'), sum = list.filter(counts).reduce((s, p) => s + p.paise, 0);
+    h.append(el('span', dayName(day, { weekday: 'short', day: 'numeric', month: 'short' })), el('span', sum ? money(sum) : ''));
+    rows.append(...list.map(p => {
+      const b = el('button', null, p.out ? 'out' : ''), amount = el('span', (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur), p.paise < 0 ? 'plus' : '');
+      b.type = 'button';
+      b.append(el('b', p.name), amount, el('small', [p.twice && 'Twice?', p.out ? 'Left out' : p.cat, p.from].filter(Boolean).join(' · ')));
+      b.onclick = () => detail(p);
+      return b;
+    }));
+    return [h, rows];
+  }));
+  if (!days.size) $('days').append(el('p', busy ? '' : 'No payments found this month.', 'mute none'));
+}
+
+function detail(p) {
+  open = p;
+  $('dname').textContent = p.name;
+  $('dsum').textContent = (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur);
+  $('dinfo').textContent = [dayName(p.day, { day: 'numeric', month: 'long', year: 'numeric' }) + (p.time ? ', ' + p.time.slice(0, 5) : ''), p.from, p.raw !== p.name && !p.income && p.raw,
+    p.twice && 'The bank sent two emails for this amount. If you paid once, leave one out.', p.cur !== 'INR' && 'Not in the total: the bank gave no rupee amount.'].filter(Boolean).join(' · ');
+  $('dlbl').textContent = p.key.startsWith('auto ') ? 'Category for this debit every time' : `Category for everything from ${p.name}`;
+  $('dlbl').hidden = $('dcats').hidden = p.income;
+  $('dcats').replaceChildren(...CATS.map(c => {
+    const b = el('button', c); b.type = 'button'; b.setAttribute('aria-pressed', c === p.cat);
+    b.onclick = async () => { rules[p.key] = c; await save('rules', rules); $('ddlg').close(); await show(); };
+    return b;
+  }));
+  $('dout').textContent = p.out ? 'Put back in the total' : 'Leave this one out'; $('dout').hidden = p.income;
+  if (!$('ddlg').open) $('ddlg').showModal();
+}
+$('dout').onclick = async () => {
+  const s = await store('pay', 'readwrite'), p = await done(s.get(open.id));
+  p.out = !p.out; await done(s.put(p));
+  $('ddlg').close(); await show();
+};
+
+async function settings(note) {
+  $('ssay').textContent = note || '';
+  $('accts').replaceChildren(...accounts.map(a => {
+    const row = el('div', null, 'acct'), who = el('div', a.email), off = el('button', 'Remove');
+    who.append(el('small', fresh(a) ? 'Connected' : 'Needs sign-in to check again'));
+    off.type = 'button'; off.setAttribute('aria-label', 'Remove ' + a.email);
+    off.onclick = async () => { accounts = accounts.filter(x => x !== a); await saveAccounts(); draw(); status(); settings(); };
+    row.append(who, off);
+    return row;
+  }));
+  $('keybox').hidden = !!CLIENT_ID; $('key').value = clientId;
+  const missed = (await done((await store('seen')).getAll())).filter(s => s.unread);
+  $('missbox').hidden = !missed.length;
+  $('missed').replaceChildren(...missed.map(s => el('li', `${s.subject}, ${dayName(india(s.got).slice(0, 10), { day: 'numeric', month: 'short' })}`)));
+  if (!$('sdlg').open) $('sdlg').showModal();
+}
+$('settings').onclick = () => settings();
+$('start').onclick = () => clientId ? signIn() : settings();
+$('add').onclick = async () => {
+  const id = $('key').value.trim();
+  if (!CLIENT_ID && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) { $('ssay').textContent = 'Paste the client ID from Google first.'; $('key').focus(); return; }
+  if (!CLIENT_ID) await save('clientId', clientId = id);
+  signIn();
+};
+$('erase').onclick = async () => {
+  if (!confirm('Erase all payments, categories and accounts from this device? Your emails are not touched.')) return;
+  (await db()).close();
+  await new Promise(r => { const q = indexedDB.deleteDatabase('expenses'); q.onsuccess = q.onerror = q.onblocked = r; });
+  location.reload();
+};
+$('theme').onclick = () => flipTheme();
+for (const d of document.querySelectorAll('dialog')) {
+  d.querySelector('.close').onclick = () => d.close();
+  d.onclick = e => { if (e.target === d && e.clientY < d.getBoundingClientRect().top) d.close(); };   // tap above the sheet
+}
+$('prev').onclick = () => { month = step(month, -1); only = null; draw(); };
+$('next').onclick = () => { month = step(month, 1); only = null; draw(); };
+$('refresh').onclick = $('again').onclick = () => { if (busy) return; const old = accounts.find(a => !fresh(a)); if (old) signIn(old.email, true); else check(); };
+
+(async () => {
+  [accounts, rules, clientId, since, checked] = await Promise.all(['accounts', 'rules', 'clientId', 'since', 'checked'].map(load));
+  accounts ??= []; rules ??= {}; clientId = CLIENT_ID || clientId || ''; checked ??= 0;
+  // Starts with this month and the two before it, and stays there, so old months never disappear.
+  if (!since) await save('since', since = Math.floor(new Date(step(thisMonth(), -2) + '-01T00:00:00+05:30') / 1000));
+  const problem = await signedIn();
+  await show(); status(problem, true);
+  if (problem && !accounts.length) settings(problem);
+  else if (!problem && accounts.some(fresh)) check();
+})();
+</script>
+</body>
+</html>

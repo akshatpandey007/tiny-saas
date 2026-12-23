@@ -1,0 +1,164 @@
+// Browser test of the expenses app. Gmail and Google sign-in are played by this file; every email is made up.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const BASE = process.env.BASE_URL || 'http://localhost:8787', SHOTS = process.env.SHOTS;
+
+// The app works by month, so the made-up payments fall in the current one, whatever day the test runs.
+const now = new Date(), two = n => String(n).padStart(2, '0'), Y = now.getFullYear(), M = now.getMonth(), MM = two(M + 1);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][M], yy = String(Y).slice(2);
+const at = (d, h = 12, m = 0) => Date.UTC(Y, M, d, h, m) - 5.5 * 36e5;
+const icici = (amt, shop, d, t) => ['credit_cards@icici.bank.in', 'Transaction alert for your ICICI Bank Credit Card', `<td>Dear Customer,<br>Your ICICI Bank Credit Card XX1111 has been used for a transaction of INR ${amt} on ${MON} ${two(d)}, ${Y} at ${t}. Info: ${shop}. The Available Credit Limit on your card is INR 1,00,000.00</td>`, at(d)];
+const hsbc = (amt, shop, d, h, m) => ['hsbc@hsbc.bank.in', 'Credit Card Transaction Alert', `<td>We’re writing to confirm that your HSBC Credit Card xx2222 was used for a transaction of ${amt} at ${shop} on ${two(d)}/${MM}/${yy}. Available limit: INR 90,000.00</td>`, at(d, h, m)];
+const hdfc = (amt, shop, d, t) => ['alerts@hdfcbank.bank.in', 'A payment was made using your Credit Card', `<p>We would like to inform you that <b>Rs. ${amt}</b> has been debited from your HDFC Bank Credit Card ending <b>3333</b> towards <b>${shop}</b> on <b>${two(d)} ${MON}, ${Y} at ${t}</b>.</p>`, at(d)];
+const dcb = (amt, shop, d, t, ref) => ['alerts@dcb.bank.in', 'DCB Bank email alert: Account debit intimation', `Your DCB Account Number ***4444 was debited with INR ${amt} on ${two(d)}-${MM}-${Y} ${t} IST at VS/${ref}/15:14:15/${shop}/SOME CITY . Available Bal is INR 5000.00`, at(d), 'text/plain'];
+const ONE = [
+  icici('1,820.00', 'AMAZON PAY IN E COMMERCE', 1, '10:11:12'),
+  icici('249.00', 'YOUTUBE CYBS SI', 1, '11:22:33'),
+  icici('249.00', 'YOUTUBE CYBS SI', 1, '11:22:33'),                       // the bank sent this one twice
+  hsbc('INR 1210.00', 'MOONLIGHT ASIAN KITCHE', 1, 20, 0),
+  hsbc('INR 20.00', 'CORNER TEA', 1, 9, 0), hsbc('INR 20.00', 'CORNER TEA', 1, 16, 0),   // two real teas
+  hsbc('INR 640.00', 'GREEN BASKET', 1, 18, 0), hsbc('INR 640.00', 'GREEN BASKET', 1, 18, 2), // maybe one payment
+  hsbc('USD 12.50', 'CLOUD THING', 1, 11, 0),
+  ['alerts@axis.bank.in', 'INR 415 spent', `<tr><td>Transaction Amount:</td><td>INR 415</td></tr><tr><td>Merchant Name:</td><td>SUNRISE PHARM</td></tr><tr><td>Axis Bank Credit Card No.</td><td>XX5555</td></tr><tr><td>Date &amp; Time:</td><td>01-${MM}-${Y}, 05:06:07 IST</td></tr>`, at(1)],
+  ['alerts@axis.bank.in', 'Scheduled maintenance intimation', 'Our systems will undergo scheduled maintenance.', at(1)],
+  ['cbsalerts.sbi@alerts.sbi.bank.in', 'CBSSBI ALERT', `Dear Customer, Your A/C XXXXX996666 has a debit by NACH of Rs 2,500.00 on 01/${MM}/${yy}. Avl Bal Rs 25,000.00.`, at(1)],
+];
+const TWO = [
+  hdfc('412.00', 'RSP*SWIGGY PVT LTD FOO', 1, '20:10:30'), hdfc('386.40', 'UBER INDIA SYSTEMS', 1, '15:20:40'), hdfc('6,150.00', 'AIR INDIA LTD', 1, '13:30:50'),
+  ['alerts@hdfcbank.bank.in', 'Declined Transaction', 'We regret to inform you that the transaction of Rs. 45,600.00 on your HDFC Bank Credit Card ending with 3333 has declined.', at(1)],
+  ['alerts@hdfcbank.bank.in', 'A new kind of alert', 'Rs. 75.00 has been debited using a wording nobody has seen.', at(1)],
+  ['onlinesbicard@sbicard.com', 'Transaction Alert', `<td>This is to inform you that,</td><td>Rs.9,840.50 spent on your SBI Credit Card ending 7777 at SAMPLE INSURANCE on 01/${MM}/${yy}. Trxn. not done by you?</td>`, at(1)],
+  ['onlinesbicard@sbicard.com', 'Recurring E-mandate processed', `successfully processed on your SBI Credit Card XX ending with 7777. Please find below details of the transaction:<br>Amount: Rs.2,275.00<br>Merchant: POLICYBAZAAR<br>SiHub ID: AbC<br>Trxn. Ref. No.: 121500000001<br>Date: 01-${MON}-${Y}<br>Time: 19:18:17`, at(1)],
+  ['scapiacards@federalbank.co.in', 'Your transaction was successful', `<td>Your payment on 01-${MM}-${Y} at 07:07 PM using your Scapia Federal Visa Credit Card ending in 8888 has been successfully processed.</td><td>Amount</td><td>₹318.60</td><td>Merchant</td><td>7 11somewhere</td><td>Not you? Head to Support</td>`, at(1)],
+  ['scapiacards@federalbank.co.in', 'Your transaction has been reversed', '<td>A transaction on your Scapia Federal Visa Credit Card ending in 8888 has been reversed.</td><td>Amount</td><td>₹22.10</td><td>Merchant</td><td>Grab</td><td>Need help? Head to Support</td>', at(1)],
+  dcb('940.75', 'DUTY FREE ', 1, '03:14:15 PM', '634000000001'), dcb('152.30', 'WWW.GRAB.CO', 1, '12:05:00 AM', '634000000002'),
+  ['alerts@dcb.bank.in', 'Account credit intimation', `Your account number ***4444 is credited by INR 1500.00 on 01-${MM}-${Y} 10:20:30 AM IST on account of inward fund transfer. Available Bal is INR 6500.00`, at(1), 'text/plain'],
+];
+module.exports = { ONE, TWO };
+const b64 = s => Buffer.from(s).toString('base64url');
+const mail = ([from, subject, body, got, type = 'text/html'], id) => ({ id, internalDate: String(got), payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: `Alerts <${from}>` }, { name: 'Subject', value: subject }], parts: [{ mimeType: type, body: { data: b64(body) } }] } });
+const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@example.com': TWO.map((m, i) => mail(m, 'b' + i)) };
+
+(async () => {
+  const browser = await chromium.launch(), problems = [], reads = [], asked = [];
+  let pick = 'one@example.com', deny = false, stale = '';
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', serviceWorkers: 'block' });
+  await ctx.route('https://accounts.google.com/**', r => {
+    const q = new URL(r.request().url()).searchParams; asked.push(q);
+    const who = q.get('login_hint') || pick;
+    const back = new URLSearchParams(deny ? { error: 'access_denied', state: q.get('state') } : { access_token: who, expires_in: 3600, scope: q.get('scope'), state: q.get('state') });
+    r.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(q.get('redirect_uri') + '#' + back)})</script>` });
+  });
+  await ctx.route('https://gmail.googleapis.com/**', r => {
+    const url = new URL(r.request().url()), who = r.request().headers().authorization?.slice(7), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    const json = o => r.fulfill({ headers, json: o });
+    if (who === stale) return r.fulfill({ status: 401, headers, json: {} });
+    if (url.pathname.endsWith('/profile')) return json({ emailAddress: who });
+    const id = url.pathname.match(/messages\/(\w+)$/)?.[1];
+    if (id) { reads.push(id); return json(boxes[who].find(m => m.id === id)); }
+    // Two pages, so the paging is used.
+    const all = boxes[who].map(m => ({ id: m.id })), second = url.searchParams.has('pageToken');
+    json(second ? { messages: all.slice(5) } : { messages: all.slice(0, 5), nextPageToken: 'more' });
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', e => problems.push(String(e)));
+  page.on('console', m => m.type() === 'error' && !/401/.test(m.text()) && problems.push(m.text()));
+  const idle = () => page.waitForFunction(() => /^Checked/.test(document.getElementById('status').textContent));
+  const shot = async name => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+  const row = name => page.locator('.rows button', { hasText: name });
+  const total = async () => (await page.textContent('#sum')).replace(/[^\d.]/g, '');
+
+  // The list is redrawn a moment after a tap.
+  const totalIs = async n => { for (let i = 0; i < 40 && +await total() !== +n.toFixed(2); i++) await page.waitForTimeout(50); assert.equal(+await total(), +n.toFixed(2)); };
+
+  // First use: nothing to see but one button. Google's client ID is asked for once.
+  await page.goto(BASE + '/expenses');
+  await shot('1-first');
+  await page.click('#start');
+  await page.click('#add');
+  assert.match(await page.textContent('#ssay'), /client ID/);
+  await page.fill('#key', '123-abc.apps.googleusercontent.com');
+  await page.click('#add'); await idle();
+  assert.equal(new URL(page.url()).hash, '', 'the key must not stay in the address');
+  assert.equal(asked[0].get('scope'), 'https://www.googleapis.com/auth/gmail.readonly');
+  assert.equal(await row('YouTube').count(), 1, 'the same alert sent twice is one payment');
+  assert.equal(await row('Corner Tea').count(), 2, 'two real payments stay two');
+  assert.equal(await row('Twice?').count(), 2);
+
+  // A second account joins the first.
+  pick = 'two@example.com';
+  await page.click('#settings'); await page.click('#add'); await idle();
+  assert.equal(await row('45,600').count(), 0, 'a declined payment is not a payment');
+  assert.match(await row('Grab').filter({ hasText: 'Scapia' }).textContent(), /\+₹22\.10/);
+  assert.match(await row('7-Eleven').textContent(), /₹318\.60.*Groceries · Scapia card 8888/);
+  assert.match(await row('Air India').textContent(), /₹6,150.*Travel · HDFC card 3333/);
+  assert.match(await row('Automatic debit').textContent(), /To sort · SBI account 6666/);
+  // Everything in rupees, less the reversal; without the dollars and the money that came in.
+  const sum = 1820 + 249 + 1210 + 40 + 1280 + 415 + 2500 + 412 + 386.4 + 6150 + 9840.5 + 2275 + 318.6 - 22.1 + 940.75 + 152.3;
+  await totalIs(sum);
+  await shot('2-month');
+
+  // Reading again fetches no email twice and adds nothing.
+  const before = reads.length, rows = await page.locator('.rows button').count();
+  assert.equal(new Set(reads).size, before);
+  await page.click('#refresh'); await page.waitForTimeout(500); await idle();
+  assert.equal(reads.length, before);
+  assert.equal(await page.locator('.rows button').count(), rows);
+
+  // A category belongs to the shop, and stays.
+  await row('Automatic debit').click(); await shot('3-payment');
+  await page.locator('#dcats').getByText('Not spending').click();
+  await totalIs((sum - 2500));
+  await row('Corner Tea').first().click(); await page.locator('#dcats').getByText('Food', { exact: true }).click();
+  await row('Corner Tea').filter({ hasText: 'Food' }).nth(1).waitFor();
+  // Leaving one out, and still out after a reload.
+  await row('Green Basket').first().click(); await page.click('#dout');
+  await totalIs((sum - 3140));
+  await page.reload(); await idle();
+  await totalIs((sum - 3140));
+  assert.equal(await row('Left out').count(), 1);
+
+  // Tapping a category shows only that one; tapping again shows all.
+  await page.locator('#cats button', { hasText: 'Insurance' }).click();
+  assert.equal(await page.locator('.rows button').count(), 2);
+  await page.locator('#cats button', { hasText: 'Insurance' }).click();
+  assert.equal(await page.locator('.rows button').count(), rows);
+
+  // An alert in unknown words is listed, not lost.
+  await page.click('#settings'); await page.locator('#sdlg[open]').waitFor();
+  assert.match(await page.textContent('#missed'), /A new kind of alert/);
+  assert.equal(await page.locator('#missed li').count(), 1);
+  await shot('4-accounts');
+  await page.locator('#sdlg .close').click();
+
+  if (SHOTS) {
+    await page.evaluate(() => scrollTo(0, 500)); await shot('5-list');
+    await page.evaluate(() => { scrollTo(0, 0); document.documentElement.dataset.theme = 'light'; }); await shot('6-light');
+    await row('Swiggy').click(); await shot('7-light-payment'); await page.locator('#ddlg .close').click();
+  }
+
+  // The hour is over: both accounts sign in again from one tap.
+  stale = 'one@example.com';
+  await page.click('#refresh');
+  await page.locator('#again').waitFor();
+  stale = ''; const n = asked.length;
+  await page.click('#again'); await idle();
+  assert.equal(asked.length, n + 1); assert.equal(asked.at(-1).get('login_hint'), 'one@example.com');
+
+  // Saying no at Google changes nothing.
+  deny = true; await page.click('#settings'); await page.click('#add');
+  await page.getByText('Gmail was not connected.').waitFor();
+  assert.equal(await page.locator('.rows button').count(), rows);
+
+  // Months: nothing before, nothing after.
+  assert(await page.isDisabled('#next')); assert(await page.isDisabled('#prev'));
+  // Erase leaves an empty app.
+  page.on('dialog', d => d.accept());
+  await page.click('#settings'); await page.click('#erase');
+  await page.locator('#start').waitFor();
+  assert.deepEqual(problems, []);
+  await browser.close();
+  console.log('Expenses: all checks passed');
+})().catch(e => { console.error(e); process.exit(1); });
