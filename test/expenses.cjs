@@ -203,6 +203,13 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   assert.equal(await shown(), rows);
 
   await away();
+  // The app and the transaction ID are shown when the bank gives them, and only then.
+  assert.deepEqual(await page.evaluate(() => ['PHONEPE*SHOP', 'GOOGLE PAY', 'PAYTM BUS', 'AMAZON PAY'].map(raw => appOf({ raw }) || '')), ['PhonePe', 'Google Pay', 'Paytm', '']);
+  await list(); await row('Duty Free').click(); assert.equal(await page.textContent('#dref'), 'Transaction ID 634000000001'); await shot('10-id'); await page.locator('#ddlg .close').click();
+  await row('Swiggy').click(); assert.equal(await page.textContent('#dref'), ''); await page.locator('#ddlg .close').click(); await away();
+  // Light and dark: one tap at the top, and it stays.
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme + localStorage.theme);
+  await page.click('#theme'); assert.equal(await theme(), 'lightlight'); await page.click('#theme'); assert.equal(await theme(), 'darkdark');
   // A tile opens the list at its category.
   await page.locator('.tile', { hasText: 'Insurance' }).click();
   assert.equal(await shown(), 2);
