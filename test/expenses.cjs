@@ -40,7 +40,7 @@ const mail = ([from, subject, body, got, type = 'text/html'], id) => ({ id, inte
 const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@example.com': TWO.map((m, i) => mail(m, 'b' + i)) };
 
 (async () => {
-  const browser = await chromium.launch(), problems = [], reads = [], asked = [], sorted = [];
+  const browser = await chromium.launch(), problems = [], reads = [], asked = [];
   let pick = 'one@example.com', deny = false, stale = '';
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.route('https://accounts.google.com/**', r => {
@@ -61,15 +61,25 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
     const all = boxes[who].map(m => ({ id: m.id })), second = url.searchParams.has('pageToken');
     json(second ? { messages: all.slice(5) } : { messages: all.slice(0, 5), nextPageToken: 'more' });
   });
-  // Claude: knows one shop, isn't sure about the rest.
-  await ctx.route('https://api.anthropic.com/**', r => {
-    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, q = r.request();
+  // Google Sheets and Drive, with one sheet kept here. `sheet.rows` is what Claude would see and change.
+  const sheet = { made: 0, rows: null, help: '', writes: 0 };
+  await ctx.route(/https:\/\/(sheets|www)\.googleapis\.com\/(v4|drive)/, r => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, q = r.request(), url = new URL(q.url());
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
-    if (q.headers()['x-api-key'] !== 'good-key') return r.fulfill({ status: 401, headers, json: { error: { message: 'invalid x-api-key' } } });
-    if (q.url().includes('/models')) return r.fulfill({ headers, json: { data: [{ id: 'opus-old', created_at: '2025-01-01' }, { id: 'opus-new', created_at: '2026-01-01' }] } });
-    const body = q.postDataJSON(), list = JSON.parse(body.messages[0].content); sorted.push(body);
-    const items = list.map(x => /CORNER TEA/.test(x.shop) ? { n: x.n, category: 'Food', note: 'Probably a tea stall' } : { n: x.n, category: 'To sort', note: 'Could be a loan or an investment' });
-    r.fulfill({ headers, json: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ items }) }] } });
+    const json = o => r.fulfill({ headers, json: o }), body = q.postDataJSON(), path = decodeURIComponent(url.pathname);
+    if (path.includes('/drive/')) return json({ files: sheet.rows ? [{ id: 'sheet1' }] : [] });
+    if (path.endsWith('/spreadsheets')) {
+      const cells = t => t.data[0].rowData.map(x => x.values.map(v => v.userEnteredValue.stringValue));
+      sheet.made++; sheet.rows = cells(body.sheets[0]); sheet.help = cells(body.sheets[1]).join('\n');
+      return json({ spreadsheetId: 'sheet1' });
+    }
+    if (!path.includes('/sheet1/')) return r.fulfill({ status: 404, headers, json: {} });
+    if (q.method() === 'GET') return json({ values: sheet.rows });
+    sheet.writes++;
+    if (path.endsWith(':append')) sheet.rows.push(...body.values);
+    else for (const d of body.data) { const [, c, n] = d.range.match(/!([A-Z])(\d+)$/); sheet.rows[n - 1][c.charCodeAt(0) - 65] = d.values[0][0]; }
+    assert.equal(url.searchParams.get('valueInputOption') || body.valueInputOption, 'RAW');
+    json({});
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -123,32 +133,51 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
   assert.equal(reads.length, before);
   assert.equal(await page.locator('#days .rows button').count(), rows);
 
-  // The agent: a wrong key says so; a good one sorts what is left, asks once, and sees no card or account number.
+  // The sheet: every payment once, without card numbers, addresses or money that came in.
   const settings = async () => { await page.click('#settings'); await page.locator('#sdlg[open]').waitFor(); };
-  await settings(); await page.fill('#aikey', 'bad-key'); await page.click('#aisave');
-  await page.getByText('Claude did not accept this key.').waitFor();
-  await page.fill('#aikey', 'good-key'); await page.click('#aisave');
-  await page.getByText(/^Done\. \d+ still need you/).waitFor();
-  assert.equal(sorted.length, 1); assert.equal(sorted[0].model, 'opus-new');
-  assert(!/1111|2222|3333|4444|5555|6666|7777|8888|example\.com/.test(sorted[0].messages[0].content));
-  await page.click('#aisave'); await page.getByText(/^Done/).waitFor(); assert.equal(sorted.length, 1, 'never asks twice about a shop');
-  await shot('8-agent');
-  await page.locator('#sdlg .close').click();
-  assert.equal(await row('Probably a tea stall').filter({ hasText: 'Food' }).count(), 2);
-  await totalIs(sum);
+  const until = async (what, why) => { for (let i = 0; i < 80 && !what(); i++) await page.waitForTimeout(50); assert(what(), why); };
+  const cell = (shop, col, nth = 0) => { const at = sheet.rows[0].indexOf(col), line = sheet.rows.filter(x => x[sheet.rows[0].indexOf('Shop')] === shop)[nth]; return { get: () => line[at], set: v => { line[at] = v; } }; };
+  const again = async () => { await page.click('#refresh'); await page.waitForTimeout(500); await idle(); await page.waitForTimeout(200); };
+  await settings(); await page.click('#sheeton'); await until(() => asked.length === 3); await idle();
+  assert.match(asked.at(-1).get('scope'), /gmail\.readonly .*drive\.file/);
+  await until(() => sheet.rows?.length === rows, 'all but the money that came in, plus the headings');
+  assert.match(sheet.help, /To sort/);
+  assert(!/1111|2222|3333|4444|5555|6666|7777|8888|example\.com/.test(JSON.stringify(sheet.rows)));
+  assert.equal(cell('Air India', 'Paid with').get(), 'HDFC card'); assert.equal(cell('Air India', 'Amount').get(), 6150);
 
-  // A note of one's own replaces the agent's, on that payment only.
+  // Claude sorts one of two teas and adds a note: both teas are sorted, the note stays with its own.
+  cell('Corner Tea', 'Category').set('food'); cell('Corner Tea', 'Note').set('Probably a tea stall');
+  cell('Uber', 'Category').set('Snacks');   // not a category: put back
+  cell('Green Basket', 'Left out').set(true);
+  await again();
+  assert.equal(await row('Corner Tea').filter({ hasText: 'Food' }).count(), 2);
+  assert.equal(await row('Probably a tea stall').count(), 1);
+  assert.equal(cell('Corner Tea', 'Category', 1).get(), 'Food'); assert.equal(cell('Uber', 'Category').get(), 'Travel');
+  await totalIs(sum - 640);
+  cell('Green Basket', 'Left out').set(false); await again(); await totalIs(sum);
+  // Nothing new: nothing is written. A deleted row comes back. Moved columns are found.
+  let writes = sheet.writes; await again(); assert.equal(sheet.writes, writes); assert.equal(sheet.rows.length, rows);
+  sheet.rows.splice(3, 1); await again(); assert.equal(sheet.rows.length, rows);
+  sheet.rows = sheet.rows.map(x => [...x].reverse()); cell('Swiggy', 'Note').set('Dinner'); await again();
+  assert.equal(await row('Dinner').filter({ hasText: 'Swiggy' }).count(), 1); assert.equal(sheet.rows.length, rows);
+  await settings(); await shot('8-sheet'); await page.locator('#sdlg .close').click();
+
+  // A note written here reaches the sheet; if both sides changed it, the owner's stays.
   await list(); await shot('5-list');
-  await row('Corner Tea').first().click(); assert.match(await page.textContent('#dinfo'), /Sorted by the agent/);
+  await row('Probably a tea stall').click(); assert.match(await page.textContent('#dinfo'), /Sorted by Claude/);
+  cell('Corner Tea', 'Note').set('Something else'); cell('Corner Tea', 'Note', 1).set('Something else');
   await page.fill('#dnote', 'Tea with a friend'); await page.locator('#ddlg .close').click();
-  await row('Tea with a friend').waitFor(); assert.equal(await row('Probably a tea stall').count(), 1);
+  const notes = () => [0, 1].map(n => cell('Corner Tea', 'Note', n).get()).sort().join();
+  await until(() => notes() === 'Something else,Tea with a friend', 'the owner wins, ' + notes());
+  await row('Tea with a friend').waitFor();
 
   // A category belongs to the shop, and stays.
   await row('Automatic debit').click(); await shot('3-payment');
   await page.locator('#dcats').getByText('Not spending').click();
   await totalIs((sum - 2500));
   await row('Corner Tea').first().click(); await page.locator('#dcats').getByText('Groceries', { exact: true }).click();
-  await row('Corner Tea').filter({ hasText: 'Groceries' }).nth(1).waitFor();   // the owner's choice beats the agent's
+  await row('Corner Tea').filter({ hasText: 'Groceries' }).nth(1).waitFor();   // the owner's choice beats Claude's
+  await until(() => cell('Corner Tea', 'Category', 1).get() === 'Groceries' && cell('Corner Tea', 'Category').get() === 'Groceries');
   // Leaving one out, and still out after a reload.
   await row('Green Basket').first().click(); await page.click('#dout');
   await totalIs((sum - 3140));
@@ -201,6 +230,11 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
   page.on('dialog', d => d.accept());
   await page.click('#settings'); await page.click('#erase');
   await page.locator('#start').waitFor();
+  // Starting again finds the same sheet and gets the notes and choices back from it.
+  deny = false; pick = 'two@example.com';
+  await page.click('#start'); await page.fill('#key', '123-abc.apps.googleusercontent.com'); await page.click('#sheeton'); await idle();
+  await row('Dinner').waitFor({ state: 'attached' });
+  assert.equal(sheet.made, 1); assert.equal(sheet.rows.length, rows);
   assert.deepEqual(problems, []);
   await browser.close();
   console.log('Expenses: all checks passed');
