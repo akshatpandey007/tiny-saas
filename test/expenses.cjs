@@ -91,7 +91,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => problems.push(String(e)));
   page.on('console', m => m.type() === 'error' && !/401/.test(m.text()) && problems.push(m.text()));
-  const idle = () => page.waitForFunction(() => /^Checked/.test(document.getElementById('status').textContent));
+  const idle = () => page.waitForFunction(() => /^Checked/.test(document.getElementById('status')?.textContent));
   const shot = async name => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
   const row = name => page.locator('#days .rows button', { hasText: name });
   const total = async () => (await page.textContent('#msum')).replace(/[^\d.]/g, '');
@@ -333,7 +333,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
     await save('since', new Date('2026-10-01T00:00:00+05:30') / 1000);
   });
   await p2.reload();
-  const ready = () => p2.waitForFunction(() => !busy && /^Checked/.test(document.getElementById('status').textContent));
+  const ready = () => p2.waitForFunction(() => /^Checked/.test(document.getElementById('status')?.textContent) && !busy);
   pick = 'year@example.com'; await p2.click('#hero'); await p2.locator('#mdlg .close').click();
   await p2.click('#settings'); await p2.click('#add'); await ready();
   pick = 'copy@example.com'; await p2.click('#settings'); await p2.click('#add'); await ready();
