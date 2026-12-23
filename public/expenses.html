@@ -74,6 +74,15 @@ p{margin:0}
 #bars i{flex:1;max-width:14px;min-height:5px;border-radius:4px;background:var(--bar)}
 #bars i:last-child{background:var(--acc)}
 #tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.tile.sort{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px;height:auto;min-height:64px;padding:12px 18px}
+.sort span{flex:1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#tiles .sort small{font-size:16px;color:var(--ink)}
+#cards{display:flex;gap:10px;margin:0 -16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+#cards::-webkit-scrollbar{display:none}
+#cards button{flex:none;min-height:60px;padding:8px 18px;border-radius:22px;text-align:left;box-shadow:none}
+#cards small{display:block;color:var(--mute);font-size:14px;line-height:1.35}
+#cards b{font-weight:600}
+#older{margin-top:18px}
 .tile{display:flex;flex-direction:column;justify-content:space-between;height:150px;padding:18px;text-align:left}
 .tile svg{width:26px;height:26px;color:var(--icon)}
 .tile b{display:block;font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
@@ -87,6 +96,7 @@ p{margin:0}
 #cats button[aria-pressed=true]{background:var(--fill);font-weight:600}
 #cats i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--ink);justify-self:start;min-width:5px}
 #cats button:first-child i{background:var(--acc)}
+#cats .one{min-height:44px;padding:0 16px;align-items:center;border-radius:999px}
 .rows{overflow:hidden}
 .rows button{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:0 12px;width:100%;min-height:64px;padding:10px 16px;border:0;background:none;text-align:left}
 .rows svg{grid-row:1/3;width:34px;height:34px;padding:8px;border-radius:50%;background:var(--fill)}
@@ -132,9 +142,11 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 <section id="app" hidden>
   <button class="w hero" type="button" id="hero"><small>Spent this month</small><span id="sum"></span><span id="bars" aria-hidden="true"></span></button>
   <div id="tiles"></div>
-  <div class="rows" id="latest"></div>
+  <div id="cards" role="group" aria-label="Bank cards and accounts"></div>
   <button class="wide primary" type="button" id="again" hidden>Check for new payments</button>
   <div class="check"><p class="mute" id="status" role="status"></p><button class="i" id="refresh" type="button" aria-label="Check for new payments" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button></div>
+  <div id="latest"></div>
+  <button class="wide" type="button" id="older" hidden>Earlier months</button>
 </section>
 </main>
 
@@ -260,9 +272,9 @@ const SHOPS = [ // what the bank writes, a readable name (or none, to keep the b
   [/indigo|interglobe/i, 'IndiGo', 'Travel'], [/ibibo/i, 'Goibibo', 'Travel'], [/make ?my ?trip/i, 'MakeMyTrip', 'Travel'], [/agoda|booking\.com|airbnb|hotel|airlines?|metro\b|petrol|fuel/i, '', 'Travel'],
   [/amazon/i, 'Amazon', 'Shopping'], [/duty free/i, '', 'Shopping'], [/flipkart/i, 'Flipkart', 'Shopping'], [/myntra/i, 'Myntra', 'Shopping'], [/ajio/i, 'AJIO', 'Shopping'],
   [/youtube/i, 'YouTube', 'Fun'], [/netflix/i, 'Netflix', 'Fun'], [/spotify/i, 'Spotify', 'Fun'], [/hotstar/i, 'Hotstar', 'Fun'], [/bookmyshow/i, 'BookMyShow', 'Fun'], [/pvr|inox/i, 'PVR INOX', 'Fun'],
-  [/airtel/i, 'Airtel', 'Bills'], [/\bjio\b|reliance jio/i, 'Jio', 'Bills'], [/electric|broadband|recharge|apple\.com|google/i, '', 'Bills'],
+  [/airtel/i, 'Airtel', 'Bills'], [/\bjio\b|reliance jio/i, 'Jio', 'Bills'], [/\bapple ?(services|\.com)/i, 'Apple', 'Bills'], [/electric|broadband|recharge|google/i, '', 'Bills'],
   [/policy ?bazaar/i, 'Policybazaar', 'Insurance'], [/insuran|\blic\b/i, '', 'Insurance'],
-  [/apollo/i, 'Apollo Pharmacy', 'Health'], [/pharm|hospital|clinic|medical|diagnost/i, '', 'Health'], [/urban ?(clap|company)/i, 'Urban Company', 'Home'],
+  [/apollo/i, 'Apollo Pharmacy', 'Health'], [/\b1 ?mg\b/i, 'Tata 1mg', 'Health'], [/pharm|hospital|clinic|medical|diagnost/i, '', 'Health'], [/urban ?(clap|company)/i, 'Urban Company', 'Home'],
   [/restaurant|\bcafe\b|coffee|kitche|bakery|pizza|burger|starbucks|food/i, '', 'Food'], [/\batm\b|cash w/i, 'Cash', 'Cash'],
 ];
 const ICONS = { // one small picture per category
@@ -509,7 +521,7 @@ const round = paise => money(Math.round(paise / 100) * 100);   // for the home s
 const dayName = (iso, o) => new Date(iso + 'T12:00:00').toLocaleDateString('en-IN', o);
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
 const step = (m, by) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + by); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
-let pays = [], month = thisMonth(), only = null, open = null;
+let pays = [], month = thisMonth(), only = null, card = null, open = null;   // only: one category, card: one bank card
 
 function status(text, bad) {
   $('status').classList.toggle('bad', !!text && !!bad);
@@ -544,58 +556,75 @@ function home() {
   $('sum').textContent = round([...sums.values()].reduce((a, b) => a + b, 0));
   const most = Math.max(1, ...perDay);
   $('bars').replaceChildren(...perDay.map(v => { const b = el('i'); b.style.height = Math.max(0, v / most * 100) + '%'; return b; }));
+  // What isn't sorted yet comes first, so the total is never a mystery. Then the two biggest categories.
   const top = [...sums].filter(([c, v]) => c !== UNSURE && v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2);
+  if (sums.get(UNSURE)) top.unshift([UNSURE, sums.get(UNSURE)]);
   $('tiles').hidden = !top.length;
   $('tiles').replaceChildren(...top.map(([cat, v]) => {
-    const b = el('button', null, 'w tile'), words = el('span');
+    const b = el('button', null, cat === UNSURE ? 'w tile sort' : 'w tile'), words = el('span');
     b.type = 'button'; words.append(el('small', cat), el('b', round(v))); b.append(icon(cat), words);
     b.onclick = () => openMonth(cat);
     return b;
   }));
-  $('latest').replaceChildren(...pays.filter(p => !p.out).slice(0, 3).map(p => row(p, true)));
-  $('latest').hidden = !pays.length;
+  const mine = pays.filter(p => p.day.startsWith(now)), cards = new Map();
+  for (const p of mine) cards.set(p.from, (cards.get(p.from) || 0) + (counts(p) ? p.paise : 0));
+  $('cards').hidden = !cards.size;
+  $('cards').replaceChildren(...[...cards].sort((a, b) => b[1] - a[1]).map(([from, v]) => {
+    const b = el('button', null, 'w'); b.type = 'button'; b.append(el('small', from), el('b', round(v))); b.onclick = () => openMonth(null, from);
+    return b;
+  }));
+  $('latest').replaceChildren(...byDay(mine));
+  $('older').hidden = !pays.some(p => p.day < now);
 }
-function row(p, day) {
+// One block for each day, newest first.
+function byDay(list) {
+  const days = new Map();
+  for (const p of list) days.has(p.day) ? days.get(p.day).push(p) : days.set(p.day, [p]);
+  return [...days].flatMap(([day, some]) => {
+    const h = el('h3'), rows = el('div', null, 'rows'), sum = some.filter(counts).reduce((s, p) => s + p.paise, 0);
+    h.append(el('span', dayName(day, { weekday: 'short', day: 'numeric', month: 'short' })), el('span', sum ? money(sum) : ''));
+    rows.append(...some.map(row));
+    return [h, rows];
+  });
+}
+function row(p) {
   const b = el('button', null, p.out ? 'out' : ''), amount = el('span', (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur), p.paise < 0 ? 'plus' : '');
-  const when = p.day === india(Date.now()).slice(0, 10) ? 'Today' : dayName(p.day, { day: 'numeric', month: 'short' });
   b.type = 'button';
-  b.append(icon(p.cat), el('b', p.name), amount, el('small', [p.twice && 'Twice?', day && when, p.out ? 'Left out' : p.cat, p.from, p.note].filter(Boolean).join(' · ')));
+  b.append(icon(p.cat), el('b', p.name), amount, el('small', [p.twice && 'Twice?', p.out ? 'Left out' : p.cat, p.from, p.note].filter(Boolean).join(' · ')));
   b.onclick = () => detail(p);
   return b;
 }
-function openMonth(cat) { month = thisMonth(); only = cat || null; draw(); $('mdlg').showModal(); $('mdlg').scrollTop = 0; }
+function openMonth(cat, from, m = thisMonth()) { month = m; only = cat || null; card = from || null; draw(); $('mdlg').showModal(); $('mdlg').scrollTop = 0; }
 function draw() {
   const any = accounts.length || pays.length;
   $('welcome').hidden = !!any; $('app').hidden = !any; $('refresh').hidden = !accounts.length;
   if (!any) return;
   home();
-  const mine = pays.filter(p => p.day.startsWith(month)), sums = new Map();
+  const mine = pays.filter(p => p.day.startsWith(month) && (!only || p.cat === only) && (!card || p.from === card)), sums = new Map();
   for (const p of mine) if (counts(p)) sums.set(p.cat, (sums.get(p.cat) || 0) + p.paise);
-  if (only && !mine.some(p => p.cat === only)) only = null;
   $('mname').textContent = dayName(month + '-15', { month: 'long', year: 'numeric' });
   $('next').disabled = month >= thisMonth();
   $('prev').disabled = !pays.some(p => p.day < month);
   $('msum').textContent = money([...sums.values()].reduce((a, b) => a + b, 0));
 
+  // Looking at one card or category: its payments come straight away, with a way back to everything.
   const rank = [...sums].sort((a, b) => b[1] - a[1]), top = Math.max(1, rank[0]?.[1] || 1);
-  $('cats').hidden = !rank.length;
-  $('cats').replaceChildren(...rank.map(([cat, sum]) => {
+  if (only || card) {
+    const b = el('button', null, 'one');
+    b.type = 'button'; b.setAttribute('aria-pressed', true);
+    b.append(el('span', only || card), el('span', 'Show all'));
+    b.onclick = () => { only = card = null; draw(); };
+    $('cats').replaceChildren(b);
+  } else $('cats').replaceChildren(...rank.map(([cat, sum]) => {
     const b = el('button'), bar = el('i');
-    b.type = 'button'; b.setAttribute('aria-pressed', only === cat);
+    b.type = 'button';
     bar.style.width = Math.max(0, sum / top * 100) + '%';
     b.append(el('span', cat), el('span', money(sum)), bar);
-    b.onclick = () => { only = only === cat ? null : cat; draw(); };
+    b.onclick = () => { only = cat; draw(); $('mdlg').scrollTop = 0; };
     return b;
   }));
-
-  const days = Map.groupBy ? Map.groupBy(mine.filter(p => !only || p.cat === only), p => p.day) : mine.filter(p => !only || p.cat === only).reduce((m, p) => m.set(p.day, [...(m.get(p.day) || []), p]), new Map());
-  $('days').replaceChildren(...[...days].flatMap(([day, list]) => {
-    const h = el('h3'), rows = el('div', null, 'rows'), sum = list.filter(counts).reduce((s, p) => s + p.paise, 0);
-    h.append(el('span', dayName(day, { weekday: 'short', day: 'numeric', month: 'short' })), el('span', sum ? money(sum) : ''));
-    rows.append(...list.map(p => row(p)));
-    return [h, rows];
-  }));
-  if (!days.size) $('days').append(el('p', busy ? '' : 'No payments found this month.', 'mute none'));
+  $('days').replaceChildren(...byDay(mine));
+  if (!mine.length) $('days').append(el('p', busy ? '' : only === UNSURE ? 'Everything is sorted.' : 'No payments found this month.', 'mute none'));
 }
 
 function detail(p) {
@@ -661,13 +690,14 @@ $('erase').onclick = async () => {
   location.reload();
 };
 $('hero').onclick = () => openMonth();
+$('older').onclick = () => openMonth(null, null, step(thisMonth(), -1));
 $('theme').onclick = () => flipTheme();
 for (const d of document.querySelectorAll('dialog')) {
   d.querySelector('.close').onclick = () => d.close();
   d.onclick = e => { if (e.target === d && e.clientY < d.getBoundingClientRect().top) d.close(); };   // tap above the sheet
 }
-$('prev').onclick = () => { month = step(month, -1); only = null; draw(); };
-$('next').onclick = () => { month = step(month, 1); only = null; draw(); };
+$('prev').onclick = () => { month = step(month, -1); draw(); };
+$('next').onclick = () => { month = step(month, 1); draw(); };
 $('refresh').onclick = $('again').onclick = () => { if (busy) return; const old = accounts.find(a => !fresh(a)); if (old) signIn(old.email, true); else check(); };
 
 (async () => {

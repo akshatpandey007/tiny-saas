@@ -117,12 +117,18 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   // Everything in rupees, less the reversal; without the dollars and the money that came in.
   const sum = 1820 + 249 + 1210 + 40 + 1280 + 415 + 2500 + 412 + 386.4 + 6150 + 9840.5 + 2275 + 318.6 - 22.1 + 940.75 + 152.3;
   await totalIs(sum);
-  // The home screen: the total in whole rupees, a bar for each day so far, the two biggest categories, the latest three.
+  // The home screen: the total in whole rupees, a bar for each day so far, what isn't sorted, the two
+  // biggest categories, each card, and every payment this month.
   assert.equal((await page.textContent('#sum')).replace(/\D/g, ''), String(Math.round(sum)));
   assert.equal(await page.locator('#bars i').count(), Number(new Date(Date.now() + 5.5 * 36e5).toISOString().slice(8, 10)));
-  assert.deepEqual(await page.locator('.tile small').allTextContents(), ['Insurance', 'Travel']);
-  assert.equal(await page.locator('#latest button').count(), 3);
+  assert.deepEqual(await page.locator('.tile small').allTextContents(), ['To sort', 'Insurance', 'Travel']);
+  assert.equal(await page.locator('#latest .rows button').count(), await page.locator('#days .rows button').count());
+  assert.equal(await page.locator('#cards button').count(), 8);
+  assert(await page.isHidden('#older'));
   await shot('2-home');
+  if (SHOTS) { await page.setViewportSize({ width: 390, height: 2000 }); await shot('2-home-all'); await page.setViewportSize({ width: 390, height: 844 }); }
+  // Names that banks write in their own way.
+  assert.deepEqual(await page.evaluate(() => ['APPLESERVICES', 'TATA 1MG'].map(raw => { const s = shopOf({ raw }); return s.name + '/' + s.cat; })), ['Apple/Bills', 'Tata 1mg/Health']);
 
   // Reading again fetches no email twice and adds nothing.
   const before = reads.length, rows = await page.locator('#days .rows button').count();
@@ -185,17 +191,24 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   assert.equal(await row('Tea with a friend').count(), 1);
   await list();
 
-  // Tapping a category shows only that one; tapping again shows all.
+  // Tapping a category shows only its payments, right at the top.
+  const shown = () => page.locator('#days .rows button').count();
   await page.locator('#cats button', { hasText: 'Insurance' }).click();
-  assert.equal(await page.locator('#days .rows button').count(), 2);
-  await page.locator('#cats button', { hasText: 'Insurance' }).click();
-  assert.equal(await page.locator('#days .rows button').count(), rows);
+  assert.equal(await shown(), 2); await totalIs(9840.5 + 2275);
+  assert.equal(await page.locator('#cats button').count(), 1);
+  await page.locator('#cats').getByText('Show all').click();
+  assert.equal(await shown(), rows);
 
   await away();
   // A tile opens the list at its category.
   await page.locator('.tile', { hasText: 'Insurance' }).click();
-  assert.equal(await page.locator('#days .rows button').count(), 2);
-  await away(); await list(); await away();
+  assert.equal(await shown(), 2);
+  await shot('9-category'); await away();
+  // A card shows only what was paid with it.
+  await page.locator('#cards button', { hasText: 'HDFC card' }).click();
+  assert.equal(await shown(), 3); await totalIs(412 + 386.4 + 6150); await shot('9-card');
+  assert.equal(await page.locator('#days small', { hasNotText: 'HDFC card' }).count(), 0);
+  await away(); await list(); assert.equal(await shown(), rows); await away();
 
   // An alert in unknown words is listed, not lost.
   await page.click('#settings'); await page.locator('#sdlg[open]').waitFor();
@@ -233,6 +246,16 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await page.click('#start'); await idle(); await page.click('#settings'); await page.click('#sheeton'); await until(() => asked.at(-1).get('scope').includes('drive.file')); await idle();
   await row('Dinner').waitFor({ state: 'attached' });
   assert.equal(sheet.made, 1); assert.equal(sheet.rows.length, rows);
+  // A payment from last month: a button for earlier months, and a card stays chosen while moving between months.
+  await page.evaluate(async () => {
+    const old = { ...pays.find(p => p.name === 'Uber'), id: 'old', day: step(thisMonth(), -1) + '-05' };
+    await done((await store('pay', 'readwrite')).put(old)); await show();
+  });
+  await page.click('#older');
+  assert.equal(await page.locator('#days .rows button').count(), 1); await away();
+  await page.locator('#cards button', { hasText: 'HDFC card' }).click(); await page.click('#prev');
+  assert.equal(await page.locator('#days .rows button').count(), 1);
+  await page.click('#next'); assert.equal(await page.locator('#days .rows button').count(), 3);
   assert.deepEqual(problems, []);
   await browser.close();
   console.log('Expenses: all checks passed');
