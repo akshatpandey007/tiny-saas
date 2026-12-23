@@ -95,14 +95,11 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   // The list is redrawn a moment after a tap.
   const totalIs = async n => { for (let i = 0; i < 40 && +await total() !== +n.toFixed(2); i++) await page.waitForTimeout(50); assert.equal(+await total(), +n.toFixed(2)); };
 
-  // First use: nothing to see but one button. Google's client ID is asked for once.
+  // First use: nothing to see but one button.
   await page.goto(BASE + '/expenses');
   await shot('1-first');
-  await page.click('#start');
-  await page.click('#add');
-  assert.match(await page.textContent('#ssay'), /client ID/);
-  await page.fill('#key', '123-abc.apps.googleusercontent.com');
-  await page.click('#add'); await idle();
+  await page.click('#start'); await idle();
+  assert.match(asked[0].get('client_id'), /^[\w-]+\.apps\.googleusercontent\.com$/);
   assert.equal(new URL(page.url()).hash, '', 'the key must not stay in the address');
   assert.equal(asked[0].get('scope'), 'https://www.googleapis.com/auth/gmail.readonly');
   assert.equal(await row('YouTube').count(), 1, 'the same alert sent twice is one payment');
@@ -233,7 +230,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await page.locator('#start').waitFor();
   // Starting again finds the same sheet and gets the notes and choices back from it.
   deny = false; pick = 'two@example.com';
-  await page.click('#start'); await page.fill('#key', '123-abc.apps.googleusercontent.com'); await page.click('#sheeton'); await idle();
+  await page.click('#start'); await idle(); await page.click('#settings'); await page.click('#sheeton'); await until(() => asked.at(-1).get('scope').includes('drive.file')); await idle();
   await row('Dinner').waitFor({ state: 'attached' });
   assert.equal(sheet.made, 1); assert.equal(sheet.rows.length, rows);
   assert.deepEqual(problems, []);

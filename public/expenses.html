@@ -127,7 +127,7 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 <main>
 <section class="w" id="welcome" hidden>
   <p class="mute">Reads your bank's alert emails and lists what you spent. Your payments are saved on this device.</p>
-  <button class="wide primary" type="button" id="start">Connect Gmail</button>
+  <button class="wide primary" type="button" id="start">Continue with Google</button>
 </section>
 <section id="app" hidden>
   <button class="w hero" type="button" id="hero"><small>Spent this month</small><span id="sum"></span><span id="bars" aria-hidden="true"></span></button>
@@ -156,7 +156,6 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 <dialog id="sdlg" aria-labelledby="stitle">
   <div class="top"><div><h2 id="stitle">Gmail accounts</h2></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="accts"></div>
-  <div id="keybox"><label class="lbl" for="key" style="display:block">Google client ID</label><input id="key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></div>
   <p class="mute" id="ssay" role="alert" style="color:var(--bad)"></p>
   <button class="wide primary" type="button" id="add">Add Gmail</button>
   <div id="missbox" hidden><p class="lbl">Payment emails I couldn't read</p><ul id="missed"></ul></div>
@@ -310,9 +309,9 @@ async function keepMail(mail, found) {
 }
 
 // ---------- Gmail ----------
-const CLIENT_ID = '';   // The Google client ID. It isn't a secret. While empty, settings asks for it.
+const CLIENT_ID = '647653601438-dms1o6qkk3ha6893se1jo92iogcq00bh.apps.googleusercontent.com';   // Says which app is asking. It isn't a secret.
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', SHEET = 'https://www.googleapis.com/auth/drive.file', API = 'https://gmail.googleapis.com/gmail/v1/users/me/';
-let accounts = [], rules = {}, clientId = '', since = 0, checked = 0;
+let accounts = [], rules = {}, since = 0, checked = 0;
 const fresh = a => a.until > Date.now() + 60000;
 const saveAccounts = () => save('accounts', accounts);
 
@@ -320,7 +319,7 @@ const saveAccounts = () => save('accounts', accounts);
 function signIn(email, chain, withSheet = !!email && sheet?.email === email) {
   const state = crypto.randomUUID();
   localStorage.expensesState = JSON.stringify({ state, email, chain, withSheet });
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: withSheet ? `${SCOPE} ${SHEET}` : SCOPE, state });
+  const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: withSheet ? `${SCOPE} ${SHEET}` : SCOPE, state });
   if (email) q.set('login_hint', email); else q.set('prompt', 'select_account');
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
 }
@@ -645,22 +644,15 @@ async function settings(note) {
   $('sheetrow').hidden = !sheet; $('sheeton').hidden = !!sheet && !!accounts.find(a => a.email === sheet.email)?.canSheet; $('sheetopen').hidden = !sheet?.id;
   if (sheet) $('sheetwho').replaceChildren(SHEET_NAME, el('small', sheet.email));
   if (sheet?.id) $('sheetopen').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheet.id)}`;
-  $('keybox').hidden = !!CLIENT_ID; $('key').value = clientId;
   const missed = (await done((await store('seen')).getAll())).filter(s => s.unread);
   $('missbox').hidden = !missed.length;
   $('missed').replaceChildren(...missed.map(s => el('li', `${s.subject}, ${dayName(india(s.got).slice(0, 10), { day: 'numeric', month: 'short' })}`)));
   if (!$('sdlg').open) $('sdlg').showModal();
 }
 $('settings').onclick = () => settings();
-$('start').onclick = () => clientId ? signIn() : settings();
-async function connect(withSheet) {
-  const id = $('key').value.trim();
-  if (!CLIENT_ID && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) { $('ssay').textContent = 'Paste the client ID from Google first.'; $('key').focus(); return; }
-  if (!CLIENT_ID) await save('clientId', clientId = id);
-  signIn(withSheet ? sheet?.email : null, false, withSheet);
-}
-$('add').onclick = () => connect(false);
-$('sheeton').onclick = () => connect(true);
+$('start').onclick = () => signIn();
+$('add').onclick = () => signIn();
+$('sheeton').onclick = () => signIn(sheet?.email, false, true);
 $('sheetoff').onclick = async () => { await save('sheet', sheet = null); await save('base', base = {}); settings(); };
 $('erase').onclick = async () => {
   if (!confirm('Erase all payments, categories and accounts from this device? Your emails and your Google Sheet are not touched.')) return;
@@ -679,8 +671,8 @@ $('next').onclick = () => { month = step(month, 1); only = null; draw(); };
 $('refresh').onclick = $('again').onclick = () => { if (busy) return; const old = accounts.find(a => !fresh(a)); if (old) signIn(old.email, true); else check(); };
 
 (async () => {
-  [accounts, rules, clientId, since, checked, sheet, base, learned] = await Promise.all(['accounts', 'rules', 'clientId', 'since', 'checked', 'sheet', 'base', 'learned'].map(load));
-  accounts ??= []; rules ??= {}; sheet ??= null; base ??= {}; learned ??= {}; clientId = CLIENT_ID || clientId || ''; checked ??= 0;
+  [accounts, rules, since, checked, sheet, base, learned] = await Promise.all(['accounts', 'rules', 'since', 'checked', 'sheet', 'base', 'learned'].map(load));
+  accounts ??= []; rules ??= {}; sheet ??= null; base ??= {}; learned ??= {}; checked ??= 0;
   // Starts with this month and the two before it, and stays there, so old months never disappear.
   if (!since) await save('since', since = Math.floor(new Date(step(thisMonth(), -2) + '-01T00:00:00+05:30') / 1000));
   const problem = await signedIn();
