@@ -263,14 +263,16 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
     const sips = [mail('a', 'Sample Flexi Cap Fund Direct Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('c', 'Sample Small Cap Fund Direct Growth', '3,000.00', "07 Dec'26")];
     const list = [pay('2026-12-14', 500000, 1), pay('2026-12-14', 500000, 2), pay('2026-12-14', 500000, 3), pay('2026-12-08', 300000, 1), pay('2026-12-20', 300000, 1), pay('2026-12-07', 300000, 1, 'SBI account 1234'), pay('2026-11-16', 500000, 1), pay('2026-11-16', 500000, 2)];
     nameSips(list, sips);
-    return { sip: sips[0], names: list.map(p => p.sip || ''), name: shopOf(list[2]).name, cats: [shopOf(list[0]).cat, shopOf(list[2]).cat], other: readSip({ from: 'someone@example.com', text: '' }) };
+    return { sip: sips[0], names: list.map(p => p.sip || ''), name: shopOf(list[2]).name, cats: [shopOf(list[0]).cat, shopOf(list[2]).cat], other: readSip({ from: 'someone@example.com', subject: 'Hello', text: '' }),
+      copies: (() => { const q = [pay('2026-12-14', 500000, 1), pay('2026-12-14', 500000, 2)]; nameSips(q, [...sips, { ...sips[0], mid: 'f', fwd: true }, { ...sips[1], mid: 'g', fwd: true }]); return q.map(p => p.sip); })() };
   });
   assert.deepEqual(sip.sip, { mid: 'a', name: 'Sample Flexi Cap Fund Direct Growth', paise: 500000, day: '2026-12-14', last: '6666' }); assert.equal(sip.other, null);
   const [flexi, index] = ['Sample Flexi Cap Fund Direct Growth', 'Made Up Index Direct Plan Growth'];
   assert.deepEqual(sip.names, [index, flexi, '', 'Sample Small Cap Fund Direct Growth', '', '', index, flexi]); assert.equal(sip.name, 'SIP');
+  assert.deepEqual(sip.copies, [index, flexi], 'an original and its forwarded copy are one SIP');
   assert.deepEqual(sip.cats, ['Not spending', 'To sort']);
   // And from the mailbox to the screen, kept after the mailbox is removed.
-  boxes['two@example.com'].push(mail(['noreply@groww.in', 'SIP: Instalment due in 2 days', `<td>SCHEME NAME</td><td>Sample Flexi Cap Fund Direct Growth</td><td>SIP AMOUNT</td><td>₹2,500.00</td><td>DUE DATE</td><td>01 ${MON}'${yy}</td><td>BANK</td><td>STATE BANK</td><td>BANK ACCOUNT NO.</td><td>10000006666</td><td>For smooth investment</td>`, at(1)], 'sip1'));
+  boxes['two@example.com'].push(mail(['one@example.com', 'Fwd: SIP: Instalment due in 2 days', `<p>---------- Forwarded message ---------</p><td>SCHEME NAME</td><td>Sample Flexi Cap Fund Direct Growth</td><td>SIP AMOUNT</td><td>₹2,500.00</td><td>DUE DATE</td><td>01 ${MON}'${yy}</td><td>BANK</td><td>STATE BANK</td><td>BANK ACCOUNT NO.</td><td>10000006666</td><td>For smooth investment</td>`, at(1)], 'sip1'));
   boxes['two@example.com'].push(mail(ONE.at(-1), 'nach2'));
   const named = () => page.waitForFunction(() => pays.some(p => p.sip));
   await page.click('#refresh'); await named(); await idle();

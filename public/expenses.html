@@ -277,12 +277,13 @@ function readAlert(mail) {
 }
 
 // The bank only says "NACH" for a SIP. Groww's reminder two days before has the fund, amount, day and account.
+// A copy forwarded by hand comes from the owner's address, so it is known by its subject.
 const GROWW = 'noreply@groww.in';
 function readSip(mail) {
-  const g = mail.from === GROWW && mail.text.replace(/[*|]/g, ' ').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ')
+  const fwd = /^\s*(fwd?|fw):/i.test(mail.subject), g = (mail.from === GROWW || fwd) && mail.text.replace(/[*|]/g, ' ').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ')
     .match(/SCHEME NAME (.+?) SIP AMOUNT (?:₹|Rs\.?|INR) ?([\d,.]+) DUE DATE (\d{1,2} \w{3}\W{0,2}\d{2,4}) .*?ACCOUNT NO\. ?[\dX]*(\d{4})\b/i);
   const day = g && isoDay(g[3]);
-  return day ? { mid: mail.mid || mail.id, name: g[1], paise: Math.round(parseFloat(g[2].replaceAll(',', '')) * 100), day, last: g[4] } : null;
+  return day ? { mid: mail.mid || mail.id, name: g[1], paise: Math.round(parseFloat(g[2].replaceAll(',', '')) * 100), day, last: g[4], ...(fwd && { fwd }) } : null;
 }
 const isAuto = p => /^(NACH|ACH|ECS)$/i.test(p.raw) && !p.income;
 // Gives each automatic debit its SIP: same account and amount, taken on the due day or up to 5 days later (holidays).
@@ -293,7 +294,9 @@ function nameSips(list, sips) {
   for (const p of list.filter(isAuto).sort((a, b) => (a.day + a.got).localeCompare(b.day + b.got))) {
     const fits = once.filter(s => s.last === p.from.slice(-4) && s.paise === p.paise && (p.day.slice(8) - s.day.slice(8) + 31) % 31 <= 5);
     const near = Math.min(...fits.map(s => far(s.day, p.day)));
-    const sip = fits.find(s => far(s.day, p.day) === near && !used.has(p.day.slice(0, 7) + s.mid));
+    let there = fits.filter(s => far(s.day, p.day) === near);
+    if (there.some(s => !s.fwd)) there = there.filter(s => !s.fwd);   // the original and its forwarded copy are one SIP
+    const sip = there.find(s => !used.has(p.day.slice(0, 7) + s.mid));
     if (sip) { used.add(p.day.slice(0, 7) + sip.mid); p.sip = sip.name; }
   }
 }
@@ -556,7 +559,7 @@ async function check() {
   let problem = '';
   try {
     for (const a of accounts.filter(fresh)) {
-      const ids = [], q = `{${BANKS.map(b => 'from:' + b.from).join(' ')} (from:${GROWW} subject:instalment)} after:${since} -subject:statement -subject:OTP`;
+      const ids = [], q = `{${BANKS.map(b => 'from:' + b.from).join(' ')} subject:"SIP: Instalment due"} after:${since} -subject:statement -subject:OTP`;
       for (let page = ''; page != null;) {
         const r = await gmail(a, 'messages?' + new URLSearchParams({ q, maxResults: 500, ...(page && { pageToken: page }) }));
         ids.push(...(r.messages || []).map(m => m.id)); page = r.nextPageToken;
