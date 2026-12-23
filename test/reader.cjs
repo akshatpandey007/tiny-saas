@@ -1,6 +1,6 @@
-// The loose reader, on made-up emails from many banks. It isn't in the app yet.
+// The expenses app's reader, on made-up emails from many banks. Runs without a browser.
 // Each: sender, subject, text, and what it should read (or null: not a finished payment).
-const { read, same } = require('./loose-reader.js'), assert = require('assert');
+const { read, same, bankOf } = require('../public/reader.js'), assert = require('assert');
 const got = Date.parse('2026-08-30T10:00:00Z');
 const T = [
   // First set
@@ -152,6 +152,17 @@ for (const [from, subject, text, want] of T) {
   if (want[3] && !NO_SHOP.includes(key)) assert.equal(g.shop, want[3], text);
 }
 
+// The same emails in every month: a month's name must never look like another word ("may be charged").
+const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+NAMES.forEach((name, i) => {
+  const mm = String(i + 1).padStart(2, '0'), like = (m, full) => { const word = full ? name : name.slice(0, 3); return m === m.toUpperCase() ? word.toUpperCase() : word; };
+  for (const [from, subject, text, want] of T) if (want && !ASKED.includes(subject + ':' + from.split(/[@.]/)[1])) {
+    const moved = text.replace(/\b(?:30(?:th)?[- ]?(?=Aug)|(?<=Aug )30\b)/gi, m => m.replace('30', '28')).replace(/Aug(ust)?/gi, like).replace(/30([-\/])08/g, `28$1${mm}`).replace('2026:08:30', `2026:${mm}:28`);
+    const g = read({ from, subject, text: moved, got: Date.UTC(2026, i, 28, 10) });
+    assert.deepEqual([g.is, g.paise, g.day], ['payment', Math.round(want[1] * 100), `2026-${mm}-28`], moved);
+  }
+});
+
 // Trying to fool it. Each: what is tried, sender, subject, text, and the answer.
 const pay = 'Rs 500.00 debited from A/c XX1111 to X SHOP on 30-08-2026', at = shop => `INR 500 spent on Card XX1111 at ${shop} on 30-08-2026`, bank = 'alerts@made.bank.in';
 for (const [name, from, subject, text, is, more] of [
@@ -183,7 +194,24 @@ for (const [name, from, subject, text, is, more] of [
   assert.equal(g.is, is, name + ': ' + JSON.stringify(g));
   for (const k in more) assert.equal(g[k], more[k], name + ': ' + k);
 }
-const one = { from: 'alerts@made.bank.in' }, two = { from: 'cards@made.bank.in' }, p = { kind: 'out', cur: 'INR', paise: 29900, last: '1111', day: '2026-08-30' };
-assert(same({ ...p, mail: one }, { ...p, mail: two }), 'two emails about one payment');
-assert(!same({ ...p, mail: one }, { ...p, mail: one }), 'two equal payments stay two');
-console.log(`Loose reader: ${T.length} emails, ${counted} payments read, ${asked} asked about, 0 wrong. All checks passed.`);
+// One payment told by two addresses of a bank. The same shop can be written in two ways.
+const p = { from: 'Made card 1111', cur: 'INR', paise: 29900, day: '2026-08-30', sender: 'alerts@made.bank.in', raw: 'STREAMTV COM' }, other = { ...p, sender: 'cards@made.bank.in', raw: 'Streamtv' };
+assert(same(p, other), 'two emails about one payment');
+assert(!same(p, { ...p }), 'two equal payments stay two');
+for (const [k, v] of Object.entries({ from: 'Made card 2222', paise: 100, day: '2026-08-29', raw: 'BOOKS', sender: undefined })) assert(!same(p, { ...other, [k]: v }), 'not the same payment: ' + k);
+
+// The details an app needs besides the ones above.
+const one = (from, text, subject = '') => read({ from, subject, text, got });
+assert.equal(one('alerts@hdfcbank.net', at('CAFE')).bank, 'HDFC', 'HDFC\u2019s old address');
+assert.equal(one('information@hdfcbank.net', at('CAFE')).is, 'skip'); assert.equal(one('alerts@xhdfcbank.net', at('CAFE')).is, 'skip');
+for (const [from, name] of [['a@alerts.sbi.bank.in', 'SBI'], ['a@sbicard.com', 'SBI'], ['a@mail.hsbc.bank.in', 'HSBC'], ['a@kotak.bank.in', 'Kotak'], ['a@federal.bank.in', 'Federal'], ['scapiacards@federalbank.co.in', 'Scapia'], ['a@federalbank.co.in', 'Federal']]) assert.equal(bankOf(from, ''), name, from);
+const timed = t => { const g = one(bank, at('CAFE') + ' ' + t); return [g.time, g.exact]; };
+assert.deepEqual([timed('at 18:05:07'), timed('at 06:05 PM'), timed('')], [['18:05:07', true], ['18:05:00', false], [null, false]]);
+assert.equal(one(bank, 'Your payment using your Credit Card ending in 1111 has been successfully processed. Amount \u20b9112.50 Merchant The Made Cafe').shop, 'The Made Cafe');
+assert.equal(one(bank, at('THE MADE CAFE')).shop, 'THE MADE CAFE');
+const waived = one(bank, 'A fuel surcharge waiver of \u20b94.50 has been credited to your Credit Card ending in 1111 on 30-08-2026 at 05:17 PM.');
+assert.deepEqual([waived.kind, waived.shop, waived.paise], ['refund', 'fuel surcharge waiver', 450]);
+const mandate = one('a@sbicard.com', 'Transaction of Rs.1,131.00 at MADE INSURER against E-mandate (SiHub ID - AbCdEF12345) registered by you at merchant has been debited to your SBI Credit Card ending 1111 on 30-08-26.');
+assert.deepEqual([mandate.kind, mandate.paise, mandate.shop, mandate.ref], ['out', 113100, 'MADE INSURER', null], 'the mandate\u2019s number is the same every month, so it is not the payment\u2019s');
+assert.equal(one('emandates@sbicard.com', 'Your e-Mandate set at merchant with SBI Credit Card ending 1111 has been registered. Merchant: Made Insurer e-Mandate Limit Amount (INR): 1133.00 Also, please note that you have authorised debit of INR. 2.00 from your account towards the first Trxn. against this e-Mandate.', 'Registration Success: e-Mandate').is, 'skip', 'its alert comes separately');
+console.log(`Reader: ${T.length} emails, ${counted} payments read, ${asked} asked about, 0 wrong. All checks passed.`);

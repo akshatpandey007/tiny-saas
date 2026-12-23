@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="version" content="__VERSION__">
+<meta name="files" content="reader.js">
 <script src="update.js" defer></script>
 <meta name="apple-mobile-web-app-title" content="Tiny apps">
 <meta name="theme-color" content="#141517">
@@ -95,7 +96,20 @@ p{margin:0}
 #again{margin-top:14px}
 .month{display:flex;align-items:center;justify-content:space-between;flex:1}
 .month h2{font-size:17px}
-#msum{font-size:36px;line-height:1.2;font-weight:650;letter-spacing:-.03em;text-align:center;margin:6px 0 10px}
+#msum{font-size:36px;line-height:1.2;font-weight:650;letter-spacing:-.03em;text-align:center;margin:14px 0 10px}
+.pick{display:flex;gap:6px;margin-top:14px}
+.pick button{flex:1 1 auto;min-height:44px;padding:0 4px;border:0;border-radius:999px;background:var(--fill);font-size:15px}
+.pick [aria-pressed=true],#sources [aria-pressed=true]{background:var(--ink);color:var(--card);font-weight:600}
+#dates{display:flex;gap:10px;margin-top:12px}
+#dates label{flex:1;font-size:14px;color:var(--mute)}
+#dates input{-webkit-appearance:none;appearance:none;display:block;margin-top:4px;padding:0 12px;text-align:left}
+#sources{display:flex;gap:6px;margin:10px -16px 0;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+#sources::-webkit-scrollbar{display:none}
+#sources button{flex:none;display:flex;align-items:center;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--fill);font-size:15px}
+#sources .badge{color:inherit}
+#facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:0 0 12px;padding:14px 16px;border-radius:20px;background:var(--fill)}
+#facts dt{color:var(--mute);font-size:14px}
+#facts dd{margin:0;font-weight:600}
 #cats button{display:grid;grid-template-columns:1fr auto;gap:5px 12px;width:100%;min-height:52px;padding:8px 10px;border:0;border-radius:18px;background:none;text-align:left}
 #cats button[aria-pressed=true]{background:var(--fill);font-weight:600}
 #cats i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--ink);justify-self:start;min-width:5px}
@@ -107,10 +121,11 @@ p{margin:0}
 .rows button:focus-visible{outline-offset:-3px}
 .rows button+button{border-top:1px solid var(--line)}
 .rows b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.badge{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:14px;font-weight:400;white-space:nowrap}
+.badge{position:relative;display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:14px;font-weight:400;white-space:nowrap}
 .badge i{flex:none;width:26px;height:26px;border-radius:50%}
 .badge i svg{width:100%;height:100%}
 .badge .logo{background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1)}
+.badge .letter{display:grid;place-items:center;color:#111113;font-size:13px;font-weight:650;font-style:normal}
 .badge .kind{background:var(--dot);color:var(--ink)}
 .badge .kind svg{stroke-width:2.2}
 /* Each circle tucks behind the one before it, with a thin gap cut out so the two stay apart on any background. */
@@ -156,6 +171,7 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 </section>
 <section id="app" hidden>
   <button class="w hero" type="button" id="hero"><small>Spent this month</small><span id="sum"></span><span id="bars" aria-hidden="true"></span></button>
+  <div class="pick" id="pick" role="group" aria-label="See payments of"></div>
   <div id="tiles"></div>
   <div id="cards" role="group" aria-label="Bank cards and accounts"></div>
   <button class="wide primary" type="button" id="again" hidden>Check for new payments</button>
@@ -166,8 +182,12 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 </main>
 
 <dialog id="mdlg" aria-labelledby="mname">
-  <div class="top"><div class="month" style="padding:0"><button class="i" type="button" id="prev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="mname"></h2><button class="i" type="button" id="next" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div><button class="i close" style="margin:0" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="top"><div class="month" style="padding:0"><button class="i" type="button" id="prev" aria-label="Before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="mname"></h2><button class="i" type="button" id="next" aria-label="After"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div><button class="i close" style="margin:0" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="pick" id="periods" role="group" aria-label="Period"></div>
+  <div id="dates" hidden><label>From<input type="date" id="from"></label><label>To<input type="date" id="to"></label></div>
+  <div id="sources" role="group" aria-label="Card or account"></div>
   <p id="msum"></p>
+  <dl id="facts" hidden></dl>
   <div id="cats" role="group" aria-label="Categories"></div>
   <div id="days"></div>
 </dialog>
@@ -185,7 +205,7 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
   <div id="accts"></div>
   <p class="mute" id="ssay" role="alert" style="color:var(--bad)"></p>
   <button class="wide primary" type="button" id="add">Add Gmail</button>
-  <div id="missbox" hidden><p class="lbl">Payment emails I couldn't read</p><ul id="missed"></ul></div>
+  <div id="missbox" hidden><p class="lbl">Emails to check: maybe a payment, not counted</p><ul id="missed"></ul></div>
   <p class="lbl">Claude</p>
   <p class="mute">Copies your payments, without card numbers, to a private Google Sheet. Claude can open it to sort what's left and add notes.</p>
   <div class="acct" id="sheetrow" hidden><div id="sheetwho"></div><button type="button" id="sheetoff">Stop</button></div>
@@ -194,100 +214,40 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
   <button class="wide" type="button" id="erase">Erase everything on this device</button>
   <a class="all" href="./">All apps</a>
 </dialog>
+<script src="reader.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 // ---------- Reading an alert ----------
-// Raise this when a rule below is added or fixed: emails that couldn't be read before are then tried again.
-const READER = 1;
-const AMT = '([\\d,]+(?:\\.\\d+)?)', CUR = '(₹|Rs\\.?|INR|[A-Z]{3})', TIME = '(\\d{1,2}:\\d\\d(?::\\d\\d)?(?: ?[AP]M)?)';
-const rule = (text, keys, more) => ({ re: new RegExp(text.replaceAll('AMT', AMT).replaceAll('CUR', CUR).replaceAll('TIME', TIME)), keys: keys.split(' '), ...more });
-// One entry per bank: who the alert comes from, and the sentences it uses. The keys name the brackets, in order.
-const BANKS = [
-  { from: 'credit_cards@icici.bank.in', card: 'ICICI card', rules: [
-    rule('Credit Card XX(\\d{4}) has been used for a transaction of CUR ?AMT on (\\w{3} \\d{1,2}, \\d{4}) at TIME\\. Info: (.+?)\\. The Available', 'last cur amt day time shop')] },
-  { from: 'hsbc@hsbc.bank.in', card: 'HSBC card', rules: [
-    rule('Credit Card xx(\\d{4}) was used for a transaction of CUR ?AMT at (.+?) on (\\d\\d/\\d\\d/\\d\\d)\\.', 'last cur amt shop day')] },
-  { from: 'alerts@axis.bank.in', card: 'Axis card', rules: [
-    rule('Transaction Amount: CUR ?AMT Merchant Name: (.+?) Axis Bank Credit Card No\\. XX(\\d{4}) Date & Time: (\\d\\d-\\d\\d-\\d{4}), TIME', 'cur amt shop last day time')] },
-  { from: 'alerts@hdfcbank.bank.in', card: 'HDFC card', rules: [
-    rule('CUR ?AMT has been debited from your HDFC Bank (?:RuPay )?Credit Card ending (\\d{4}) towards (.+?) on (\\d{1,2} \\w{3}, \\d{4}) at TIME', 'cur amt last shop day time')] },
-  { from: 'onlinesbicard@sbicard.com', card: 'SBI card', rules: [
-    rule('CUR ?AMT spent on your SBI Credit Card ending (?:with )?(\\d{4}) at (.+?) on (\\d\\d/\\d\\d/\\d\\d)', 'cur amt last shop day'),
-    rule('successfully processed on your SBI Credit Card XX ending with (\\d{4})\\..*? Amount: CUR ?AMT Merchant: (.+?) SiHub ID: .*?Ref\\. No\\.: (\\d+) Date: (\\d\\d-\\w{3}-\\d{4}) Time: TIME', 'last cur amt shop ref day time')] },
-  { from: 'scapiacards@federalbank.co.in', card: 'Scapia card', rules: [
-    rule('Your payment on (\\d\\d-\\d\\d-\\d{4}) at TIME using your Scapia .*?ending in (\\d{4}) has been successfully processed\\. Amount CUR ?AMT Merchant (.+?) Not you\\?', 'day time last cur amt shop'),
-    rule('on your Scapia .*?ending in (\\d{4}) has been reversed\\. Amount CUR ?AMT Merchant (.+?) Need help', 'last cur amt shop', { back: true })] },
-  { from: 'cbsalerts.sbi@alerts.sbi.bank.in', card: 'SBI account', rules: [
-    rule('A/C X*(\\d+) has a debit by (.+?) of CUR ?AMT on (\\d\\d/\\d\\d/\\d\\d)', 'last shop cur amt day'),
-    rule('A/C X*(\\d+) has a credit by (.+?) of CUR ?AMT on (\\d\\d/\\d\\d/\\d\\d)', 'last shop cur amt day', { income: true })] },
-  { from: 'alerts@dcb.bank.in', card: 'DCB account', rules: [
-    rule('Account Number X*(\\d{4}) was debited with CUR ?AMT on (\\d\\d-\\d\\d-\\d{4}) TIME IST at (.+?) ?\\. Available Bal', 'last cur amt day time shop'),
-    rule('account number X*(\\d{4}) is credited by CUR ?AMT on (\\d\\d-\\d\\d-\\d{4}) TIME IST on account of (.+?) ?\\. Available Bal', 'last cur amt day time shop', { income: true })] },
-];
-// Says a payment happened. If such an email matches no rule, it is listed in settings instead of being lost.
-const PAID = /has been debited|was debited|spent on your|used for a transaction|Transaction Amount:|has a debit|successfully processed|has been reversed|is credited|has a credit/i;
-const NOT_PAID = /declined|will be debited|One Time Password|\bOTP to\b/i;
-
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// reader.js understands the words of an email. This turns what it found into a payment to keep.
+// Raise this when the reader gets better: every email is then read once more, and nothing is added twice.
+const READER = 2;
 const two = n => String(n).padStart(2, '0');
-// Any of the banks' date styles, as 2026-12-31. Day comes before month, except in "Dec 31, 2026".
-function isoDay(s) {
-  const word = s.match(/[a-z]{3}/i), n = s.match(/\d+/g).map(Number);
-  const m = word ? MONTHS.indexOf(word[0].toLowerCase()) + 1 : n[1], y = n.at(-1);
-  if (m < 1 || m > 12 || n[0] < 1 || n[0] > 31) return null;
-  return `${y < 100 ? 2000 + y : y}-${two(m)}-${two(n[0])}`;
-}
-function clock(s) {
-  let [h, m, sec = 0] = s.match(/\d+/g).map(Number);
-  if (/PM/.test(s) && h < 12) h += 12;
-  if (/AM/.test(s) && h === 12) h = 0;
-  return `${two(h)}:${two(m)}:${two(sec)}`;
-}
 // Banks write Indian time. Kept as text, so it doesn't shift when the phone is in another country.
 const india = ms => new Date(ms + 5.5 * 36e5).toISOString().slice(0, 19);
 
-// mail: { id, account, from, text, got }. Returns a payment, 'unread' for one it can't make out, or null.
-function readAlert(mail) {
-  const bank = BANKS.find(b => b.from === mail.from);
-  if (!bank) return null;
-  const text = mail.text.replace(/[*|]/g, m => m === '|' ? ' ' : '').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ');
-  if (NOT_PAID.test(text)) return null;
-  for (const r of bank.rules) {
-    const hit = text.match(r.re);
-    if (!hit) continue;
-    const g = Object.fromEntries(r.keys.map((k, i) => [k, hit[i + 1].trim()]));
-    const paise = Math.round(parseFloat(g.amt.replaceAll(',', '')) * 100), day = g.day ? isoDay(g.day) : india(mail.got).slice(0, 10);
-    if (!(paise > 0) || !day) return 'unread';
-    const last = g.last.slice(-4), cur = /^(₹|Rs\.?|INR)$/.test(g.cur) ? 'INR' : g.cur;
-    let shop = g.shop, ref = g.ref;
-    // DCB: "VS/634013433401/18:58:18/SHOP NAME/CITY"
-    const part = shop.split('/');
-    if (part.length > 3 && /^\d{9,}$/.test(part[1])) { ref = part[1]; shop = part.slice(2).find(p => /[a-z]{2}/i.test(p)) || shop; }
-    const time = g.time ? clock(g.time) : null, exact = !!g.time && /:\d\d:\d\d/.test(g.time);
-    // The same payment always gets the same id, so reading it twice can't add it twice. The bank's reference is
-    // best, then the exact second. Without either, only the same email counts as the same payment: two ₹20 teas
-    // on one day are both real. An email keeps its Message-ID when Gmail forwards it to another account by a filter.
-    const id = ref ? `${bank.card} ${last} ref ${ref}` : exact ? [bank.card, last, cur, paise, day, time, shop].join(' ') : `mail ${mail.mid || mail.account + ' ' + mail.id}`;
-    return { id, day, time, exact: !!(ref || exact), got: mail.got, paise: r.back || r.income ? -paise : paise, income: !!r.income, cur, raw: shop, from: `${bank.card} ${last}` };
-  }
-  return PAID.test(text) ? 'unread' : null;
+// mail: { id, account, mid, from, subject, text, got }. Returns { pay }, { ask: why } or nothing.
+function readMail(mail) {
+  const g = Reader.read(mail);
+  if (g.is !== 'payment') return g.is === 'ask' ? { ask: g.why } : null;
+  const { day, time, ref, cur } = g, from = [g.bank, g.src, g.last].filter(Boolean).join(' '), bill = g.kind === 'card bill';
+  const raw = g.shop || (bill ? 'Card bill' : g.kind === 'in' ? 'Money in' : 'No name given');
+  // The same payment always gets the same id, so reading it twice can't add it twice. The bank's reference is best,
+  // then the exact second. Without either, only the same email counts as the same payment: two ₹20 teas on one day
+  // are both real. An email keeps its Message-ID when Gmail forwards it to another account by a filter.
+  const id = ref ? `${from} ref ${ref}` : g.exact ? [from, cur, g.paise, day, time, g.shop].join(' ') : `mail ${mail.mid || mail.account + ' ' + mail.id}`;
+  // Money that comes back or in is negative. So is a bill's payment as its card sees it; the account it left from sees it as money out.
+  const back = g.kind === 'in' || g.kind === 'refund' || (bill && g.src === 'card');
+  return { pay: { id, day, time, exact: !!(ref || g.exact), got: mail.got, paise: back ? -g.paise : g.paise, income: g.kind === 'in', cur, raw, from, sender: mail.from, ...(ref && { ref }), ...(bill && { bill }) } };
 }
 
-// The bank only says "NACH" for a SIP. Groww's reminder two days before has the fund, amount, day and account.
-// A copy forwarded by hand comes from the owner's address, so it is known by its subject.
-const GROWW = 'noreply@groww.in';
-function readSip(mail) {
-  const fwd = /^\s*(fwd?|fw):/i.test(mail.subject), g = (mail.from === GROWW || fwd) && mail.text.replace(/[*|]/g, ' ').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ')
-    .match(/SCHEME NAME (.+?) SIP AMOUNT (?:₹|Rs\.?|INR) ?([\d,.]+) DUE DATE (\d{1,2} \w{3}\W{0,2}\d{2,4}) .*?ACCOUNT NO\. ?[\dX]*(\d{4})\b/i);
-  const day = g && isoDay(g[3]);
-  return day ? { mid: mail.mid || mail.id, name: g[1], paise: Math.round(parseFloat(g[2].replaceAll(',', '')) * 100), day, last: g[4], ...(fwd && { fwd }) } : null;
-}
+// The bank only says "NACH" for a SIP. The fund's name comes from Groww's reminders, read by an earlier version of the
+// app and kept on this device. The app no longer reads Groww's emails.
 const isAuto = p => /^(NACH|ACH|ECS)$/i.test(p.raw) && !p.income;
 // Gives each automatic debit its SIP: same account and amount, taken on the due day or up to 5 days later (holidays).
-// Groww skips some reminders, so the nearest month that has them is used. Each SIP is used once a month.
+// The nearest month that has reminders is used. Each SIP is used once a month.
 function nameSips(list, sips) {
   const once = [...new Map(sips.map(s => [s.mid, s])).values()].sort((a, b) => (a.day + a.name).localeCompare(b.day + b.name)), used = new Set();
   const far = (a, b) => Math.abs(new Date(a.slice(0, 7) + '-01') - new Date(b.slice(0, 7) + '-01'));
@@ -344,27 +304,31 @@ const KINDS = { card: 'M3 6h18v12H3zM3 10.500h18', account: 'M3.500 9.500 12 4l8
 // The app a payment went through, when the bank's text names it. Most card alerts don't.
 const APPS = [[/phone ?pe/i, 'PhonePe'], [/google ?pay|\bg ?pay\b/i, 'Google Pay'], [/paytm/i, 'Paytm']];
 const appOf = p => APPS.find(a => a[0].test(p.raw))?.[1];
-const refOf = p => p.id.startsWith(p.from + ' ref ') ? p.id.slice(p.from.length + 5) : '';
+const refOf = p => p.ref || (p.id.startsWith(p.from + ' ref ') ? p.id.slice(p.from.length + 5) : '');
 // "HDFC card 3333" as overlapping circles (bank, card or account, app) and the last digits. The words stay for VoiceOver.
+// A bank without a logo here gets its first letter, and its name before the digits.
 function badge(from, app) {
-  const [, bank, kind, last] = from.match(/^(.+) (card|account) (\d+)$/), box = el('span', null, 'badge'), ns = 'http://www.w3.org/2000/svg';
+  const [, bank, kind, last] = from.match(/^(.+) (card|account)(?: (\d+))?$/), box = el('span', null, 'badge'), ns = 'http://www.w3.org/2000/svg';
   const draw = (frame, cls, parts) => {
     const dot = el('i', null, cls), svg = document.createElementNS(ns, 'svg');
     dot.setAttribute('aria-hidden', 'true'); svg.setAttribute('viewBox', frame); dot.append(svg);
     for (const [fill, d] of parts) { const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); if (fill) { path.setAttribute('fill', fill); path.setAttribute('fill-rule', 'evenodd'); path.setAttribute('stroke', 'none'); } svg.append(path); }
     return dot;
   };
-  const logo = name => draw(LOGOS[name][0], 'logo', LOGOS[name].slice(1)), digits = el('span', last); digits.setAttribute('aria-hidden', 'true');
+  const logo = name => { if (LOGOS[name]) return draw(LOGOS[name][0], 'logo', LOGOS[name].slice(1)); const dot = el('i', name[0], 'logo letter'); dot.setAttribute('aria-hidden', 'true'); return dot; };
+  const digits = el('span', LOGOS[bank] && last ? last : [bank, last].filter(Boolean).join(' ')); digits.setAttribute('aria-hidden', 'true');
   box.append(logo(bank), draw('-6 -6 36 36', 'kind', [[null, KINDS[kind]]]), ...(app ? [logo(app)] : []), digits, el('span', from + (app ? ', ' + app : ''), 'sr'));
   return box;
 }
 function shopOf(t) {
   if (t.income) return { name: 'Money in', key: 'money in', cat: ASIDE };
+  // Paying a card's bill is not spending: what was bought with the card is counted already.
+  if (t.bill) return { name: 'Card bill paid', key: 'card bill paid', cat: ASIDE };
   // The owner's automatic debits are SIPs. One that Groww's email confirms is money moved, not spent. Any other could
   // still be something else, so each amount is sorted once by hand.
   if (isAuto(t)) return { name: 'SIP', key: `auto ${t.from} ${t.paise}`, cat: t.sip ? ASIDE : UNSURE };
   const known = SHOPS.find(s => s[0].test(t.raw));
-  const name = known?.[1] || t.raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|UPI)[*-]/i, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
+  const name = known?.[1] || t.raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|PTM|PHP|UPI)[* -]/, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
     .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim() || t.raw;
   return { name, key: name.toLowerCase(), cat: known?.[2] || UNSURE };
 }
@@ -380,15 +344,29 @@ const db = () => dbp ??= (() => {
 const store = async (name, mode) => (await db()).transaction(name, mode).objectStore(name);
 const load = async key => done((await store('kv')).get(key));
 const save = async (key, value) => done((await store('kv', 'readwrite')).put(value, key));
+// Payments kept by an earlier reader, for the emails read again. The reader may name a shop differently now, which
+// can change the id, so they are also known by card, amount, day and time.
+const likeness = p => [p.from, p.paise, p.cur, p.day, p.time].join();
 // The payment and "this email is read" are written together or not at all.
-async function keepMail(mail, found, sip) {
-  const t = (await db()).transaction(['pay', 'seen'], 'readwrite'), pay = t.objectStore('pay');
+async function keepMail(mail, found, before) {
+  const t = (await db()).transaction(['pay', 'seen'], 'readwrite'), pay = t.objectStore('pay'), p = found?.pay;
   const over = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
-  if (found && found !== 'unread') {
-    const old = pay.get(found.id);
-    old.onsuccess = () => { if (!old.result) pay.put(found); };   // already there: keep it, with any change made by hand
-  }
-  t.objectStore('seen').put({ id: `${mail.account} ${mail.id}`, ...(found === 'unread' && { unread: READER, subject: mail.subject, got: mail.got }), ...(sip && { sip }) });
+  // Already there: keep it, with any change made by hand, and only add what the earlier reader didn't write down.
+  // `as` is what the new reader would call it, so a copy of the same email in another account is recognised too.
+  const known = old => {
+    if (old.id !== p.id) before.set('as ' + p.id, []);
+    if (!old.sender) pay.put({ ...old, sender: p.sender, ...(old.id !== p.id && { as: p.id }), ...(p.ref && { ref: p.ref }), ...(p.bill && { bill: p.bill }) });
+  };
+  const find = (id, then) => { pay.get(id).onsuccess = e => then(e.target.result); };
+  if (p && !before.has('as ' + p.id)) find(p.id, old => find('mail ' + (mail.mid || mail.account + ' ' + mail.id), byMail => {
+    if (old && old.paise === p.paise && old.day === p.day) return known(old);
+    const alike = !old && (byMail || (p.exact && p.time && before.get(likeness(p))?.shift()));
+    if (alike) return known(alike);
+    // A reversal can carry the reference of the payment it reverses. It is a second entry.
+    if (old) p.id += ` ${p.day} ${p.paise}`;
+    find(p.id, there => { if (!there) pay.put(p); });
+  }));
+  t.objectStore('seen').put({ id: `${mail.account} ${mail.id}`, v: READER, ...(found?.ask && { ask: found.ask, subject: mail.subject, got: mail.got, mid: mail.mid }) });
   await over;
 }
 
@@ -552,6 +530,10 @@ async function syncOnce() {
 let soon;
 function syncSoon() { clearTimeout(soon); if (sheet) soon = setTimeout(async () => { await syncing; const trouble = await sync(); if (trouble) status(trouble, true); }, 1500); }
 
+// Every bank's address, the two card companies that use others, and HDFC's old one. Not the banks' advert addresses:
+// they fill most of a year's mail and have never carried a payment.
+const FROM = 'from:{bank.in fin.in sbicard.com federalbank.co.in alerts@hdfcbank.net}';
+const ADVERTS = '-from:{offers@sbicard.com offers.sbicard.com mailers.hdfcbank.bank.in information@hdfcbank.bank.in informationservices.hsbc.bank.in}';
 let busy = false;
 async function check() {
   if (busy) return;
@@ -559,24 +541,25 @@ async function check() {
   let problem = '';
   try {
     for (const a of accounts.filter(fresh)) {
-      const ids = [], q = `{${BANKS.map(b => 'from:' + b.from).join(' ')} subject:"SIP: Instalment due"} after:${since} -subject:statement -subject:OTP`;
+      const ids = [], q = `${FROM} ${ADVERTS} after:${since} -subject:statement -subject:OTP`;
       for (let page = ''; page != null;) {
         const r = await gmail(a, 'messages?' + new URLSearchParams({ q, maxResults: 500, ...(page && { pageToken: page }) }));
         ids.push(...(r.messages || []).map(m => m.id)); page = r.nextPageToken;
       }
       const seen = new Map((await done((await store('seen')).getAll())).map(s => [s.id, s]));
-      const todo = ids.filter(id => { const s = seen.get(`${a.email} ${id}`); return !s || s.unread < READER; });
+      const todo = ids.filter(id => !(seen.get(`${a.email} ${id}`)?.v >= READER)), before = new Map();
+      for (const p of await done((await store('pay')).getAll())) if (p.as) before.set('as ' + p.as, []); else if (!p.sender) { const k = likeness(p); before.has(k) ? before.get(k).push(p) : before.set(k, [p]); }
       let n = 0;
       for (let i = 0; i < todo.length; i += 8) {
         status(`Reading ${n} of ${todo.length} emails`);
         await Promise.all(todo.slice(i, i + 8).map(async id => {
           const m = await gmail(a, `messages/${id}?format=full`), head = name => m.payload.headers.find(h => h.name.toLowerCase() === name)?.value || '';
           const mail = { id, account: a.email, mid: head('message-id').trim(), subject: head('subject'), from: (head('from').match(/<([^>]+)>\s*$/)?.[1] || head('from')).trim().toLowerCase(), got: Number(m.internalDate) };
-          const texts = bodyOf(m.payload), found = texts.map(text => readAlert({ ...mail, text }));
-          await keepMail(mail, found.find(f => f && f !== 'unread') || found.find(Boolean), texts.map(text => readSip({ ...mail, text })).find(Boolean));
+          const found = Reader.trusted(mail.from) ? bodyOf(m.payload).map(text => readMail({ ...mail, text })) : [];
+          await keepMail(mail, found.find(f => f?.pay) || found.find(Boolean), before);
           n++;
         }));
-        if (i % 40 === 32) await show();
+        if (i % 80 === 72) await show();
       }
     }
     if (accounts.length && accounts.every(fresh)) await save('checked', checked = Date.now());
@@ -591,9 +574,39 @@ async function check() {
 const money = (paise, cur = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency: cur, minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(paise / 100);
 const round = paise => money(Math.round(paise / 100) * 100);   // for the home screen; the list shows every paisa
 const dayName = (iso, o) => new Date(iso + 'T12:00:00').toLocaleDateString('en-IN', o);
-const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
+const today = () => india(Date.now()).slice(0, 10), thisMonth = () => today().slice(0, 7);   // days are Indian days, as in the banks' emails
 const step = (m, by) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + by); return `${d.getFullYear()}-${two(d.getMonth() + 1)}`; };
-let pays = [], month = thisMonth(), only = null, card = null, open = null;   // only: one category, card: one bank card
+const later = (iso, days) => new Date(Date.parse(iso) + days * 864e5).toISOString().slice(0, 10);
+// The same day some months later, or that month's last day: 31 Jan and one month is 28 Feb.
+const months = (iso, by) => { const m = step(iso.slice(0, 7), by), last = later(step(m, 1) + '-01', -1); return m + '-' + (iso.slice(8) > last.slice(8) ? last.slice(8) : iso.slice(8)); };
+const PERIODS = ['Today', 'Week', 'Month', 'Year', 'Dates'];
+// The first and last day of the period that holds this day. Weeks start on Monday.
+function around(kind, day) {
+  if (kind === 'Week') { const start = later(day, -((new Date(day).getUTCDay() + 6) % 7)); return [start, later(start, 6)]; }
+  if (kind === 'Month') return [day.slice(0, 7) + '-01', later(step(day.slice(0, 7), 1) + '-01', -1)];
+  if (kind === 'Year') return [day.slice(0, 4) + '-01-01', day.slice(0, 4) + '-12-31'];
+  return [day, day];
+}
+// One period back or on. Dates that are a whole month long, like a card statement's, move by a month.
+function moved(by) {
+  if (period === 'Dates') {
+    const end = later(to, 1);
+    if (months(from, 1) === end) return [months(from, by), later(months(end, by), -1)];
+    const long = Math.round((Date.parse(end) - Date.parse(from)) / 864e5) * by;
+    return [later(from, long), later(to, long)];
+  }
+  return around(period, by < 0 ? later(from, -1) : later(to, 1));
+}
+function periodName() {
+  const y = from.slice(0, 4) !== to.slice(0, 4) || from.slice(0, 4) !== today().slice(0, 4), short = { day: 'numeric', month: 'short', ...(y && { year: '2-digit' }) };
+  if (period === 'Month') return dayName(from, { month: 'long', year: 'numeric' });
+  if (period === 'Year') return from.slice(0, 4);
+  if (from === to) return from === today() ? 'Today' : from === later(today(), -1) ? 'Yesterday' : dayName(from, { weekday: 'short', ...short });
+  return `${dayName(from, short)} \u2013 ${dayName(to, short)}`;
+}
+const LONG = 200;   // rows shown before "Show more"
+// The list shows one period, from its first day to its last. only: one category, card: one bank card.
+let pays = [], period = 'Month', [from, to] = around('Month', today()), only = null, card = null, open = null, most = LONG;
 
 function status(text, bad) {
   $('status').classList.toggle('bad', !!text && !!bad);
@@ -611,6 +624,12 @@ async function show() {
   nameSips(all, (await done((await store('seen')).getAll())).flatMap(s => s.sip || []));
   pays = all.map(p => { const s = shopOf(p); return { ...p, name: s.name, key: s.key, cat: p.one || rules[s.key] || (s.cat === UNSURE && learned[s.key]) || s.cat, unknown: s.cat === UNSURE && !rules[s.key], byClaude: !!p.one || (!rules[s.key] && s.cat === UNSURE && !!learned[s.key]), note: p.note ?? '' }; })
     .sort((a, b) => a.day === b.day ? (b.time || india(b.got).slice(11)).localeCompare(a.time || india(a.got).slice(11)) : b.day.localeCompare(a.day));
+  // One payment, two emails from two addresses of the bank: keep the one with the exact time.
+  const alike = new Map();
+  for (const p of pays) { const k = [p.from, p.paise, p.cur, p.day].join(); alike.has(k) ? alike.get(k).push(p) : alike.set(k, [p]); }
+  const spare = new Set();
+  for (const some of alike.values()) for (const a of some) if (!a.exact) { const b = some.find(b => b.exact && !spare.has(b) && Reader.same(a, b)); if (b) { spare.add(a); spare.add(b); } }
+  pays = pays.filter(p => p.exact || !spare.has(p));
   // A bank that gives no time may send two emails for one payment. Point it out and let the owner decide.
   const near = new Map();
   for (const p of pays) if (!p.exact && !p.out && !p.sip) {
@@ -621,15 +640,15 @@ async function show() {
   draw();
 }
 function home() {
-  const now = thisMonth(), today = india(Date.now()).slice(0, 10), sums = new Map(), perDay = Array(today.startsWith(now) ? Number(today.slice(8)) : new Date().getDate()).fill(0);
+  const now = thisMonth(), sums = new Map(), perDay = Array(Number(today().slice(8))).fill(0);
   for (const p of pays) if (p.day.startsWith(now) && counts(p)) {
     sums.set(p.cat, (sums.get(p.cat) || 0) + p.paise);
     const d = Number(p.day.slice(8)) - 1; if (d < perDay.length) perDay[d] += p.paise;
   }
   $('hmonth').textContent = dayName(now + '-15', { month: 'long' });
   $('sum').textContent = round([...sums.values()].reduce((a, b) => a + b, 0));
-  const most = Math.max(1, ...perDay);
-  $('bars').replaceChildren(...perDay.map(v => { const b = el('i'); b.style.height = Math.max(0, v / most * 100) + '%'; return b; }));
+  const tall = Math.max(1, ...perDay);
+  $('bars').replaceChildren(...perDay.map(v => { const b = el('i'); b.style.height = Math.max(0, v / tall * 100) + '%'; return b; }));
   // What isn't sorted yet comes first, so the total is never a mystery. Then the two biggest categories.
   const top = [...sums].filter(([c, v]) => c !== UNSURE && v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2);
   if (sums.get(UNSURE)) top.unshift([UNSURE, sums.get(UNSURE)]);
@@ -637,14 +656,14 @@ function home() {
   $('tiles').replaceChildren(...top.map(([cat, v]) => {
     const b = el('button', null, cat === UNSURE ? 'w tile sort' : 'w tile'), words = el('span');
     b.type = 'button'; words.append(el('small', cat), el('b', round(v))); b.append(icon(cat), words);
-    b.onclick = () => openMonth(cat);
+    b.onclick = () => openList({ cat });
     return b;
   }));
   const mine = pays.filter(p => p.day.startsWith(now)), cards = new Map();
   for (const p of mine) cards.set(p.from, (cards.get(p.from) || 0) + (counts(p) ? p.paise : 0));
   $('cards').hidden = !cards.size;
-  $('cards').replaceChildren(...[...cards].sort((a, b) => b[1] - a[1]).map(([from, v]) => {
-    const b = el('button', null, 'w'); b.type = 'button'; b.append(badge(from), el('b', round(v))); b.onclick = () => openMonth(null, from);
+  $('cards').replaceChildren(...[...cards].sort((a, b) => b[1] - a[1]).map(([source, v]) => {
+    const b = el('button', null, 'w'); b.type = 'button'; b.append(badge(source), el('b', round(v))); b.onclick = () => openList({ source });
     return b;
   }));
   $('latest').replaceChildren(...byDay(mine));
@@ -668,37 +687,73 @@ function row(p) {
   b.onclick = () => detail(p);
   return b;
 }
-function openMonth(cat, from, m = thisMonth()) { month = m; only = cat || null; card = from || null; draw(); $('mdlg').showModal(); $('mdlg').scrollTop = 0; }
+// The buttons for a period. The home screen and the list both have them.
+const periodChips = (on, pick) => PERIODS.map(name => { const b = el('button', name); b.type = 'button'; if (on) b.setAttribute('aria-pressed', name === on); b.onclick = () => pick(name); return b; });
+// Dates starts from what is on the screen, so there is something to change.
+function choose(name) { if (name !== 'Dates') [from, to] = around(name, today()); period = name; most = LONG; draw(); }
+function setDates(a, b) { [from, to] = [a, b]; most = LONG; draw(); }
+function openList({ cat, source, name = 'Month' } = {}) { only = cat || null; card = source || null; choose(name); $('mdlg').showModal(); $('mdlg').scrollTop = 0; $('sources').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' }); }
 function draw() {
   const any = accounts.length || pays.length;
   $('welcome').hidden = !!any; $('app').hidden = !any; $('refresh').hidden = !accounts.length;
   if (!any) return;
   home();
-  const mine = pays.filter(p => p.day.startsWith(month) && (!only || p.cat === only) && (!card || p.from === card)), sums = new Map();
+  $('periods').replaceChildren(...periodChips(period, choose));
+  $('dates').hidden = period !== 'Dates';
+  if ($('from').value !== from) $('from').value = from;
+  if ($('to').value !== to) $('to').value = to;
+  // Every card and account there is, the most used first, so an old one can be looked up too.
+  const uses = new Map();
+  for (const p of pays) uses.set(p.from, (uses.get(p.from) || 0) + 1);
+  const sources = [...uses].sort((a, b) => b[1] - a[1]).map(x => x[0]), at = $('sources').scrollLeft;
+  $('sources').replaceChildren(...[null, ...sources].map(source => {
+    const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', source === card);
+    b.append(source ? badge(source) : 'All cards');
+    b.onclick = () => { card = source; most = LONG; draw(); };
+    return b;
+  }));
+  $('sources').scrollLeft = at;
+
+  const inside = pays.filter(p => p.day >= from && p.day <= to && (!card || p.from === card)), mine = inside.filter(p => !only || p.cat === only), sums = new Map();
   for (const p of mine) if (counts(p)) sums.set(p.cat, (sums.get(p.cat) || 0) + p.paise);
-  $('mname').textContent = dayName(month + '-15', { month: 'long', year: 'numeric' });
-  $('next').disabled = month >= thisMonth();
-  $('prev').disabled = !pays.some(p => p.day < month);
+  $('mname').textContent = periodName();
+  $('next').disabled = to >= today();
+  $('prev').disabled = !pays.some(p => p.day < from);
   $('msum').textContent = money([...sums.values()].reduce((a, b) => a + b, 0));
 
-  // Looking at one card or category: its payments come straight away, with a way back to everything.
+  // One card or account: the same figures a statement has, to compare. They hold everything on it, spending or not.
+  const all = inside.filter(p => !p.out && p.cur === 'INR'), sum = test => money(Math.abs(all.filter(test).reduce((s, p) => s + p.paise, 0))), other = inside.filter(p => p.cur !== 'INR' && !p.out).length;
+  const facts = !card || only ? [] : / card\b/.test(card)
+    ? [['Purchases', sum(p => p.paise > 0)], ['Refunds', sum(p => p.paise < 0 && !p.bill)], ['Bill paid', sum(p => p.paise < 0 && p.bill)]]
+    : [['Money out', sum(p => p.paise > 0)], ['Money in', sum(p => p.paise < 0)]];
+  if (facts.length) facts.push(['Payments', inside.length + (other ? ` (${other} not in \u20b9)` : '')]);
+  $('facts').hidden = !facts.length;
+  $('facts').replaceChildren(...facts.map(([name, value]) => { const d = el('div'); d.append(el('dt', name), el('dd', value)); return d; }));
+
+  // Looking at one category: its payments come straight away, with a way back to everything.
   const rank = [...sums].sort((a, b) => b[1] - a[1]), top = Math.max(1, rank[0]?.[1] || 1);
-  if (only || card) {
+  if (only) {
     const b = el('button', null, 'one');
     b.type = 'button'; b.setAttribute('aria-pressed', true);
-    b.append(card ? badge(card) : el('span', only), el('span', 'Show all'));
-    b.onclick = () => { only = card = null; draw(); };
+    b.append(el('span', only), el('span', 'Show all'));
+    b.onclick = () => { only = null; draw(); };
     $('cats').replaceChildren(b);
   } else $('cats').replaceChildren(...rank.map(([cat, sum]) => {
     const b = el('button'), bar = el('i');
     b.type = 'button';
     bar.style.width = Math.max(0, sum / top * 100) + '%';
     b.append(el('span', cat), el('span', money(sum)), bar);
-    b.onclick = () => { only = cat; draw(); $('mdlg').scrollTop = 0; };
+    b.onclick = () => { only = cat; most = LONG; draw(); $('mdlg').scrollTop = 0; };
     return b;
   }));
-  $('days').replaceChildren(...byDay(mine));
-  if (!mine.length) $('days').append(el('p', busy ? '' : only === UNSURE ? 'Everything is sorted.' : 'No payments found this month.', 'mute none'));
+  // A year can hold a thousand payments. Whole days are shown until there are enough, then a button for the rest.
+  let end = most;
+  while (end < mine.length && mine[end].day === mine[end - 1].day) end++;
+  $('days').replaceChildren(...byDay(mine.slice(0, end)));
+  if (end < mine.length) { const b = el('button', `Show more (${mine.length - end})`, 'wide'); b.type = 'button'; b.style.marginTop = '18px'; b.onclick = () => { most = end + LONG; draw(); }; $('days').append(b); }
+  if (!mine.length) $('days').append(el('p', busy ? '' : only === UNSURE ? 'Everything is sorted.' : 'No payments found.', 'mute none'));
+  const first = india(since * 1000).slice(0, 10);
+  if (from < first) $('days').append(el('p', `Emails are read from ${dayName(first, { day: 'numeric', month: 'long', year: 'numeric' })}.`, 'mute none'));
 }
 
 function detail(p) {
@@ -707,7 +762,7 @@ function detail(p) {
   $('dsum').textContent = (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur);
   $('dinfo').textContent = [dayName(p.day, { day: 'numeric', month: 'long', year: 'numeric' }) + (p.time ? ', ' + p.time.slice(0, 5) : ''), p.from, appOf(p) && 'Paid through ' + appOf(p), p.raw !== p.name && !p.income && p.raw,
     p.twice && 'The bank sent two emails for this amount. If you paid once, leave one out.', p.byClaude && 'Sorted by Claude', p.cur !== 'INR' && 'Not in the total: the bank gave no rupee amount.'].filter(Boolean).join(' · ');
-  $('dsip').textContent = isAuto(p) ? p.sip || 'Fund not known yet. Its name comes from Groww\'s emails.' : '';
+  $('dsip').textContent = isAuto(p) ? p.sip || 'Fund not known. The bank only says NACH.' : '';
   $('dref').textContent = refOf(p) && 'Transaction ID ' + refOf(p);
   $('dlbl').textContent = p.key.startsWith('auto ') ? 'Category for this debit every time' : `Category for everything from ${p.name}`;
   $('dlbl').hidden = $('dcats').hidden = p.income;
@@ -749,9 +804,9 @@ async function settings(note) {
   $('sheetrow').hidden = !sheet; $('sheeton').hidden = !!sheet && !!accounts.find(a => a.email === sheet.email)?.canSheet; $('sheetopen').hidden = !sheet?.id;
   if (sheet) $('sheetwho').replaceChildren(SHEET_NAME, el('small', sheet.email));
   if (sheet?.id) $('sheetopen').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheet.id)}`;
-  const missed = (await done((await store('seen')).getAll())).filter(s => s.unread);
+  const missed = [...new Map((await done((await store('seen')).getAll())).filter(s => s.ask).map(s => [s.mid || s.id, s])).values()].sort((a, b) => b.got - a.got);   // once, also when it is in two accounts
   $('missbox').hidden = !missed.length;
-  $('missed').replaceChildren(...missed.map(s => el('li', `${s.subject}, ${dayName(india(s.got).slice(0, 10), { day: 'numeric', month: 'short' })}`)));
+  $('missed').replaceChildren(...missed.map(s => el('li', `${s.subject}, ${dayName(india(s.got).slice(0, 10), { day: 'numeric', month: 'short' })}: ${s.ask}`)));
   if (!$('sdlg').open) $('sdlg').showModal();
 }
 $('settings').onclick = () => settings();
@@ -765,22 +820,27 @@ $('erase').onclick = async () => {
   await new Promise(r => { const q = indexedDB.deleteDatabase('expenses'); q.onsuccess = q.onerror = q.onblocked = r; });
   location.reload();
 };
-$('hero').onclick = () => openMonth();
-$('older').onclick = () => openMonth(null, null, step(thisMonth(), -1));
+$('hero').onclick = () => openList();
+$('older').onclick = () => { openList(); [from, to] = moved(-1); draw(); };
+$('pick').replaceChildren(...periodChips(null, name => openList({ name })));
+// A first day after the last one, or the other way round: the other date follows, a month away, like a statement's.
+$('from').onchange = () => { const day = $('from').value; if (day) setDates(day, to < day ? later(months(day, 1), -1) : to); };
+$('to').onchange = () => { const day = $('to').value; if (day) setDates(from > day ? months(later(day, 1), -1) : from, day); };
 $('theme').onclick = () => flipTheme();
 for (const d of document.querySelectorAll('dialog')) {
   d.querySelector('.close').onclick = () => d.close();
   d.onclick = e => { if (e.target === d && e.clientY < d.getBoundingClientRect().top) d.close(); };   // tap above the sheet
 }
-$('prev').onclick = () => { month = step(month, -1); draw(); };
-$('next').onclick = () => { month = step(month, 1); draw(); };
+$('prev').onclick = () => { [from, to] = moved(-1); most = LONG; draw(); };
+$('next').onclick = () => { [from, to] = moved(1); most = LONG; draw(); };
 $('refresh').onclick = $('again').onclick = () => { if (busy) return; const old = accounts.find(a => !fresh(a)); if (old) signIn(old.email, true); else check(); };
 
 (async () => {
   [accounts, rules, since, checked, sheet, base, learned] = await Promise.all(['accounts', 'rules', 'since', 'checked', 'sheet', 'base', 'learned'].map(load));
   accounts ??= []; rules ??= {}; sheet ??= null; base ??= {}; learned ??= {}; checked ??= 0;
-  // Starts with this month and the two before it, and stays there, so old months never disappear.
-  if (!since) await save('since', since = Math.floor(new Date(step(thisMonth(), -2) + '-01T00:00:00+05:30') / 1000));
+  // Starts a year back, at the first of that month, and stays there, so old months never disappear.
+  const year = Math.floor(new Date(step(thisMonth(), -12) + '-01T00:00:00+05:30') / 1000);
+  if (!since || since > year) await save('since', since = since ? Math.min(since, year) : year);
   const problem = await signedIn();
   await show(); status(problem, true);
   if (problem && !accounts.length) settings(problem);

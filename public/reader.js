@@ -1,8 +1,7 @@
-'use strict';
 // Reads a payment out of any bank's email. It knows no bank and no layout, only the words banks use around a number.
 //
 // read(mail) always answers one of three things, and always says why:
-//   { is: 'payment', kind, cur, paise, src, last, day, time, shop, ref }
+//   { is: 'payment', kind, cur, paise, bank, src, last, day, time, exact, shop, ref }   exact: the bank gave the second
 //   { is: 'ask',  why }   looks like a payment, but something is unclear: show it to the owner, don't count it
 //   { is: 'skip', why }   not a finished payment
 //
@@ -13,12 +12,22 @@
 //   4. Is the payment finished?                  blocked()
 //   5. Money out, money in, refund or card bill? kindOf()
 //   6. Card or account, date, time, shop, ID.    source(), dayOf(), timeOf(), shopOf(), refOf()
+const Reader = (() => {
+'use strict';
 
 // ---------- 1. Who sent it ----------
-// Only banks can get .bank.in, and only finance companies .fin.in. The last two are the owner's cards that use neither.
+// Only banks can get .bank.in, and only finance companies .fin.in. The next two are the owner's cards that use neither.
+// HDFC sent its alerts from the .net address until March 2026. Its other .net mail is adverts, so only that one counts.
 // The $ matters: "bank.in.evil.com" ends in evil.com. The [@.] matters: "evilbank.in" is not "bank.in".
-const TRUSTED = /[@.](?:bank\.in|fin\.in|sbicard\.com|federalbank\.co\.in)$/i;
+const TRUSTED = /[@.](?:bank\.in|fin\.in|sbicard\.com|federalbank\.co\.in)$|^alerts@hdfcbank\.net$/i;
 const trusted = from => TRUSTED.test(from.trim());
+// The bank's name, from the address: "alerts@hdfcbank.bank.in" is HDFC. Unknown banks get theirs from the same place.
+const NAMES = { icici: 'ICICI', hsbc: 'HSBC', hdfc: 'HDFC', sbi: 'SBI', sbicard: 'SBI', dcb: 'DCB', idfcfirst: 'IDFC First', idbi: 'IDBI', indusind: 'IndusInd', bankofbaroda: 'Bank of Baroda', bankofindia: 'Bank of India' };
+function bankOf(from, text) {
+  const word = from.trim().toLowerCase().replace(/\.(?:bank\.in|fin\.in|co\.in|com|net)$/, '').split(/[@.]/).pop().replace(/(?<=.)bank$/, '');
+  if (word === 'federal' && /scapia/i.test(from + text)) return 'Scapia';   // Federal Bank runs the Scapia card
+  return NAMES[word] || (word.length < 4 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1));
+}
 
 // ---------- 2. Plain text ----------
 const plain = text => text
@@ -39,7 +48,8 @@ function sentences(text) {
   return list;
 }
 // Advice, warnings and adverts. They say "failed", "OTP" or "refund" about payments in general, not about this one.
-const GENERAL = /\b(?:(?:if|in case|any|never|do not|don't|please|may|might|queries|tips?|exclusive|offer|convert|to report|to know|unauthori[sz]ed|eligible|you can|pay just)\b|spend (?=₹|rs|inr))/i;
+// "May" counts only before such a verb: alone it is the month.
+const GENERAL = /\b(?:(?:if|in case|any|never|do not|don't|please|may (?:be|not|have|also|still|apply|take|call|write|contact|visit|vary|result|incur|attract|cause|lead|need)|might|queries|tips?|exclusive|offer|convert|to report|to know|unauthori[sz]ed|eligible|you can|pay just)\b|spend (?=₹|rs|inr))/i;
 
 // ---------- 3. The amount ----------
 const RUPEE = '₹|Rs[.:]?|INR';
@@ -142,14 +152,14 @@ function timeOf(text, top, own) {
   let h = +t.m[1];
   if (/pm/i.test(t.m[4]) && h < 12) h += 12;
   if (/am/i.test(t.m[4]) && h === 12) h = 0;
-  return `${two(h)}:${t.m[2]}:${t.m[3] || '00'}`;
+  return { time: `${two(h)}:${t.m[2]}:${t.m[3] || '00'}`, exact: !!t.m[3] };
 }
 
 // Some banks pack it all together: "UPI/P2M/624288990011/SHOP" or "VS/624288990011/18:30:00/SHOP/CITY".
 const PACKED = /\b[A-Z]{2,5}(?:\/[A-Z\d]{2,4})?\/(\d{9,})(?:\/\d\d:\d\d:\d\d)?(?:\/([^\/]*?[A-Za-z]{2}[^\/]*?)(?=\/|\.? (?:Avail|Avl|Not|If|Bal)|\.?$))?/;
 // Where a shop's name stops.
 const STOP = new RegExp([
-  ' (?:on|dated|at) (?=\\d|[A-Z][a-z]{2} \\d)', ' on (?:card|your)\\b', ' by (?:UPI|IMPS|NEFT|RTGS|card)\\b', ' (?:for|of) (?:₹|Rs|INR)', ' from (?:your|a\\/c|account)\\b',
+  ' (?:on|dated|at) (?=\\d|[A-Z][a-z]{2} \\d)', ' on (?:card|your)\\b', ' by (?:UPI|IMPS|NEFT|RTGS|card)\\b', ' (?:for|of) (?:₹|Rs|INR)', ' from (?:your|a\\/c|account)\\b', ' against (?:your|E-?mandate|mandate)\\b',
   '(?<=[a-z\\d)]|[A-Z]{2})(?<!\\b(?:Dr|Mr|Ms|Mrs|St))[.;](?= |$)', ' - ', '[(]',
   ' (?:Date|Time|UPI|Ref|Refno|Reference|UTR|RRN|UMRN|Info|Available|Avl|Your|Not you|Need help|If you|If not|SiHub|Txn|Trxn|with|via|using|through|successful|has been|has a|is|was|for payment|Axis Bank|To|Auth|Location|City)\\b',
 ].join('|').replace('a\\/c', '[Aa]\\/[Cc]'));
@@ -161,7 +171,9 @@ function shopOf(text, top, kind) {
   const add = (m, points, label) => {
     const from = m.index + m[0].length, rest = text.slice(from, from + 90), stop = rest.search(STOP);
     const name = rest.slice(0, stop < 0 ? 40 : stop).replace(/^[\s:.,-]+|[\s:.,-]+$/g, '');
-    if (!/[A-Za-z]{2}/.test(name) || NOT_A_SHOP.test(name)) return;
+    const the = /^THE [A-Z]{2}/.test(name) || (label && /^The [A-Z]/.test(name));   // "The Made Cafe" is a shop, "the bank" isn't
+    if (!/[A-Za-z]{2}/.test(name) || (!the && NOT_A_SHOP.test(name))) return;
+    if (label && !/[:.-]/.test(m[0]) && /^[a-z][^@]*$/.test(name)) return;   // "at merchant has been debited": a sentence, not a label
     if (!label && /^(?:[a-z]+ |\d|more\b)/.test(name)) return;    // "to inform you that", "at 11:20": ordinary words, not a name
     list.push({ name, points: points - Math.abs(from - top.at) / 60 });
   };
@@ -174,7 +186,7 @@ function shopOf(text, top, kind) {
 function refOf(text, top, own) {
   const packed = text.match(PACKED);
   if (packed) return packed[1];
-  return nearest([...text.matchAll(/\b(?:ref(?:erence|no)?|utr|rrn|umrn|upi(?= ?:)|(?:trxn|txn|transaction)\.? ?(?:id|ref))\b(?:erence)?[. ]*(?:no|number|id)?[.:# ]*(?:is )?([A-Z]{0,6}\d[A-Z\d]{5,})\b/gi)].map(m => ({ at: m.index, ref: m[1] })), top, own)?.ref || null;
+  return nearest([...text.matchAll(/\b(?:ref(?:erence|no)?|utr|rrn|upi(?= ?:)|(?:trxn|txn|transaction)\.? ?(?:id|ref))\b(?:erence)?[. ]*(?:no|number|id)?[.:# ]*(?:is )?([A-Z]{0,6}\d[A-Z\d]{5,})\b/gi)].map(m => ({ at: m.index, ref: m[1] })), top, own)?.ref || null;
 }
 
 // ---------- All together ----------
@@ -203,20 +215,25 @@ function read(mail) {
   if (rival && top.points - rival.points < 2) return ask('two possible amounts', value);
 
   let kind = kindOf(top, src?.kind === 'card' || /credit card|card bill/i.test(own.text));
-  const shop = shopOf(text, top, kind);
+  // A fee given back, or cashback, lowers what is owed like a refund does. It isn't the owner paying the bill.
+  const gift = kind === 'card bill' && own.text.match(/\b(?:(?!an? |the )[a-z]+ ){0,2}waiver\b|\bcashback\b/i)?.[0];
+  if (gift) kind = 'refund';
+  const shop = gift || shopOf(text, top, kind);
   if (kind === 'out' && CARD_BILL.test(shop || '')) kind = 'card bill';
   if (!src && kind !== 'card bill') return ask('no card or account', value);
+  const when = timeOf(text, top, own);
   return {
-    is: 'payment', kind, ...value, src: src?.kind || 'card', last: src?.last || null,
-    day: dayOf(text, top, own, mail.got) || india(mail.got).toISOString().slice(0, 10), time: timeOf(text, top, own),
+    is: 'payment', kind, ...value, bank: bankOf(mail.from, text), src: src?.kind || 'card', last: src?.last || null,
+    day: dayOf(text, top, own, mail.got) || india(mail.got).toISOString().slice(0, 10), time: when?.time || null, exact: !!when?.exact,
     shop: kind === 'card bill' ? null : shop, ref: refOf(text, top, own),
   };
 }
 
-// A bank can send two emails about one payment, from two of its addresses. Same bank, card, amount, kind and day but a
-// different sender: one payment. Two emails from the same address are two payments: two ₹20 teas on one day are both real.
-function same(a, b) {
-  const bank = mail => mail.from.toLowerCase().split('@')[1].split('.').slice(-3).join('.');
-  return !!a.last && ['last', 'paise', 'cur', 'kind', 'day'].every(k => a[k] === b[k]) && bank(a.mail) === bank(b.mail) && a.mail.from !== b.mail.from;
-}
-module.exports = { read, same, trusted, plain, sentences };
+// A bank can send two emails about one payment, from two of its addresses. Same card, amount, kind and day, but a
+// different sender: one payment, if the shop's name fits. Two emails from one address are two payments: two ₹20 teas
+// on one day are both real.
+const start = shop => (shop || '').toLowerCase().replace(/[^a-z\d]/g, '').slice(0, 5);
+const same = (a, b) => ['from', 'paise', 'cur', 'day'].every(k => a[k] === b[k]) && !!a.sender && !!b.sender && a.sender !== b.sender && start(a.raw) === start(b.raw);
+return { read, same, trusted, plain, sentences, bankOf };
+})();
+if (typeof module !== 'undefined') module.exports = Reader;

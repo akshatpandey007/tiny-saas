@@ -43,7 +43,9 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
 (async () => {
   const browser = await chromium.launch(), problems = [], reads = [], asked = [];
   let pick = 'one@example.com', deny = false, stale = '';
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', serviceWorkers: 'block' });
+  const queries = [], open = async () => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', serviceWorkers: 'block' }); await google(c); return c; };
+  // Google sign-in and Gmail, for one browser.
+  const google = async ctx => {
   await ctx.route('https://accounts.google.com/**', r => {
     const q = new URL(r.request().url()).searchParams; asked.push(q);
     const who = q.get('login_hint') || pick;
@@ -58,10 +60,13 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
     if (url.pathname.endsWith('/profile')) return json({ emailAddress: who });
     const id = url.pathname.match(/messages\/(\w+)$/)?.[1];
     if (id) { reads.push(id); return json(boxes[who].find(m => m.id === id)); }
+    queries.push(url.searchParams.get('q'));
     // Two pages, so the paging is used.
     const all = boxes[who].map(m => ({ id: m.id })), second = url.searchParams.has('pageToken');
     json(second ? { messages: all.slice(5) } : { messages: all.slice(0, 5), nextPageToken: 'more' });
   });
+  };
+  const ctx = await open();
   // Google Sheets and Drive, with one sheet kept here. `sheet.rows` is what Claude would see and change.
   const sheet = { made: 0, rows: null, help: '', writes: 0 };
   await ctx.route(/https:\/\/(sheets|www)\.googleapis\.com\/(v4|drive)/, r => {
@@ -126,7 +131,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   assert.equal(await page.locator('#cards button').count(), 8);
   assert(await page.isHidden('#older'));
   // Every bank the app reads has a logo, and cards look different from accounts.
-  assert.deepEqual(await page.evaluate(() => BANKS.filter(b => !LOGOS[b.card.split(' ')[0]] || !KINDS[b.card.split(' ')[1]])), []);
+  assert.deepEqual(await page.evaluate(() => pays.filter(p => !LOGOS[p.from.split(' ')[0]] || !KINDS[p.from.split(' ')[1]])), []);
   assert.equal(await page.locator('#latest .badge .logo').count(), await page.locator('#latest .rows button').count());
   await shot('2-home');
   if (SHOTS) { await page.setViewportSize({ width: 390, height: 2000 }); await shot('2-home-all'); await page.setViewportSize({ width: 390, height: 844 }); }
@@ -179,7 +184,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await row('Tea with a friend').waitFor();
 
   // A category belongs to the shop, and stays.
-  await row('SIP').click(); assert.match(await page.textContent('#dsip'), /not known yet/); await shot('3-payment');
+  await row('SIP').click(); assert.match(await page.textContent('#dsip'), /Fund not known/); await shot('3-payment');
   await page.locator('#dcats').getByText('Not spending').click();
   await totalIs((sum - 2500));
   await row('Corner Tea').first().click(); await page.locator('#dcats').getByText('Groceries', { exact: true }).click();
@@ -256,23 +261,22 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await page.click('#start'); await idle(); await page.click('#settings'); await page.click('#sheeton'); await until(() => asked.at(-1).get('scope').includes('drive.file')); await idle();
   await row('Dinner').waitFor({ state: 'attached' });
   assert.equal(sheet.made, 1); assert.equal(sheet.rows.length, rows);
-  // SIPs: the bank says only NACH, Groww's email has the name. A month without reminders uses the nearest one that has them.
+  // SIPs: the bank says only NACH. Reminders read by an earlier version have the name. A month without reminders uses the nearest one that has them.
   const sip = await page.evaluate(() => {
-    const mail = (mid, fund, amt, due, acct = '10000006666') => readSip({ mid, from: 'noreply@groww.in', text: `| Upcoming SIP instalment | SCHEME NAME | ${fund} | | SIP AMOUNT | ₹${amt} | | DUE DATE | ${due} | | BANK | STATE BANK | | BANK ACCOUNT NO. | ${acct} | For smooth investment` });
+    const mail = (mid, name, paise, day) => ({ mid, name, paise, day, last: '6666' });
     const pay = (day, paise, got, from = 'SBI account 6666') => ({ raw: 'NACH', from, day, paise, got });
-    const sips = [mail('a', 'Sample Flexi Cap Fund Direct Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('c', 'Sample Small Cap Fund Direct Growth', '3,000.00', "07 Dec'26")];
+    const sips = [mail('a', 'Sample Flexi Cap Fund Direct Growth', 500000, '2026-12-14'), mail('b', 'Made Up Index Direct Plan Growth', 500000, '2026-12-14'), mail('b', 'Made Up Index Direct Plan Growth', 500000, '2026-12-14'), mail('c', 'Sample Small Cap Fund Direct Growth', 300000, '2026-12-07')];
     const list = [pay('2026-12-14', 500000, 1), pay('2026-12-14', 500000, 2), pay('2026-12-14', 500000, 3), pay('2026-12-08', 300000, 1), pay('2026-12-20', 300000, 1), pay('2026-12-07', 300000, 1, 'SBI account 1234'), pay('2026-11-16', 500000, 1), pay('2026-11-16', 500000, 2)];
     nameSips(list, sips);
-    return { sip: sips[0], names: list.map(p => p.sip || ''), name: shopOf(list[2]).name, cats: [shopOf(list[0]).cat, shopOf(list[2]).cat], other: readSip({ from: 'someone@example.com', subject: 'Hello', text: '' }),
+    return { names: list.map(p => p.sip || ''), name: shopOf(list[2]).name, cats: [shopOf(list[0]).cat, shopOf(list[2]).cat],
       copies: (() => { const q = [pay('2026-12-14', 500000, 1), pay('2026-12-14', 500000, 2)]; nameSips(q, [...sips, { ...sips[0], mid: 'f', fwd: true }, { ...sips[1], mid: 'g', fwd: true }]); return q.map(p => p.sip); })() };
   });
-  assert.deepEqual(sip.sip, { mid: 'a', name: 'Sample Flexi Cap Fund Direct Growth', paise: 500000, day: '2026-12-14', last: '6666' }); assert.equal(sip.other, null);
   const [flexi, index] = ['Sample Flexi Cap Fund Direct Growth', 'Made Up Index Direct Plan Growth'];
   assert.deepEqual(sip.names, [index, flexi, '', 'Sample Small Cap Fund Direct Growth', '', '', index, flexi]); assert.equal(sip.name, 'SIP');
   assert.deepEqual(sip.copies, [index, flexi], 'an original and its forwarded copy are one SIP');
   assert.deepEqual(sip.cats, ['Not spending', 'To sort']);
-  // And from the mailbox to the screen, kept after the mailbox is removed.
-  boxes['two@example.com'].push(mail(['one@example.com', 'Fwd: SIP: Instalment due in 2 days', `<p>---------- Forwarded message ---------</p><td>SCHEME NAME</td><td>Sample Flexi Cap Fund Direct Growth</td><td>SIP AMOUNT</td><td>₹2,500.00</td><td>DUE DATE</td><td>01 ${MON}'${yy}</td><td>BANK</td><td>STATE BANK</td><td>BANK ACCOUNT NO.</td><td>10000006666</td><td>For smooth investment</td>`, at(1)], 'sip1'));
+  // And on the screen, from a reminder that is still on the device. New ones are not read: Groww is not a bank.
+  await page.evaluate(async day => { await done((await store('seen', 'readwrite')).put({ id: 'two@example.com old', sip: { mid: 'sip1', name: 'Sample Flexi Cap Fund Direct Growth', paise: 250000, day, last: '6666', fwd: true } })); }, `${Y}-${MM}-01`);
   boxes['two@example.com'].push(mail(ONE.at(-1), 'nach2'));
   const named = () => page.waitForFunction(() => pays.some(p => p.sip));
   await page.click('#refresh'); await named(); await idle();
@@ -292,6 +296,97 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await page.locator('#cards button', { hasText: 'HDFC card' }).click(); await page.click('#prev');
   assert.equal(await page.locator('#days .rows button').count(), 1);
   await page.click('#next'); assert.equal(await page.locator('#days .rows button').count(), 3);
+
+  // ---------- A phone with payments from an earlier version, on Wednesday 23 December 2026 ----------
+  // The year before is read, every email once more, and what is already there stays as the owner left it.
+  const hd = (amt, shop, day, t = '12:00:00', from = 'alerts@hdfcbank.bank.in') => { const [y, m, d] = day.split('-'); return [from, 'Card alert', `Rs. ${amt} has been debited from your HDFC Bank Credit Card ending 3333 towards ${shop} on ${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]}, ${y} at ${t}.`, Date.parse(`${day}T${t}+05:30`), 'text/plain']; };
+  const on = (day, h = '12:00:00') => Date.parse(`${day}T${h}+05:30`);
+  const YEAR = [
+    hd('100.00', 'RSP*MADE CAFE', '2026-12-23', '09:00:01'), hd('200.00', 'MADE BOOKS', '2026-12-21'), hd('400.00', 'MADE BOOKS', '2026-12-20'), hd('800.00', 'MADE BOOKS', '2026-12-15'), hd('1600.00', 'MADE BOOKS', '2026-11-16'),
+    hd('3200.00', 'MADE BOOKS', '2026-11-15'), hd('6400.00', 'MADE BOOKS', '2026-05-10'), hd('12800.00', 'MADE BOOKS', '2025-12-03', '12:00:00', 'alerts@hdfcbank.net'),
+    ['alerts@hdfcbank.bank.in', 'Refund', 'Refund of Rs. 50.00 from MADE BOOKS has been credited to your HDFC Bank Credit Card ending 3333 on 01-12-2026.', on('2026-12-01'), 'text/plain'],
+    ['alerts@hdfcbank.bank.in', 'Payment received', 'We have received payment of Rs. 3,000.00 towards your HDFC Bank Credit Card ending 3333 on 02-12-2026.', on('2026-12-02'), 'text/plain'],
+    // One payment, told by two addresses. A payment and its reversal with the same reference. A bank without a logo.
+    ['credit_cards@icici.bank.in', 'Transaction alert', 'Your ICICI Bank Credit Card XX1111 has been used for a transaction of INR 299.00 on Dec 03, 2026 at 12:39:35. Info: STREAMTV COM. The Available Credit Limit on your card is INR 9,000.00.', on('2026-12-03'), 'text/plain'],
+    ['cards@icici.bank.in', 'Transaction Success notification', 'We have successfully processed your payment of INR 299.00 towards Streamtv, with Standing Instruction XAbC, on 03/12/2026, through your ICICI Bank Credit Card 1111.', on('2026-12-03', '12:30:00'), 'text/plain'],
+    ['alerts@dcb.bank.in', 'Debit', 'Your DCB Account Number ***4444 was debited with INR 70.00 on 04-12-2026 10:00:00 AM IST at VS/634000000009/10:00:00/MADE TAXI/SOME CITY . Available Bal is INR 5000.00', on('2026-12-04'), 'text/plain'],
+    ['alerts@dcb.bank.in', 'Reversal', 'Your DCB Account Number ***4444 was credited with INR 70.00 on 04-12-2026 10:09:00 AM IST towards reversal VS/634000000009/10:09:00/MADE TAXI/SOME CITY . Available Bal is INR 5070.00', on('2026-12-04'), 'text/plain'],
+    ['alerts@kotak.bank.in', 'Debit', 'Rs.45.00 has been sent from your Kotak Bank A/c XX1212 to MADE TEA on 04-12-26. UPI Ref 624212345678.', on('2026-12-04'), 'text/plain'],
+    hsbc('INR 20.00', 'CORNER TEA', 1, 9, 0).map((v, i) => i === 2 ? 'Your HSBC Credit Card xx2222 was used for a transaction of INR 20.00 at CORNER TEA on 05/12/26. Available limit: INR 90,000.00' : i === 3 ? on('2026-12-05') : v),
+    hsbc('INR 20.00', 'CORNER TEA', 1, 9, 0).map((v, i) => i === 2 ? 'Your HSBC Credit Card xx2222 was used for a transaction of INR 20.00 at CORNER TEA on 05/12/26. Available limit: INR 90,000.00' : i === 3 ? on('2026-12-05', '18:00:00') : v),
+  ];
+  boxes['year@example.com'] = YEAR.map((m, i) => mail(m, 'y' + i));
+  boxes['copy@example.com'] = [0, 1, 12].map(i => ({ ...boxes['year@example.com'][i], id: 'c' + i }));   // the same emails, sent on by a filter
+  stale = ''; deny = false; queries.length = 0;
+  const phone = await open(), p2 = await phone.newPage();
+  p2.setDefaultTimeout(8000); p2.on('pageerror', e => problems.push(String(e))); p2.on('console', m => m.type() === 'error' && problems.push(m.text()));
+  await p2.clock.setFixedTime(new Date('2026-12-23T10:00:00+05:30'));
+  await p2.goto(BASE + '/expenses');
+  await p2.evaluate(async () => {
+    const put = async (name, list) => { const s = await store(name, 'readwrite'); for (const x of list) await done(s.put(x)); };
+    const old = { got: 1, income: false, cur: 'INR' };
+    await put('pay', [
+      { ...old, id: 'HDFC card 3333 INR 10000 2026-12-23 09:00:01 RSPMADE CAFE', day: '2026-12-23', time: '09:00:01', exact: true, paise: 10000, raw: 'RSPMADE CAFE', from: 'HDFC card 3333', note: 'With a friend' },
+      { ...old, id: 'mail <y15@bank.example>', day: '2026-12-05', time: null, exact: false, paise: 2000, raw: 'CORNER TEA', from: 'HSBC card 2222', out: true },
+    ]);
+    await put('seen', [{ id: 'year@example.com y0' }, { id: 'year@example.com y15' }]);
+    await save('since', new Date('2026-10-01T00:00:00+05:30') / 1000);
+  });
+  await p2.reload();
+  const ready = () => p2.waitForFunction(() => !busy && /^Checked/.test(document.getElementById('status').textContent));
+  pick = 'year@example.com'; await p2.click('#hero'); await p2.locator('#mdlg .close').click();
+  await p2.click('#settings'); await p2.click('#add'); await ready();
+  pick = 'copy@example.com'; await p2.click('#settings'); await p2.click('#add'); await ready();
+  assert.match(queries[0], new RegExp(`from:\\{bank\\.in fin\\.in .*alerts@hdfcbank\\.net\\}.* after:${Date.parse('2025-12-01T00:00:00+05:30') / 1000} `));
+  assert.match(queries[0], /-from:\{offers@sbicard\.com/); assert(!/groww/i.test(queries.join()));
+  const kept = await p2.evaluate(() => pays.map(p => [p.from, p.paise / 100, p.day, p.note, !!p.out].join('|')));
+  assert.equal(kept.length, 16, 'two copies and one email about the same payment add nothing:\n' + kept.join('\n'));
+  assert.equal(kept.filter(k => k === 'HDFC card 3333|100|2026-12-23|With a friend|false').length, 1);
+  assert.deepEqual(kept.filter(k => k.startsWith('HSBC')).sort(), ['HSBC card 2222|20|2026-12-05||false', 'HSBC card 2222|20|2026-12-05||true']);
+  assert.deepEqual(kept.filter(k => k.startsWith('DCB')).map(k => k.split('|')[1]).sort(), ['-70', '70']);
+  assert.equal(kept.filter(k => k.startsWith('ICICI')).length, 1);
+  assert.equal(await p2.evaluate(() => pays.find(p => p.from.startsWith('ICICI')).time), '12:39:35');
+
+  // Every period, from the home screen and in the list.
+  const list2 = () => p2.locator('#days .rows button').count(), sum2 = async () => +(await p2.textContent('#msum')).replace(/[^\d.]/g, ''), name2 = () => p2.textContent('#mname');
+  const chip = name => p2.locator('#periods button', { hasText: name }).click(), shot2 = async name => { if (SHOTS) { await p2.waitForTimeout(300); await p2.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+  await p2.locator('#pick button', { hasText: 'Week' }).click();
+  assert.deepEqual([await name2(), await list2(), await sum2()], ['21 Dec \u2013 27 Dec', 2, 300], 'a week starts on Monday');
+  assert(await p2.isDisabled('#next'));
+  await p2.click('#prev'); assert.deepEqual([await name2(), await list2(), await sum2()], ['14 Dec \u2013 20 Dec', 2, 1200]);
+  await chip('Today'); assert.deepEqual([await name2(), await list2(), await sum2()], ['Today', 1, 100]);
+  await p2.click('#prev'); assert.deepEqual([await name2(), await list2()], ['Yesterday', 0]); assert.match(await p2.textContent('#days'), /No payments found/);
+  await chip('Month'); assert.equal(await name2(), 'December 2026');
+  await chip('Year'); assert.equal(await name2(), '2026'); await shot2('12-year');
+  await p2.click('#prev'); assert.deepEqual([await name2(), await list2(), await sum2()], ['2025', 1, 12800]); assert.match(await p2.textContent('#days'), /Emails are read from 1 December 2025/);
+
+  // One card between two dates, like its statement: 16 November to 15 December. The arrows go to the next statement.
+  const card2 = name => p2.locator('#sources button', { hasText: name }).click(), facts = async () => (await p2.locator('#facts div').allTextContents()).join(' ');
+  await chip('Month'); await card2('HDFC card 3333'); await chip('Dates');
+  assert.deepEqual([await p2.inputValue('#from'), await p2.inputValue('#to')], ['2026-12-01', '2026-12-31']);
+  await p2.fill('#from', '2026-11-16'); await p2.fill('#to', '2026-12-15');
+  assert.equal(await name2(), '16 Nov \u2013 15 Dec');
+  assert.equal(await facts(), 'Purchases₹2,400 Refunds₹50 Bill paid₹3,000 Payments4');
+  assert.equal(await sum2(), 2350, 'paying the bill is not spending'); await shot2('13-dates');
+  await p2.click('#prev'); assert.deepEqual([await p2.inputValue('#from'), await p2.inputValue('#to'), await sum2()], ['2026-10-16', '2026-11-15', 3200]);
+  await p2.click('#next'); assert.equal(await p2.inputValue('#to'), '2026-12-15');
+  // A first day after the last one takes the last one along.
+  await p2.fill('#from', '2026-12-16'); assert.equal(await p2.inputValue('#to'), '2027-01-15');
+  await p2.fill('#to', '2026-05-15'); assert.deepEqual([await p2.inputValue('#from'), await sum2()], ['2026-04-16', 6400]);
+  await card2('DCB account 4444'); await chip('Month'); assert.equal(await facts(), 'Money out₹70 Money in₹70 Payments2');
+  await card2('Kotak account 1212'); assert.equal(await p2.locator('#days .letter').textContent(), 'K'); assert.equal(await facts(), 'Money out₹45 Money in₹0 Payments1');
+  await p2.locator('#cats button').first().click(); assert(await p2.isHidden('#facts'), 'a category is not a statement');
+  // Everything still fits a phone.
+  assert(await p2.evaluate(() => { const d = document.getElementById('mdlg'); return d.scrollWidth <= d.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
+  assert.deepEqual(await p2.evaluate(() => [...document.querySelectorAll('#mdlg button, #mdlg input')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.id + b.textContent + b.getBoundingClientRect().height)), []);
+  // A long year is shown in parts.
+  await p2.evaluate(async () => { const s = await store('pay', 'readwrite'), p = pays.find(p => p.from.startsWith('Kotak')); for (let i = 0; i < 450; i++) s.put({ ...p, id: 'many ' + i, day: later('2026-03-01', i % 90) }); await done(s.get('x')); await show(); });
+  await card2('All cards'); await p2.locator('#cats').getByText('Show all').click(); await chip('Year');
+  const some = await list2(); assert(some >= 200 && some < 230, String(some));
+  await p2.getByText(/^Show more/).click(); await p2.getByText(/^Show more/).click();
+  assert.equal(await list2(), 465); assert.equal(await p2.getByText(/^Show more/).count(), 0);
+  // Month ends: 31 January and one month is 28 February.
+  assert.deepEqual(await p2.evaluate(() => [months('2026-01-31', 1), months('2026-12-16', 1), months('2024-01-30', 1), around('Month', '2026-02-10')[1], around('Week', '2026-12-27')[0]]), ['2026-02-28', '2027-01-16', '2024-02-29', '2026-02-28', '2026-12-21']);
   assert.deepEqual(problems, []);
   await browser.close();
   console.log('Expenses: all checks passed');

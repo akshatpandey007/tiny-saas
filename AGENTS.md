@@ -41,10 +41,12 @@ This repository and its site are public. Never commit private data: no emails, n
 | `public/pdf.html` | The PDF app: page, styles and logic |
 | `public/engine.js` | Its background worker: qpdf, compression, writing changed text and signatures |
 | `public/expenses.html` | The expenses app: reads bank alert emails, sorts them, and shares them with Claude through a Google Sheet |
+| `public/reader.js` | Finds the payment in any bank's email by its words. Raise `READER` in `expenses.html` when it changes, so emails are read again |
 | `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
 | `test/site.cjs` | Home page, offline use, and that apps stay independent |
 | `test/pdf.cjs` | The PDF app from start to finish, in a real browser |
 | `test/expenses.cjs` | The expenses app, with made-up emails and a pretend Gmail and Google Sheets |
+| `test/reader.cjs` | The email reader, with made-up emails from many banks, in every month. Runs without a browser or server |
 | `test/pdf-edit.cjs` | Text styles, handwriting, images and photographed signatures |
 
 ## Before you say it's done
