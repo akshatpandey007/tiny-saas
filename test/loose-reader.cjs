@@ -81,19 +81,109 @@ const T = [
 ['alerts@sbi.bank.in','Verify','Never share OTP. SBI never asks for card details of XX5252 by phone.',null],
 ['alerts@axis.bank.in','Offer','Shop for Rs 3,000 at MYNTRA with your card ending 6262 & save Rs 300.',null],
 ['alerts@federal.bank.in','Declined','Txn of INR 5,600 on credit card 9393 at MAKEMYTRIP was not completed.',null],
+  // Fifth set
+['alerts@hsbc.bank.in','Card','You have made a payment of INR 2,750.00 with HSBC Credit Card xx1717 at NYKAA on 30/08/26. Available limit INR 9,000.00',['out',2750,'1717','NYKAA',null]],
+['alerts@kotak.bank.in','Debit','Rs 1,234.50 has been debited from account XX1122 on 30-08-2026 for payment to TATA POWER. If you did not do this, call 18002740110 immediately.',['out',1234.5,'1122','TATA POWER',null]],
+['alerts@axis.bank.in','NEFT','INR 40,000.00 has been debited from A/c no. XX8181 on 30-08-2026 at 09:30:11 IST. Info: NEFT/AXN624200/LANDLORD.',['out',40000,'8181',null,null]],
+['alerts@icici.bank.in','Card refund','Dear Customer, refund of INR 1,999.00 from AMAZON has been credited to your ICICI Bank Credit Card XX1818 on 30-Aug-26.',['refund',1999,'1818','AMAZON',null]],
+['alerts@sbi.bank.in','Alert','Dear Customer, Your A/C XXXXX5252 has a credit by Transfer of Rs 1,500.00 on 30/08/26. Avl Bal Rs 8,000.00.',['in',1500,'5252',null,null]],
+['alerts@yes.bank.in','Spend','Hi! Your YES BANK Credit Card ending 5566 was used at THIRD WAVE COFFEE for INR 380.00 on 30 Aug 2026. Current outstanding: INR 12,380.00.',['out',380,'5566','THIRD WAVE COFFEE',null]],
+['alerts@federal.bank.in','UPI','Rs 55.00 paid to NANDINI MILK via UPI from A/c XX4545. Date 30-08-2026 07:12. UPI Ref 624299887766.',['out',55,'4545','NANDINI MILK','624299887766']],
+['alerts@idfcfirst.bank.in','FASTag','INR 135.00 has been deducted from your FASTag wallet XX6060 at KIADB TOLL on 30-08-2026.',['out',135,'6060','KIADB TOLL',null]],
+['alerts@au.bank.in','Standing instruction','Your standing instruction of INR 499.00 for DISNEY HOTSTAR has been executed on AU Credit Card 3131 on 30/08/2026.',['out',499,'3131',null,null]],
+['alerts@rbl.bank.in','Card bill','Thank you for the payment of Rs 7,000.00 towards your RBL Credit Card XX7878 received on 30-08-2026.',['card bill',7000,'7878',null,null]],
+['alerts@bankofbaroda.bank.in','UPI','Dear BOB user, your account XX7788 is debited for INR 260.00 on 30-08-26 and credited to auto.rides@ybl (UPI Ref no 624277665544).',['out',260,'7788',null,'624277665544']],
+['alerts@indusind.bank.in','Forex','USD 9.99 spent on your IndusInd Bank Card ending 1212 at NOTION LABS on 30-08-2026. Available limit INR 1,40,000.',['out',9.99,'1212','NOTION LABS',null]],
+['alerts@hsbc.bank.in','EMI','Your recent purchase of INR 9,000 on card xx1717 is eligible for EMI. Pay just INR 800 a month.',null],
+['alerts@icici.bank.in','Update','Your credit limit on card XX1818 is now INR 3,00,000.',null],
+['alerts@sbi.bank.in','Security','You tried to pay Rs 900 from A/C XXXXX5252 but the payment did not go through.',null],
+['alerts@yes.bank.in','Bill','Your YES BANK Credit Card ending 5566 bill of INR 12,380.00 is generated. Pay by 18-09-2026.',null],
+['alerts@axis.bank.in','UPI Lite','You can now load up to INR 5,000 in UPI Lite from A/c XX8181.',null],
+['alerts@federal.bank.in','Lien','An amount of Rs 2,000 has been blocked in your A/c XX4545 for an IPO application on 30-08-2026.',null],
+  // Sixth set
+['alerts@hdfcbank.bank.in','Alert','Rs.349.00 is debited from your HDFC Bank Credit Card ending 4455 towards SPOTIFY INDIA on 30 Aug, 2026 at 09:14:22.',['out',349,'4455','SPOTIFY INDIA',null]],
+['alerts@canara.bank.in','Txn','An amount of INR 410.00 has been DEBITED to your account XXX901 on 30/08/2026 towards RAM MEDICALS. Total Avail.bal INR 5,120.00. - Canara Bank',['out',410,'901','RAM MEDICALS',null]],
+['alerts@unionbank.bank.in','Txn','A/c *3321 Debited for Rs:150.00 on 30-08-2026 13:22:10 by Mob Bk ref no 624212340987 Avl Bal Rs:2210.50.',['out',150,'3321',null,'624212340987']],
+['alerts@sc.bank.in','Purchase','Your Standard Chartered card ending 9911 has been charged INR 5,999.00 by CROMA on 30 August 2026.',['out',5999,'9911','CROMA',null]],
+['alerts@bandhan.bank.in','Credit','INR 60,000.00 deposited to A/c XX0098 towards SALARY AUG on 30-AUG-2026. Bal INR 74,500.00',['in',60000,'0098',null,null]],
+['alerts@amex.bank.in','Charge','Card Member, a charge of INR 3,250.00 was approved on your card ending 71002 at TAJ CAFE on 30/08/2026.',['out',3250,'1002','TAJ CAFE',null]],
+['alerts@slice.fin.in','Paid','You paid ₹42.50 to Metro Card Recharge. From slice account 5511. 30 Aug 2026, 6:30 PM. Ref: 624211223344',['out',42.5,'5511','Metro Card Recharge','624211223344']],
+['alerts@bankofindia.bank.in','Return','Rs 799.00 reversed to your card XX3737 on 30-08-2026 for cancelled order at FLIPKART.',['refund',799,'3737','FLIPKART',null]],
+['alerts@iob.bank.in','ATM','Your a/c XX8765 is debited by Rs.2,000.00 at ATM CHENNAI on 30-Aug-2026. Charges if any will be extra. Bal: Rs.900.00',['out',2000,'8765',null,null]],
+['alerts@dbs.bank.in','Card payment','We confirm receipt of INR 12,000.00 as payment to your DBS Credit Card ending 4040 on 30-08-2026.',['card bill',12000,'4040',null,null]],
+['alerts@tmb.bank.in','UPI','UPI txn successful. Rs 320 to SRI KRISHNA SWEETS from A/c XX2468 on 30-08-2026. UTR 624298761234',['out',320,'2468','SRI KRISHNA SWEETS','624298761234']],
+['alerts@hdfcbank.bank.in','Mandate','Your e-mandate for Rs 349.00 with SPOTIFY is set up on card ending 4455. The first debit is on 30-09-2026.',null],
+['alerts@canara.bank.in','FD','Open a fixed deposit of INR 10,000 from account XXX901 and earn 7.1%.',null],
+['alerts@sc.bank.in','Blocked','We blocked a purchase of INR 5,999.00 on your card ending 9911 because it looked unusual.',null],
+['alerts@amex.bank.in','Bill','Your card ending 71002: total INR 22,000.00, minimum INR 1,100.00, payable by 15/09/2026.',null],
+['alerts@slice.fin.in','Collect','Metro Shop requests ₹500 from slice account 5511. Approve in the app.',null],
+['alerts@iob.bank.in','Loan','Congratulations! Loan of Rs.5,00,000 is approved for a/c XX8765. Apply now.',null],
+['alerts@dbs.bank.in','Reward','Spend INR 25,000 on card ending 4040 this month and get INR 1,000 back.',null],
+  // Seventh set
+['alerts@kotak.bank.in','Transaction','Your transaction of Rs.899.00 at DECATHLON using Kotak Bank Debit Card XX1122 on 30/08/2026 15:10:11 was successful.',['out',899,'1122','DECATHLON',null]],
+['alerts@axis.bank.in','UPI','Rs 73 debited from A/c no. XX8181 by UPI to KAVERI JUICE CENTRE. Date: 30/08/26. UPI Ref: 624200112233.',['out',73,'8181','KAVERI JUICE CENTRE','624200112233']],
+['alerts@bob.bank.in','Card','ALERT: INR 1,650.00 is spent on your BOBCARD ending 6677 at PVR CINEMAS on 30-08-2026. Available credit limit is INR 88,350.',['out',1650,'6677','PVR CINEMAS',null]],
+['alerts@sbicard.com','Alert','Rs.2,410.00 spent on your SBI Credit Card ending 5150 at BIGBASKET on 30/08/26. Trxn. not done by you? Report at https://x.y',['out',2410,'5150','BIGBASKET',null]],
+['alerts@federalbank.co.in','Txn','Hi Customer, your txn of ₹640.25 at IRCTC on your Scapia Federal credit card ending in 2020 on 30-08-2026 was successful.',['out',640.25,'2020','IRCTC',null]],
+['alerts@pnb.bank.in','Credit','Ac XX9900 credited with Rs.850.00 on 30-08-2026 from GEETA NAIR UPI ref 624200998877. Aval Bal 9050.00',['in',850,'9900','GEETA NAIR','624200998877']],
+['alerts@hdfcbank.bank.in','Card bill','Dear Customer, payment of Rs. 8,200.00 was received towards your HDFC Bank Credit Card ending 4455 on 30-08-2026.',['card bill',8200,'4455',null,null]],
+['alerts@icici.bank.in','NEFT','Rs 15,000.00 transferred from A/c XX2727 to RENT ACCOUNT LANDLORD on 30-Aug-26 via NEFT. Ref no ICIN62420011.',['out',15000,'2727','RENT ACCOUNT LANDLORD','ICIN62420011']],
+['alerts@yes.bank.in','Reversal','A reversal of INR 1,200.00 has been posted to your card ending 5566 from GOIBIBO on 30-08-2026.',['refund',1200,'5566','GOIBIBO',null]],
+['alerts@idbi.bank.in','ECS','IDBI Bank A/c NN55123 debited INR 1,112.00 towards LIC PREMIUM on 30-08-2026. Bal INR 4,300.00 (incl. of chq in clg)',['out',1112,'5123','LIC PREMIUM',null]],
+['alerts@equitas.fin.in','EMI paid','We have received your EMI of Rs 4,100.00 for loan account 88120045 on 30-08-2026.',['out',4100,'0045',null,null]],
+['alerts@axis.bank.in','AutoPay','Reminder: Rs 199 will be debited from A/c no. XX8181 for JIOCINEMA on 01-09-2026.',null],
+['alerts@hdfcbank.bank.in','Declined','Dear Customer, your transaction of Rs. 899 at DECATHLON on card ending 4455 has been declined due to incorrect PIN.',null],
+['alerts@icici.bank.in','OTP','123456 is the code to pay INR 2,000.00 at BOOKMYSHOW with card XX1818. Do not share it.',null],
+['alerts@sbicard.com','Statement','Your SBI Card ending 5150 statement is ready. Total Amount Due Rs. 9,000. Minimum Rs. 450.',null],
+['alerts@bob.bank.in','Offer','Flat 10% off up to INR 1,500 at CROMA on BOBCARD ending 6677.',null],
+['alerts@pnb.bank.in','KYC','Update KYC for A/c XX9900 before 31-08-2026 to avoid charges of Rs 100.',null],
+['alerts@yes.bank.in','Limit','You used 80% of your INR 1,00,000 limit on card ending 5566.',null],
 ];
-// Known gaps: these may be asked about or missed, but never counted wrongly.
-const GAPS = ['Bill paid:onecard', 'Card:axis', 'Cr:bankofbaroda'];
+// Known gaps: these are asked about, or the shop is missing. They are never counted wrongly.
+const ASKED = ['EMI paid:equitas'], NO_SHOP = ['Card:axis'];
+let counted = 0, asked = 0;
 for (const [from, subject, text, want] of T) {
-  const g = read({ from, subject, text, got }), read_ = g && !g.unsure, gap = GAPS.includes(subject + ':' + from.split(/[@.]/)[1]);
-  if (!want) { assert(!read_, 'not a payment: ' + text); continue; }
-  if (read_) assert.deepEqual([g.kind, g.paise], [want[0], Math.round(want[1] * 100)], text);
-  if (gap) continue;
-  assert(read_, 'missed: ' + text);
-  assert.deepEqual([g.last, g.ref || null, g.day], [want[2], want[4], '2026-08-30'], text);
-  if (want[3]) assert.equal(g.shop, want[3], text);
+  const g = read({ from, subject, text, got }), key = subject + ':' + from.split(/[@.]/)[1];
+  if (g.is === 'ask') asked++;
+  if (!want) { assert.notEqual(g.is, 'payment', 'not a payment: ' + text); assert(g.is === 'skip' || ASKED.includes(key), 'asked for nothing: ' + g.why + ': ' + text); continue; }
+  if (ASKED.includes(key)) { assert.equal(g.is, 'ask', text); continue; }
+  assert.equal(g.is, 'payment', g.why + ': ' + text); counted++;
+  assert.deepEqual([g.kind, g.paise, g.last, g.ref, g.day], [want[0].replace(' paid', ''), Math.round(want[1] * 100), want[2], want[4], '2026-08-30'], text);
+  if (want[3] && !NO_SHOP.includes(key)) assert.equal(g.shop, want[3], text);
+}
+
+// Trying to fool it. Each: what is tried, sender, subject, text, and the answer.
+const pay = 'Rs 500.00 debited from A/c XX1111 to X SHOP on 30-08-2026', at = shop => `INR 500 spent on Card XX1111 at ${shop} on 30-08-2026`, bank = 'alerts@made.bank.in';
+for (const [name, from, subject, text, is, more] of [
+  ['a sender that only looks like a bank', 'alerts@evilbank.in', '', pay, 'skip'],
+  ['bank.in in the middle of another address', 'a@bank.in.evil.com', '', pay, 'skip'],
+  ['a name ending in sbicard.com', 'a@mysbicard.com', '', pay, 'skip'],
+  ['failure said far away', bank, '', pay + '. ' + 'Thank you for banking with us. '.repeat(20) + 'This transaction was declined.', 'ask'],
+  ['advice about failures', bank, '', pay + '. If a transaction failed, money returns in 3 days.', 'payment', { paise: 50000 }],
+  ['advice about OTPs', bank, '', pay + '. We never ask for your OTP or PIN.', 'payment', { paise: 50000 }],
+  ['advice about refunds', bank, '', at('CAFE') + '. For refund queries call us.', 'payment', { kind: 'out' }],
+  ['a shop called refund', bank, '', at('REFUND CAFE'), 'payment', { kind: 'out', shop: 'REFUND CAFE' }],
+  ['a shop called overdue', bank, '', at('OVERDUE BOOKS'), 'ask'],
+  ['a shop with a dot', bank, '', at('Dr. Made Labs'), 'payment', { shop: 'Dr. Made Labs' }],
+  ['balance the same as the payment', bank, '', 'A/c XX1111 debited Rs 1 on 30-08-2026. Bal Rs 1', 'payment', { paise: 100 }],
+  ['cashback on a payment', bank, '', at('CAFE') + '. You got cashback of INR 45.', 'payment', { kind: 'out', paise: 50000 }],
+  ['a fee after a payment', bank, '', 'Rs 5000.00 withdrawn from A/c XX1111 on 30-08-2026. Fee of Rs 23.60 charged.', 'ask'],
+  ['dollars and rupees', bank, '', 'USD 20.00 spent on Card XX1111 at CAFE on 30-08-2026. Equivalent INR 1,750.00.', 'ask'],
+  ['two payments in one email', bank, '', 'Rs 100 debited from A/c XX1111 to TEA. Rs 200 debited from A/c XX1111 to BOOKS on 30-08-2026', 'ask'],
+  ['two accounts', bank, '', 'A/c XX1111 debited for Rs 700.00 on 30-08-26 and A/c XX2222 credited.', 'payment', { kind: 'out', last: '1111' }],
+  ['a phone number is not a card', bank, '', 'INR 900 spent on 30-08-2026 at CAFE. Lost card? call 18001234', 'ask'],
+  ['an email that comes late', bank, '', at('CAFE').replace('30-08', '20-08'), 'payment', { day: '2026-08-20' }],
+  ['lakhs', bank, '', pay.replace('500.00', '1,23,456.78'), 'payment', { paise: 12345678 }],
+  ['a card bill paid from an account', bank, '', pay.replace('X SHOP', 'CREDIT CARD BILL PAYMENT'), 'payment', { kind: 'card bill' }],
+  ['money still to be taken', bank, '', 'Rs 500 will be debited from A/c XX1111 on 01-09-2026', 'skip'],
+  ['an alert without an amount', bank, 'Credit Card Transaction Alert', 'Dear Customer, see the app.', 'ask'],
+  ['nothing at all', bank, '', '', 'skip'],
+]) {
+  const g = read({ from, subject, text, got });
+  assert.equal(g.is, is, name + ': ' + JSON.stringify(g));
+  for (const k in more) assert.equal(g[k], more[k], name + ': ' + k);
 }
 const one = { from: 'alerts@made.bank.in' }, two = { from: 'cards@made.bank.in' }, p = { kind: 'out', cur: 'INR', paise: 29900, last: '1111', day: '2026-08-30' };
 assert(same({ ...p, mail: one }, { ...p, mail: two }), 'two emails about one payment');
 assert(!same({ ...p, mail: one }, { ...p, mail: one }), 'two equal payments stay two');
-console.log('Loose reader: all checks passed');
+console.log(`Loose reader: ${T.length} emails, ${counted} payments read, ${asked} asked about, 0 wrong. All checks passed.`);
