@@ -111,9 +111,9 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await page.click('#settings'); await page.click('#add'); await idle();
   assert.equal(await row('45,600').count(), 0, 'a declined payment is not a payment');
   assert.match(await row('Grab').filter({ hasText: 'Scapia' }).textContent(), /\+₹22\.10/);
-  assert.match(await row('7-Eleven').textContent(), /₹318\.60.*Groceries · Scapia card 8888/);
-  assert.match(await row('Air India').textContent(), /₹6,150.*Travel · HDFC card 3333/);
-  assert.match(await row('Automatic debit').textContent(), /To sort · SBI account 6666/);
+  assert.match(await row('7-Eleven').textContent(), /₹318\.60.*Groceries.*Scapia card 8888/);
+  assert.match(await row('Air India').textContent(), /₹6,150.*Travel.*HDFC card 3333/);
+  assert.match(await row('Automatic debit').textContent(), /To sort.*SBI account 6666/);
   // Everything in rupees, less the reversal; without the dollars and the money that came in.
   const sum = 1820 + 249 + 1210 + 40 + 1280 + 415 + 2500 + 412 + 386.4 + 6150 + 9840.5 + 2275 + 318.6 - 22.1 + 940.75 + 152.3;
   await totalIs(sum);
@@ -125,6 +125,9 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   assert.equal(await page.locator('#latest .rows button').count(), await page.locator('#days .rows button').count());
   assert.equal(await page.locator('#cards button').count(), 8);
   assert(await page.isHidden('#older'));
+  // Every bank the app reads has a logo, and cards look different from accounts.
+  assert.deepEqual(await page.evaluate(() => BANKS.filter(b => !LOGOS[b.card.split(' ')[0]] || !KINDS[b.card.split(' ')[1]])), []);
+  assert.equal(await page.locator('#latest .badge .logo').count(), await page.locator('#latest .rows button').count());
   await shot('2-home');
   if (SHOTS) { await page.setViewportSize({ width: 390, height: 2000 }); await shot('2-home-all'); await page.setViewportSize({ width: 390, height: 844 }); }
   // Names that banks write in their own way.
@@ -207,7 +210,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   // A card shows only what was paid with it.
   await page.locator('#cards button', { hasText: 'HDFC card' }).click();
   assert.equal(await shown(), 3); await totalIs(412 + 386.4 + 6150); await shot('9-card');
-  assert.equal(await page.locator('#days small', { hasNotText: 'HDFC card' }).count(), 0);
+  assert.equal(await page.locator('#days .badge', { hasNotText: 'HDFC card' }).count(), 0);
   await away(); await list(); assert.equal(await shown(), rows); await away();
 
   // An alert in unknown words is listed, not lost.
