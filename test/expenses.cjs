@@ -40,7 +40,7 @@ const mail = ([from, subject, body, got, type = 'text/html'], id) => ({ id, inte
 const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@example.com': TWO.map((m, i) => mail(m, 'b' + i)) };
 
 (async () => {
-  const browser = await chromium.launch(), problems = [], reads = [], asked = [];
+  const browser = await chromium.launch(), problems = [], reads = [], asked = [], sorted = [];
   let pick = 'one@example.com', deny = false, stale = '';
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', serviceWorkers: 'block' });
   await ctx.route('https://accounts.google.com/**', r => {
@@ -61,15 +61,26 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
     const all = boxes[who].map(m => ({ id: m.id })), second = url.searchParams.has('pageToken');
     json(second ? { messages: all.slice(5) } : { messages: all.slice(0, 5), nextPageToken: 'more' });
   });
+  // Claude: knows one shop, isn't sure about the rest.
+  await ctx.route('https://api.anthropic.com/**', r => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, q = r.request();
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    if (q.headers()['x-api-key'] !== 'good-key') return r.fulfill({ status: 401, headers, json: { error: { message: 'invalid x-api-key' } } });
+    if (q.url().includes('/models')) return r.fulfill({ headers, json: { data: [{ id: 'opus-old', created_at: '2025-01-01' }, { id: 'opus-new', created_at: '2026-01-01' }] } });
+    const body = q.postDataJSON(), list = JSON.parse(body.messages[0].content); sorted.push(body);
+    const items = list.map(x => /CORNER TEA/.test(x.shop) ? { n: x.n, category: 'Food', note: 'Probably a tea stall' } : { n: x.n, category: 'To sort', note: 'Could be a loan or an investment' });
+    r.fulfill({ headers, json: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ items }) }] } });
+  });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => problems.push(String(e)));
   page.on('console', m => m.type() === 'error' && !/401/.test(m.text()) && problems.push(m.text()));
   const idle = () => page.waitForFunction(() => /^Checked/.test(document.getElementById('status').textContent));
   const shot = async name => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
-  const row = name => page.locator('.rows button', { hasText: name });
-  const total = async () => (await page.textContent('#sum')).replace(/[^\d.]/g, '');
+  const row = name => page.locator('#days .rows button', { hasText: name });
+  const total = async () => (await page.textContent('#msum')).replace(/[^\d.]/g, '');
 
+  const list = () => page.click('#hero'), away = () => page.locator('#mdlg .close').click();
   // The list is redrawn a moment after a tap.
   const totalIs = async n => { for (let i = 0; i < 40 && +await total() !== +n.toFixed(2); i++) await page.waitForTimeout(50); assert.equal(+await total(), +n.toFixed(2)); };
 
@@ -98,33 +109,66 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
   // Everything in rupees, less the reversal; without the dollars and the money that came in.
   const sum = 1820 + 249 + 1210 + 40 + 1280 + 415 + 2500 + 412 + 386.4 + 6150 + 9840.5 + 2275 + 318.6 - 22.1 + 940.75 + 152.3;
   await totalIs(sum);
-  await shot('2-month');
+  // The home screen: the total in whole rupees, a bar for each day so far, the two biggest categories, the latest three.
+  assert.equal((await page.textContent('#sum')).replace(/\D/g, ''), String(Math.round(sum)));
+  assert.equal(await page.locator('#bars i').count(), Number(new Date(Date.now() + 5.5 * 36e5).toISOString().slice(8, 10)));
+  assert.deepEqual(await page.locator('.tile small').allTextContents(), ['Insurance', 'Travel']);
+  assert.equal(await page.locator('#latest button').count(), 3);
+  await shot('2-home');
 
   // Reading again fetches no email twice and adds nothing.
-  const before = reads.length, rows = await page.locator('.rows button').count();
+  const before = reads.length, rows = await page.locator('#days .rows button').count();
   assert.equal(new Set(reads).size, before);
   await page.click('#refresh'); await page.waitForTimeout(500); await idle();
   assert.equal(reads.length, before);
-  assert.equal(await page.locator('.rows button').count(), rows);
+  assert.equal(await page.locator('#days .rows button').count(), rows);
+
+  // The agent: a wrong key says so; a good one sorts what is left, asks once, and sees no card or account number.
+  const settings = async () => { await page.click('#settings'); await page.locator('#sdlg[open]').waitFor(); };
+  await settings(); await page.fill('#aikey', 'bad-key'); await page.click('#aisave');
+  await page.getByText('Claude did not accept this key.').waitFor();
+  await page.fill('#aikey', 'good-key'); await page.click('#aisave');
+  await page.getByText(/^Done\. \d+ still need you/).waitFor();
+  assert.equal(sorted.length, 1); assert.equal(sorted[0].model, 'opus-new');
+  assert(!/1111|2222|3333|4444|5555|6666|7777|8888|example\.com/.test(sorted[0].messages[0].content));
+  await page.click('#aisave'); await page.getByText(/^Done/).waitFor(); assert.equal(sorted.length, 1, 'never asks twice about a shop');
+  await shot('8-agent');
+  await page.locator('#sdlg .close').click();
+  assert.equal(await row('Probably a tea stall').filter({ hasText: 'Food' }).count(), 2);
+  await totalIs(sum);
+
+  // A note of one's own replaces the agent's, on that payment only.
+  await list(); await shot('5-list');
+  await row('Corner Tea').first().click(); assert.match(await page.textContent('#dinfo'), /Sorted by the agent/);
+  await page.fill('#dnote', 'Tea with a friend'); await page.locator('#ddlg .close').click();
+  await row('Tea with a friend').waitFor(); assert.equal(await row('Probably a tea stall').count(), 1);
 
   // A category belongs to the shop, and stays.
   await row('Automatic debit').click(); await shot('3-payment');
   await page.locator('#dcats').getByText('Not spending').click();
   await totalIs((sum - 2500));
-  await row('Corner Tea').first().click(); await page.locator('#dcats').getByText('Food', { exact: true }).click();
-  await row('Corner Tea').filter({ hasText: 'Food' }).nth(1).waitFor();
+  await row('Corner Tea').first().click(); await page.locator('#dcats').getByText('Groceries', { exact: true }).click();
+  await row('Corner Tea').filter({ hasText: 'Groceries' }).nth(1).waitFor();   // the owner's choice beats the agent's
   // Leaving one out, and still out after a reload.
   await row('Green Basket').first().click(); await page.click('#dout');
   await totalIs((sum - 3140));
   await page.reload(); await idle();
   await totalIs((sum - 3140));
   assert.equal(await row('Left out').count(), 1);
+  assert.equal(await row('Tea with a friend').count(), 1);
+  await list();
 
   // Tapping a category shows only that one; tapping again shows all.
   await page.locator('#cats button', { hasText: 'Insurance' }).click();
-  assert.equal(await page.locator('.rows button').count(), 2);
+  assert.equal(await page.locator('#days .rows button').count(), 2);
   await page.locator('#cats button', { hasText: 'Insurance' }).click();
-  assert.equal(await page.locator('.rows button').count(), rows);
+  assert.equal(await page.locator('#days .rows button').count(), rows);
+
+  await away();
+  // A tile opens the list at its category.
+  await page.locator('.tile', { hasText: 'Insurance' }).click();
+  assert.equal(await page.locator('#days .rows button').count(), 2);
+  await away(); await list(); await away();
 
   // An alert in unknown words is listed, not lost.
   await page.click('#settings'); await page.locator('#sdlg[open]').waitFor();
@@ -134,9 +178,8 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
   await page.locator('#sdlg .close').click();
 
   if (SHOTS) {
-    await page.evaluate(() => scrollTo(0, 500)); await shot('5-list');
-    await page.evaluate(() => { scrollTo(0, 0); document.documentElement.dataset.theme = 'light'; }); await shot('6-light');
-    await row('Swiggy').click(); await shot('7-light-payment'); await page.locator('#ddlg .close').click();
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; }); await shot('6-light');
+    await list(); await shot('7-light-list'); await away();
   }
 
   // The hour is over: both accounts sign in again from one tap.
@@ -150,7 +193,7 @@ const boxes = { 'one@example.com': ONE.map((m, i) => mail(m, 'a' + i)), 'two@exa
   // Saying no at Google changes nothing.
   deny = true; await page.click('#settings'); await page.click('#add');
   await page.getByText('Gmail was not connected.').waitFor();
-  assert.equal(await page.locator('.rows button').count(), rows);
+  assert.equal(await page.locator('#days .rows button').count(), rows);
 
   // Months: nothing before, nothing after.
   assert(await page.isDisabled('#next')); assert(await page.isDisabled('#prev'));

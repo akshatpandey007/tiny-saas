@@ -30,7 +30,7 @@ This repository and its site are public. Never commit private data: no emails, n
 - **Light and fast comes first.** Static files, no framework, no build step. Add no library without saying what it weighs and getting a yes.
 - **Apps are independent.** The home page is only a collection. A new app must not slow down, share code with, or trigger an update message in another one.
 - Load big engines (`qpdf`, `pdf.js`) and handwriting fonts only on first use.
-- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it.
+- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it. The one exception is Expenses, which may reach Gmail (read-only) and Claude (only the shop text and amounts it can't sort, with the owner's own key).
 - Match the style around you: plain JavaScript, small functions, short comments that say why.
 
 ## Where things are
@@ -40,9 +40,11 @@ This repository and its site are public. Never commit private data: no emails, n
 | `public/index.html` | Home page: the list of apps |
 | `public/pdf.html` | The PDF app: page, styles and logic |
 | `public/engine.js` | Its background worker: qpdf, compression, writing changed text and signatures |
+| `public/expenses.html` | The expenses app: reads bank alert emails, sorts them, and can ask Claude about the rest |
 | `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
 | `test/site.cjs` | Home page, offline use, and that apps stay independent |
 | `test/pdf.cjs` | The PDF app from start to finish, in a real browser |
+| `test/expenses.cjs` | The expenses app, with made-up emails and a pretend Gmail and Claude |
 | `test/pdf-edit.cjs` | Text styles, handwriting, images and photographed signatures |
 
 ## Before you say it's done
