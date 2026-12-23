@@ -256,6 +256,26 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await page.click('#start'); await idle(); await page.click('#settings'); await page.click('#sheeton'); await until(() => asked.at(-1).get('scope').includes('drive.file')); await idle();
   await row('Dinner').waitFor({ state: 'attached' });
   assert.equal(sheet.made, 1); assert.equal(sheet.rows.length, rows);
+  // SIPs: the bank says only NACH, Groww's email has the name. A month without reminders uses the nearest one that has them.
+  const sip = await page.evaluate(() => {
+    const mail = (mid, fund, amt, due, acct = '10000006666') => readSip({ mid, from: 'noreply@groww.in', text: `| Upcoming SIP instalment | SCHEME NAME | ${fund} | | SIP AMOUNT | ₹${amt} | | DUE DATE | ${due} | | BANK | STATE BANK | | BANK ACCOUNT NO. | ${acct} | For smooth investment` });
+    const pay = (day, paise, got, from = 'SBI account 6666') => ({ raw: 'NACH', from, day, paise, got });
+    const sips = [mail('a', 'Sample Flexi Cap Fund Direct Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('c', 'Sample Small Cap Fund Direct Growth', '3,000.00', "07 Dec'26")];
+    const list = [pay('2026-12-14', 500000, 1), pay('2026-12-14', 500000, 2), pay('2026-12-14', 500000, 3), pay('2026-12-08', 300000, 1), pay('2026-12-20', 300000, 1), pay('2026-12-07', 300000, 1, 'SBI account 1234'), pay('2026-11-16', 500000, 1), pay('2026-11-16', 500000, 2)];
+    nameSips(list, sips);
+    return { sip: sips[0], names: list.map(p => shopOf(p).name), cats: [shopOf(list[0]).cat, shopOf(list[2]).cat], other: readSip({ from: 'someone@example.com', text: '' }) };
+  });
+  assert.deepEqual(sip.sip, { mid: 'a', name: 'SIP: Sample Flexi Cap', paise: 500000, day: '2026-12-14', last: '6666' }); assert.equal(sip.other, null);
+  assert.deepEqual(sip.names, ['SIP: Made Up Index', 'SIP: Sample Flexi Cap', 'Automatic debit', 'SIP: Sample Small Cap', 'Automatic debit', 'Automatic debit', 'SIP: Made Up Index', 'SIP: Sample Flexi Cap']);
+  assert.deepEqual(sip.cats, ['Not spending', 'To sort']);
+  // And from the mailbox to the screen, kept after the mailbox is removed.
+  boxes['two@example.com'].push(mail(['noreply@groww.in', 'SIP: Instalment due in 2 days', `<td>SCHEME NAME</td><td>Sample Flexi Cap Fund Direct Growth</td><td>SIP AMOUNT</td><td>₹2,500.00</td><td>DUE DATE</td><td>01 ${MON}'${yy}</td><td>BANK</td><td>STATE BANK</td><td>BANK ACCOUNT NO.</td><td>10000006666</td><td>For smooth investment</td>`, at(1)], 'sip1'));
+  boxes['two@example.com'].push(mail(ONE.at(-1), 'nach2'));
+  await page.click('#refresh'); await row('Sample Flexi Cap').first().waitFor({ state: 'attached' }); await idle();
+  assert.match(await row('Sample Flexi Cap').first().textContent(), /SIP · Not spending/); assert.equal(await row('Sample Flexi Cap').count(), 1);
+  await page.click('#settings'); await page.getByRole('button', { name: 'Remove two@example.com' }).click(); await page.locator('#sdlg .close').click(); await page.reload();
+  await row('Sample Flexi Cap').waitFor({ state: 'attached' });
+  await page.locator('#latest button', { hasText: 'SIP ·' }).scrollIntoViewIfNeeded(); await shot('11-sip'); await page.evaluate(() => scrollTo(0, 0));
   // A payment from last month: a button for earlier months, and a card stays chosen while moving between months.
   await page.evaluate(async () => {
     const old = { ...pays.find(p => p.name === 'Uber'), id: 'old', day: step(thisMonth(), -1) + '-05' };

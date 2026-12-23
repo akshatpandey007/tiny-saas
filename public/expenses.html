@@ -276,6 +276,28 @@ function readAlert(mail) {
   return PAID.test(text) ? 'unread' : null;
 }
 
+// The bank only says "NACH" for a SIP. Groww's reminder two days before has the fund, amount, day and account.
+const GROWW = 'noreply@groww.in';
+function readSip(mail) {
+  const g = mail.from === GROWW && mail.text.replace(/[*|]/g, ' ').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ')
+    .match(/SCHEME NAME (.+?) SIP AMOUNT (?:₹|Rs\.?|INR) ?([\d,.]+) DUE DATE (\d{1,2} \w{3}\W{0,2}\d{2,4}) .*?ACCOUNT NO\. ?[\dX]*(\d{4})\b/i);
+  const day = g && isoDay(g[3]);
+  return day ? { mid: mail.mid || mail.id, name: 'SIP: ' + g[1].replace(/( Direct| Plan| Growth| Fund)+$/i, ''), paise: Math.round(parseFloat(g[2].replaceAll(',', '')) * 100), day, last: g[4] } : null;
+}
+const isAuto = p => /^(NACH|ACH|ECS)$/i.test(p.raw) && !p.income;
+// Gives each automatic debit its SIP: same account and amount, taken on the due day or up to 5 days later (holidays).
+// Groww skips some reminders, so the nearest month that has them is used. Each SIP is used once a month.
+function nameSips(list, sips) {
+  const once = [...new Map(sips.map(s => [s.mid, s])).values()].sort((a, b) => (a.day + a.name).localeCompare(b.day + b.name)), used = new Set();
+  const far = (a, b) => Math.abs(new Date(a.slice(0, 7) + '-01') - new Date(b.slice(0, 7) + '-01'));
+  for (const p of list.filter(isAuto).sort((a, b) => (a.day + a.got).localeCompare(b.day + b.got))) {
+    const fits = once.filter(s => s.last === p.from.slice(-4) && s.paise === p.paise && (p.day.slice(8) - s.day.slice(8) + 31) % 31 <= 5);
+    const near = Math.min(...fits.map(s => far(s.day, p.day)));
+    const sip = fits.find(s => far(s.day, p.day) === near && !used.has(p.day.slice(0, 7) + s.mid));
+    if (sip) { used.add(p.day.slice(0, 7) + sip.mid); p.sip = sip.name; }
+  }
+}
+
 // ---------- Shops and categories ----------
 const ASIDE = 'Not spending', UNSURE = 'To sort';
 const CATS = ['Food', 'Groceries', 'Travel', 'Shopping', 'Bills', 'Health', 'Insurance', 'Fun', 'Home', 'Cash', 'Other', ASIDE];
@@ -336,7 +358,8 @@ function badge(from, app) {
 function shopOf(t) {
   if (t.income) return { name: 'Money in', key: 'money in', cat: ASIDE };
   // Automatic debits all look alike, and may be a loan or an investment, so each amount is sorted on its own.
-  if (/^(NACH|ACH|ECS)$/i.test(t.raw)) return { name: 'Automatic debit', key: `auto ${t.from} ${t.paise}`, cat: UNSURE };
+  // One that Groww's email names is a SIP: money moved, not spent.
+  if (isAuto(t)) return { name: t.sip || 'Automatic debit', key: `auto ${t.from} ${t.paise}`, cat: t.sip ? ASIDE : UNSURE };
   const known = SHOPS.find(s => s[0].test(t.raw));
   const name = known?.[1] || t.raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|UPI)[*-]/i, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
     .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim() || t.raw;
@@ -355,14 +378,14 @@ const store = async (name, mode) => (await db()).transaction(name, mode).objectS
 const load = async key => done((await store('kv')).get(key));
 const save = async (key, value) => done((await store('kv', 'readwrite')).put(value, key));
 // The payment and "this email is read" are written together or not at all.
-async function keepMail(mail, found) {
+async function keepMail(mail, found, sip) {
   const t = (await db()).transaction(['pay', 'seen'], 'readwrite'), pay = t.objectStore('pay');
   const over = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
   if (found && found !== 'unread') {
     const old = pay.get(found.id);
     old.onsuccess = () => { if (!old.result) pay.put(found); };   // already there: keep it, with any change made by hand
   }
-  t.objectStore('seen').put({ id: `${mail.account} ${mail.id}`, ...(found === 'unread' && { unread: READER, subject: mail.subject, got: mail.got }) });
+  t.objectStore('seen').put({ id: `${mail.account} ${mail.id}`, ...(found === 'unread' && { unread: READER, subject: mail.subject, got: mail.got }), ...(sip && { sip }) });
   await over;
 }
 
@@ -533,7 +556,7 @@ async function check() {
   let problem = '';
   try {
     for (const a of accounts.filter(fresh)) {
-      const ids = [], q = `{${BANKS.map(b => 'from:' + b.from).join(' ')}} after:${since} -subject:statement -subject:OTP`;
+      const ids = [], q = `{${BANKS.map(b => 'from:' + b.from).join(' ')} (from:${GROWW} subject:instalment)} after:${since} -subject:statement -subject:OTP`;
       for (let page = ''; page != null;) {
         const r = await gmail(a, 'messages?' + new URLSearchParams({ q, maxResults: 500, ...(page && { pageToken: page }) }));
         ids.push(...(r.messages || []).map(m => m.id)); page = r.nextPageToken;
@@ -546,8 +569,8 @@ async function check() {
         await Promise.all(todo.slice(i, i + 8).map(async id => {
           const m = await gmail(a, `messages/${id}?format=full`), head = name => m.payload.headers.find(h => h.name.toLowerCase() === name)?.value || '';
           const mail = { id, account: a.email, mid: head('message-id').trim(), subject: head('subject'), from: (head('from').match(/<([^>]+)>\s*$/)?.[1] || head('from')).trim().toLowerCase(), got: Number(m.internalDate) };
-          const found = bodyOf(m.payload).map(text => readAlert({ ...mail, text }));
-          await keepMail(mail, found.find(f => f && f !== 'unread') || found.find(Boolean));
+          const texts = bodyOf(m.payload), found = texts.map(text => readAlert({ ...mail, text }));
+          await keepMail(mail, found.find(f => f && f !== 'unread') || found.find(Boolean), texts.map(text => readSip({ ...mail, text })).find(Boolean));
           n++;
         }));
         if (i % 40 === 32) await show();
@@ -581,11 +604,13 @@ function status(text, bad) {
 const counts = p => !p.out && p.cat !== ASIDE && p.cur === 'INR';
 
 async function show() {
-  pays = (await done((await store('pay')).getAll())).map(p => { const s = shopOf(p); return { ...p, name: s.name, key: s.key, cat: p.one || rules[s.key] || (s.cat === UNSURE && learned[s.key]) || s.cat, unknown: s.cat === UNSURE && !rules[s.key], byClaude: !!p.one || (!rules[s.key] && s.cat === UNSURE && !!learned[s.key]), note: p.note ?? '' }; })
+  const all = await done((await store('pay')).getAll());
+  nameSips(all, (await done((await store('seen')).getAll())).flatMap(s => s.sip || []));
+  pays = all.map(p => { const s = shopOf(p); return { ...p, name: s.name, key: s.key, cat: p.one || rules[s.key] || (s.cat === UNSURE && learned[s.key]) || s.cat, unknown: s.cat === UNSURE && !rules[s.key], byClaude: !!p.one || (!rules[s.key] && s.cat === UNSURE && !!learned[s.key]), note: p.note ?? '' }; })
     .sort((a, b) => a.day === b.day ? (b.time || india(b.got).slice(11)).localeCompare(a.time || india(a.got).slice(11)) : b.day.localeCompare(a.day));
   // A bank that gives no time may send two emails for one payment. Point it out and let the owner decide.
   const near = new Map();
-  for (const p of pays) if (!p.exact && !p.out) {
+  for (const p of pays) if (!p.exact && !p.out && !p.sip) {
     const k = [p.from, p.paise, p.cur, p.key, p.day].join(), before = near.get(k);
     if (before && Math.abs(before.got - p.got) < 6e5) before.twice = p.twice = true;
     near.set(k, p);
@@ -636,7 +661,7 @@ function byDay(list) {
 function row(p) {
   const b = el('button', null, p.out ? 'out' : ''), amount = el('span', (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur), p.paise < 0 ? 'plus' : '');
   b.type = 'button';
-  b.append(icon(p.cat), el('b', p.name), amount, el('small', [p.twice && 'Twice?', p.out ? 'Left out' : p.cat, p.note].filter(Boolean).join(' · ')), badge(p.from, appOf(p)));
+  b.append(icon(p.cat), el('b', p.name.replace(/^SIP: /, '')), amount, el('small', [p.sip && 'SIP', p.twice && 'Twice?', p.out ? 'Left out' : p.cat, p.note].filter(Boolean).join(' · ')), badge(p.from, appOf(p)));
   b.onclick = () => detail(p);
   return b;
 }
