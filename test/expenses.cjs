@@ -113,7 +113,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   assert.match(await row('Grab').filter({ hasText: 'Scapia' }).textContent(), /\+₹22\.10/);
   assert.match(await row('7-Eleven').textContent(), /₹318\.60.*Groceries.*Scapia card 8888/);
   assert.match(await row('Air India').textContent(), /₹6,150.*Travel.*HDFC card 3333/);
-  assert.match(await row('Automatic debit').textContent(), /To sort.*SBI account 6666/);
+  assert.match(await row('SIP').textContent(), /To sort.*SBI account 6666/);
   // Everything in rupees, less the reversal; without the dollars and the money that came in.
   const sum = 1820 + 249 + 1210 + 40 + 1280 + 415 + 2500 + 412 + 386.4 + 6150 + 9840.5 + 2275 + 318.6 - 22.1 + 940.75 + 152.3;
   await totalIs(sum);
@@ -179,7 +179,7 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
   await row('Tea with a friend').waitFor();
 
   // A category belongs to the shop, and stays.
-  await row('Automatic debit').click(); await shot('3-payment');
+  await row('SIP').click(); assert.match(await page.textContent('#dsip'), /not known yet/); await shot('3-payment');
   await page.locator('#dcats').getByText('Not spending').click();
   await totalIs((sum - 2500));
   await row('Corner Tea').first().click(); await page.locator('#dcats').getByText('Groceries', { exact: true }).click();
@@ -263,19 +263,23 @@ boxes['two@example.com'].push({ ...boxes['one@example.com'][3], id: 'forwarded' 
     const sips = [mail('a', 'Sample Flexi Cap Fund Direct Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('b', 'Made Up Index Direct Plan Growth', '5,000.00', "14 Dec'26"), mail('c', 'Sample Small Cap Fund Direct Growth', '3,000.00', "07 Dec'26")];
     const list = [pay('2026-12-14', 500000, 1), pay('2026-12-14', 500000, 2), pay('2026-12-14', 500000, 3), pay('2026-12-08', 300000, 1), pay('2026-12-20', 300000, 1), pay('2026-12-07', 300000, 1, 'SBI account 1234'), pay('2026-11-16', 500000, 1), pay('2026-11-16', 500000, 2)];
     nameSips(list, sips);
-    return { sip: sips[0], names: list.map(p => shopOf(p).name), cats: [shopOf(list[0]).cat, shopOf(list[2]).cat], other: readSip({ from: 'someone@example.com', text: '' }) };
+    return { sip: sips[0], names: list.map(p => p.sip || ''), name: shopOf(list[2]).name, cats: [shopOf(list[0]).cat, shopOf(list[2]).cat], other: readSip({ from: 'someone@example.com', text: '' }) };
   });
-  assert.deepEqual(sip.sip, { mid: 'a', name: 'SIP: Sample Flexi Cap', paise: 500000, day: '2026-12-14', last: '6666' }); assert.equal(sip.other, null);
-  assert.deepEqual(sip.names, ['SIP: Made Up Index', 'SIP: Sample Flexi Cap', 'Automatic debit', 'SIP: Sample Small Cap', 'Automatic debit', 'Automatic debit', 'SIP: Made Up Index', 'SIP: Sample Flexi Cap']);
+  assert.deepEqual(sip.sip, { mid: 'a', name: 'Sample Flexi Cap Fund Direct Growth', paise: 500000, day: '2026-12-14', last: '6666' }); assert.equal(sip.other, null);
+  const [flexi, index] = ['Sample Flexi Cap Fund Direct Growth', 'Made Up Index Direct Plan Growth'];
+  assert.deepEqual(sip.names, [index, flexi, '', 'Sample Small Cap Fund Direct Growth', '', '', index, flexi]); assert.equal(sip.name, 'SIP');
   assert.deepEqual(sip.cats, ['Not spending', 'To sort']);
   // And from the mailbox to the screen, kept after the mailbox is removed.
   boxes['two@example.com'].push(mail(['noreply@groww.in', 'SIP: Instalment due in 2 days', `<td>SCHEME NAME</td><td>Sample Flexi Cap Fund Direct Growth</td><td>SIP AMOUNT</td><td>₹2,500.00</td><td>DUE DATE</td><td>01 ${MON}'${yy}</td><td>BANK</td><td>STATE BANK</td><td>BANK ACCOUNT NO.</td><td>10000006666</td><td>For smooth investment</td>`, at(1)], 'sip1'));
   boxes['two@example.com'].push(mail(ONE.at(-1), 'nach2'));
-  await page.click('#refresh'); await row('Sample Flexi Cap').first().waitFor({ state: 'attached' }); await idle();
-  assert.match(await row('Sample Flexi Cap').first().textContent(), /SIP · Not spending/); assert.equal(await row('Sample Flexi Cap').count(), 1);
-  await page.click('#settings'); await page.getByRole('button', { name: 'Remove two@example.com' }).click(); await page.locator('#sdlg .close').click(); await page.reload();
-  await row('Sample Flexi Cap').waitFor({ state: 'attached' });
-  await page.locator('#latest button', { hasText: 'SIP ·' }).scrollIntoViewIfNeeded(); await shot('11-sip'); await page.evaluate(() => scrollTo(0, 0));
+  const named = () => page.waitForFunction(() => pays.some(p => p.sip));
+  await page.click('#refresh'); await named(); await idle();
+  await page.click('#settings'); await page.getByRole('button', { name: 'Remove two@example.com' }).click(); await page.locator('#sdlg .close').click(); await page.reload(); await named();
+  // The list says only SIP; a tap says which one.
+  const sips = page.locator('#latest button', { hasText: 'SIP' }).filter({ hasText: '2,500' });
+  assert.equal(await sips.count(), 1); assert.match(await sips.textContent(), /^SIP₹2,500Not spending/);
+  await sips.click(); assert.equal(await page.textContent('#dname'), 'SIP'); assert.equal(await page.textContent('#dsip'), flexi);
+  await shot('11-sip'); await page.locator('#ddlg .close').click();
   // A payment from last month: a button for earlier months, and a card stays chosen while moving between months.
   await page.evaluate(async () => {
     const old = { ...pays.find(p => p.name === 'Uber'), id: 'old', day: step(thisMonth(), -1) + '-05' };

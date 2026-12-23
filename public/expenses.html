@@ -173,7 +173,7 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 </dialog>
 
 <dialog id="ddlg" aria-labelledby="dname">
-  <div class="top"><div><h2 id="dname"></h2><p id="dsum"></p><p class="mute" id="dinfo"></p><p class="mute" id="dref"></p></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="top"><div><h2 id="dname"></h2><p id="dsip"></p><p id="dsum"></p><p class="mute" id="dinfo"></p><p class="mute" id="dref"></p></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <p class="lbl" id="dlbl"></p>
   <div class="chips" id="dcats" role="group" aria-labelledby="dlbl"></div>
   <label class="lbl" for="dnote">Note</label><input id="dnote" type="text" maxlength="200" autocomplete="off" placeholder="Add a note" style="margin-bottom:18px">
@@ -282,7 +282,7 @@ function readSip(mail) {
   const g = mail.from === GROWW && mail.text.replace(/[*|]/g, ' ').replace(/[\s\u00a0\u200b-\u200f\ufeff]+/g, ' ')
     .match(/SCHEME NAME (.+?) SIP AMOUNT (?:₹|Rs\.?|INR) ?([\d,.]+) DUE DATE (\d{1,2} \w{3}\W{0,2}\d{2,4}) .*?ACCOUNT NO\. ?[\dX]*(\d{4})\b/i);
   const day = g && isoDay(g[3]);
-  return day ? { mid: mail.mid || mail.id, name: 'SIP: ' + g[1].replace(/( Direct| Plan| Growth| Fund)+$/i, ''), paise: Math.round(parseFloat(g[2].replaceAll(',', '')) * 100), day, last: g[4] } : null;
+  return day ? { mid: mail.mid || mail.id, name: g[1], paise: Math.round(parseFloat(g[2].replaceAll(',', '')) * 100), day, last: g[4] } : null;
 }
 const isAuto = p => /^(NACH|ACH|ECS)$/i.test(p.raw) && !p.income;
 // Gives each automatic debit its SIP: same account and amount, taken on the due day or up to 5 days later (holidays).
@@ -357,9 +357,9 @@ function badge(from, app) {
 }
 function shopOf(t) {
   if (t.income) return { name: 'Money in', key: 'money in', cat: ASIDE };
-  // Automatic debits all look alike, and may be a loan or an investment, so each amount is sorted on its own.
-  // One that Groww's email names is a SIP: money moved, not spent.
-  if (isAuto(t)) return { name: t.sip || 'Automatic debit', key: `auto ${t.from} ${t.paise}`, cat: t.sip ? ASIDE : UNSURE };
+  // The owner's automatic debits are SIPs. One that Groww's email confirms is money moved, not spent. Any other could
+  // still be something else, so each amount is sorted once by hand.
+  if (isAuto(t)) return { name: 'SIP', key: `auto ${t.from} ${t.paise}`, cat: t.sip ? ASIDE : UNSURE };
   const known = SHOPS.find(s => s[0].test(t.raw));
   const name = known?.[1] || t.raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|UPI)[*-]/i, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
     .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim() || t.raw;
@@ -661,7 +661,7 @@ function byDay(list) {
 function row(p) {
   const b = el('button', null, p.out ? 'out' : ''), amount = el('span', (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur), p.paise < 0 ? 'plus' : '');
   b.type = 'button';
-  b.append(icon(p.cat), el('b', p.name.replace(/^SIP: /, '')), amount, el('small', [p.sip && 'SIP', p.twice && 'Twice?', p.out ? 'Left out' : p.cat, p.note].filter(Boolean).join(' · ')), badge(p.from, appOf(p)));
+  b.append(icon(p.cat), el('b', p.name), amount, el('small', [p.twice && 'Twice?', p.out ? 'Left out' : p.cat, p.note].filter(Boolean).join(' · ')), badge(p.from, appOf(p)));
   b.onclick = () => detail(p);
   return b;
 }
@@ -704,6 +704,7 @@ function detail(p) {
   $('dsum').textContent = (p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur);
   $('dinfo').textContent = [dayName(p.day, { day: 'numeric', month: 'long', year: 'numeric' }) + (p.time ? ', ' + p.time.slice(0, 5) : ''), p.from, appOf(p) && 'Paid through ' + appOf(p), p.raw !== p.name && !p.income && p.raw,
     p.twice && 'The bank sent two emails for this amount. If you paid once, leave one out.', p.byClaude && 'Sorted by Claude', p.cur !== 'INR' && 'Not in the total: the bank gave no rupee amount.'].filter(Boolean).join(' · ');
+  $('dsip').textContent = isAuto(p) ? p.sip || 'Fund not known yet. Its name comes from Groww\'s emails.' : '';
   $('dref').textContent = refOf(p) && 'Transaction ID ' + refOf(p);
   $('dlbl').textContent = p.key.startsWith('auto ') ? 'Category for this debit every time' : `Category for everything from ${p.name}`;
   $('dlbl').hidden = $('dcats').hidden = p.income;
