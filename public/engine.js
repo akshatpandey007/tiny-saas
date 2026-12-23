@@ -355,21 +355,27 @@ async function retype(bytes, pages) {
   const add = o => { const ref = next++ + ' 0 R'; changed['obj:' + ref] = o; return ref; };
   const stream = (dict, data) => { const file = '/part' + next; q.put(file, data); return add({ stream: { dict, datafile: file } }); };
   const text = t => Uint8Array.from(t, c => c.charCodeAt(0));
+  const zip = async data => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
   const made = {}, before = stream({}, text('q\n'));
+  // A font that readers don't have goes into the file.
+  const embed = async ({ name, file, box, up, down, widths }) => {
+    const data = stream({ '/Filter': '/FlateDecode', '/Length1': file.length }, await zip(file));
+    const about = add({ value: { '/Type': '/FontDescriptor', '/FontName': '/' + name, '/Flags': 40, '/FontBBox': box, '/ItalicAngle': 0, '/Ascent': up, '/Descent': down, '/CapHeight': 700, '/StemV': 80, '/FontFile2': data } });
+    return add({ value: { '/Type': '/Font', '/Subtype': '/TrueType', '/BaseFont': '/' + name, '/Encoding': '/WinAnsiEncoding', '/FirstChar': 32, '/LastChar': 255, '/Widths': widths, '/FontDescriptor': about } });
+  };
   for (const { page, draw, fonts, pictures } of pages) {
     const { ref, d, res } = list[page - 1] ?? {};
     if (!ref) throw new Error('Couldn\u2019t change the text on page ' + page + '.');
     // Edited twice in one go: build on the first change.
     const now = changed['obj:' + ref]?.value ?? d, r = get(changed['obj:' + ref] ? now['/Resources'] : res) ?? {};
     const font = { ...get(r['/Font']) }, picture = { ...get(r['/XObject']) };
-    for (const [key, name] of Object.entries(fonts)) font[key] = made[name] ??= add({ value: { '/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/' + name, '/Encoding': '/WinAnsiEncoding' } });
+    for (const [key, own] of Object.entries(fonts)) font[key] = made[own.name ?? own] ??= own.name ? await embed(own) : add({ value: { '/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/' + own, '/Encoding': '/WinAnsiEncoding' } });
     let own = draw;
-    for (const [key, { w, h, raw, alpha }] of Object.entries(pictures)) {
+    for (const [key, { w, h, raw, alpha, jpeg }] of Object.entries(pictures)) {
       const name = '/TinyP' + next; // a name no other change has used
       own = own.replaceAll(key + ' Do', name + ' Do');
-      const image = async (data, space, more) => stream({ '/Type': '/XObject', '/Subtype': '/Image', '/Width': w, '/Height': h, '/ColorSpace': space, '/BitsPerComponent': 8, '/Filter': '/FlateDecode', ...more },
-        new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()));
-      picture[name] = await image(raw, '/DeviceRGB', { '/SMask': await image(alpha, '/DeviceGray') });
+      const image = async (data, space, more) => stream({ '/Type': '/XObject', '/Subtype': '/Image', '/Width': w, '/Height': h, '/ColorSpace': space, '/BitsPerComponent': 8, '/Filter': '/FlateDecode', ...more }, more?.['/Filter'] ? data : await zip(data));
+      picture[name] = jpeg ? await image(jpeg, '/DeviceRGB', { '/Filter': '/DCTDecode' }) : await image(raw, '/DeviceRGB', { '/SMask': await image(alpha, '/DeviceGray') });
     }
     const old = now['/Contents'], parts = old == null ? [] : Array.isArray(get(old)) ? get(old) : [old];
     changed['obj:' + ref] = { value: { ...now, '/Contents': [before, ...parts, stream({}, text('\nQ\n' + own))], '/Resources': { ...r, '/Font': font, '/XObject': picture } } };

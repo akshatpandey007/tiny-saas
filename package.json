@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node test/server.cjs",
-    "test": "node test/site.cjs && node test/pdf.cjs"
+    "test": "node test/site.cjs && node test/pdf.cjs && node test/pdf-edit.cjs"
   },
   "devDependencies": {
     "playwright": "^1.50.0"

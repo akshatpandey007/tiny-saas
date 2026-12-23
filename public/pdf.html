@@ -189,6 +189,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 #pvbar{flex:none;display:flex;justify-content:center;gap:8px;padding:0 12px max(12px,env(safe-area-inset-bottom))}
 #pvbar button{flex:none;width:auto;min-width:56px;min-height:48px;margin:0;padding:0 14px}
 #pvbar #pvsign,#pvbar #pvcopy,#pvbar #pvgo{padding:0 20px}
+#pvstyle{flex:none;display:flex;gap:6px;padding:4px 12px 10px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#pvstyle::-webkit-scrollbar{display:none}
+#pvstyle>*{display:flex;gap:6px;flex:none}
+#pvstyle button{flex:none;width:auto;min-width:44px;min-height:44px;margin:0;padding:0 14px;border-radius:12px;font-size:17px;font-weight:400;white-space:nowrap}
+#pvstyle [aria-pressed=true]{background:#f2f2f3;color:#141517}
+#pvstyle .dot{padding:0;display:grid;place-items:center;background:none}
+#pvstyle .dot span{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1px #8b8f96}
+#pvstyle .dot[aria-pressed=true] span{box-shadow:0 0 0 3px #141517,0 0 0 5px #f2f2f3}
 .pvpage{position:relative;transform-origin:0 0;transition:transform .22s}
 .pvpage canvas{display:block;width:100%;height:100%}
 .line{position:absolute;width:auto;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:3px;background:transparent}
@@ -198,7 +206,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
 #pvtext::placeholder{color:#8b8f96;opacity:1}
 #sgpad{display:block;margin-top:14px;width:100%;height:200px;border-radius:12px;background:#fff;border:1px solid var(--line);touch-action:none;cursor:crosshair}
 .sgrow{display:flex;align-items:center;gap:4px;margin:10px 0 14px}
-.sgrow button{width:auto;min-height:44px;margin:0 0 0 auto;padding:0 16px}
+.sgrow button{width:auto;min-height:44px;margin:0;padding:0 16px}
+#sgcam{margin-left:auto}
+#sgsay{margin:0 0 12px;color:var(--bad);font-size:15px}
 .ink{width:44px;height:44px;display:grid;place-items:center;cursor:pointer}
 .ink input{position:absolute;opacity:0}
 .ink span{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1px var(--mute)}
@@ -297,24 +307,34 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     <button class="primary" type="button" id="pvedit" aria-label="Keep changes"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
   <div id="pvstage" tabindex="0" role="group" aria-label="Page. Hold it, or press Enter, to edit."></div>
+  <div id="pvstyle" role="group" aria-label="Text style" hidden>
+    <div><button class="quiet" type="button" id="pvbold" aria-label="Bold" style="font-weight:800">B</button><button class="quiet" type="button" id="pvital" aria-label="Italic" style="font-style:italic;font-family:Georgia,serif">I</button></div>
+    <div id="pvinks"></div>
+    <div id="pvfonts"></div>
+  </div>
   <div id="pvbar" hidden>
     <button class="quiet" type="button" id="pvless" aria-label="Smaller">−</button>
     <button class="quiet" type="button" id="pvmore" aria-label="Bigger">+</button>
     <button class="quiet" type="button" id="pvset">Remove</button>
     <button class="quiet" type="button" id="pvcopy">Copy all</button>
     <button class="quiet" type="button" id="pvgo" hidden>Edit</button>
+    <button class="quiet" type="button" id="pvpic">Image</button>
+    <input type="file" id="pvfile" accept="image/*" hidden>
     <button class="quiet" type="button" id="pvsign"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c3-1 6-11 8.5-11s-2 10 0 10 2.5-4 4-4 0 4 2 4 2-1 3.5-1M3 21h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Sign</button>
   </div>
 </dialog>
 
 <dialog id="sgdlg" aria-labelledby="sgtitle">
-  <h2 id="sgtitle">Sign with your finger</h2>
+  <h2 id="sgtitle">Your signature</h2>
   <canvas id="sgpad" aria-label="Signature area"></canvas>
   <div class="sgrow">
     <label class="ink"><input type="radio" name="ink" value="0,0,0" checked aria-label="Black ink"><span style="background:#000"></span></label>
     <label class="ink"><input type="radio" name="ink" value="20,50,160" aria-label="Blue ink"><span style="background:#1432a0"></span></label>
+    <button class="quiet" type="button" id="sgcam" aria-label="Photograph a signature on paper"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.6-2.4h6.8L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="#ff4f00" stroke-width="2.2"/></svg></button>
+    <input type="file" id="sgfile" accept="image/*" capture="environment" hidden>
     <button class="quiet" type="button" id="sgclear">Clear</button>
   </div>
+  <p id="sgsay" role="status" hidden></p>
   <div class="actions"><button class="quiet" type="button" id="sgcancel">Cancel</button><button class="primary" type="button" id="sgadd" disabled>Add</button></div>
 </dialog>
 
@@ -968,7 +988,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!r.out?.length) throw new Error(explain(r.err));
     return r.out;
   };
-  const editText = (gone, turned, retyped) => [[gone, 'deleted'], [turned, 'turned']].filter(([n]) => n).map(([n, what]) => n + (n === 1 ? ' page ' : ' pages ') + what).concat(retyped.some(l => !l.strokes) ? 'text changed' : [], retyped.some(l => l.strokes) ? 'signed' : []).join(', ');
+  const editText = (gone, turned, retyped) => [[gone, 'deleted'], [turned, 'turned']].filter(([n]) => n).map(([n, what]) => n + (n === 1 ? ' page ' : ' pages ') + what).concat(retyped.some(l => !l.wide) ? 'text changed' : [], retyped.some(l => l.picture && !l.signed) ? 'image added' : [], retyped.some(l => l.signed) ? 'signed' : []).join(', ');
   const deletedText = () => { const t = finalOrder ? editText(items.reduce((a, i) => a + i.pages, 0) - finalOrder.length, finalTurns.filter(Boolean).length, finalEdits.flatMap(e => e.lines)) : ''; return t && ' \u00b7 ' + t; };
 
   const wanted = () => svsmall.checked && svlevel.querySelector('input:checked').value;
@@ -1305,12 +1325,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const pvedit = $('pvedit'), pvbar = $('pvbar'), pvtext = document.createElement('input');
   Object.assign(pvtext, { id: 'pvtext', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, enterKeyHint: 'done' });
   pvtext.setAttribute('aria-label', 'Text'); pvtext.setAttribute('autocorrect', 'off');
-  let pvPage = null, pvEditing = false, pvLine = null, pvLook = null, pvNew = 0;
+  let pvPage = null, pvEditing = false, pvLine = null, pvLook = null, pvWas = null, pvNew = 0;
   // Hold the page to edit it. The tick keeps the changes; Cancel puts the page back as it was.
   let pvBefore = null, pvHeld = false, pvWords = [], pvPicked = null;
   const hint = () => { $('pvsub').textContent = pvPage && edGone.has(pvPage.n) ? 'Deleted' : pvWords.length ? 'Hold to edit or copy' : 'Hold the page to edit'; };
   function setEditing(on) {
-    pvEditing = on; pvLine = null; pvtext.remove(); pvbar.hidden = !on;
+    pvEditing = on; pvLine = null; pvtext.remove(); pvbar.hidden = !on; $('pvstyle').hidden = true;
     pvedit.style.visibility = on ? '' : 'hidden'; $('pvclose').textContent = on ? 'Cancel' : 'Close';
     pvstage.querySelectorAll('.line, .words').forEach(b => b.remove());
     getSelection().removeAllRanges(); pvWords = []; pvPicked = null;
@@ -1329,7 +1349,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!edGone.has(now.n)) for (const [key, l, after] of pageLines()) {
       const p = document.createElement('p'), type = l.type ?? l.size;
       p.textContent = l.text + (after || '\n'); p.dataset.key = key;
-      p.style.fontFamily = FAMILIES[l.font.family][0]; p.style.fontWeight = l.font.bold ? '700' : '400'; p.style.fontStyle = l.font.italic ? 'italic' : 'normal';
+      dress(p, l.font);
       p.style.transform = placeOf(l, type, l.stretch ?? l.width / (widthOf(l.text, l.font) * type || 1));
       box.append(p); pvWords.push({ p, box: boxOf(l, now.vp) });
     }
@@ -1391,7 +1411,56 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const FAMILIES = { sans: ['Helvetica, Arial, sans-serif', ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique']],
     serif: ['"Times New Roman", Times, serif', ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic']],
     mono: ['"Courier New", Courier, monospace', ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique']] };
-  const cssFont = f => (f.italic ? 'italic ' : '') + (f.bold ? 'bold ' : '') + '100px ' + FAMILIES[f.family][0];
+  // Handwriting: fetched only when needed, then used both on the screen and inside the saved file.
+  // Bold is a thicker pen and italic a slant, so one small file does for all.
+  const HANDS = { caveat: ['Caveat', 1.25], kalam: ['Kalam', 1], 'dancing-script': ['Dancing Script', 1.1], 'homemade-apple': ['Homemade Apple', 0.9] }; // name, and how much bigger it must be to look as big as the others
+  for (const [id, [name]] of Object.entries(HANDS)) FAMILIES[id] = ['"Tiny ' + name + '", cursive'];
+  const SLANT = 0.2, THICK = 0.035, hands = {};
+  const slantOf = f => HANDS[f.family] && f.italic ? SLANT : 0, thickOf = f => HANDS[f.family] && f.bold ? THICK : 0;
+  function loadHand(id) {
+    return hands[id]?.wait ?? (hands[id] = { wait: (async () => {
+      const res = await fetch('vendor/handwriting-5.3.1/' + id + '.woff');
+      if (!res.ok) throw new Error('no font');
+      const file = await openWoff(new Uint8Array(await res.arrayBuffer())), face = new FontFace('Tiny ' + HANDS[id][0], file.bytes);
+      document.fonts.add(await face.load());
+      Object.assign(hands[id], file);
+    })().catch(err => { delete hands[id]; throw err; }) }).wait;
+  }
+  // A .woff is a TrueType font with each table compressed. Kerning and joining tables are left out: PDFs don't use them, so the screen mustn't either.
+  async function openWoff(b) {
+    const v = new DataView(b.buffer), tables = [];
+    for (let i = 0, at = 44; i < v.getUint16(12); i++, at += 20) {
+      const tag = String.fromCharCode(...b.subarray(at, at + 4)), from = v.getUint32(at + 4), packed = v.getUint32(at + 8), size = v.getUint32(at + 12);
+      if (/^(GDEF|GPOS|GSUB|STAT|kern)$/.test(tag)) continue;
+      const part = b.slice(from, from + packed);
+      tables.push({ tag, sum: v.getUint32(at + 16), data: packed === size ? part : new Uint8Array(await new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()) });
+    }
+    const n = tables.length, top = 2 ** Math.floor(Math.log2(n)), bytes = new Uint8Array(12 + n * 16 + tables.reduce((a, t) => a + (t.data.length + 3 & ~3), 0)), w = new DataView(bytes.buffer), by = {};
+    w.setUint32(0, 0x10000); w.setUint16(4, n); w.setUint16(6, top * 16); w.setUint16(8, Math.log2(top)); w.setUint16(10, (n - top) * 16);
+    let at = 12 + n * 16;
+    tables.forEach(({ tag, sum, data }, i) => {
+      bytes.set(Uint8Array.from(tag, c => c.charCodeAt(0)), 12 + i * 16);
+      w.setUint32(16 + i * 16, sum); w.setUint32(20 + i * 16, at); w.setUint32(24 + i * 16, data.length);
+      bytes.set(data, at); by[tag] = new DataView(data.buffer, data.byteOffset, data.length); at += data.length + 3 & ~3;
+    });
+    // The letters it has.
+    const has = new Set(), c = by.cmap;
+    for (let i = 0; i < c.getUint16(2); i++) {
+      const o = c.getUint32(8 + i * 8);
+      if (c.getUint16(4 + i * 8) !== 3 || c.getUint16(o) !== 4) continue;
+      const segs = c.getUint16(o + 6);
+      for (let s = 0; s < segs; s += 2) for (let u = c.getUint16(o + 16 + segs + s); u <= c.getUint16(o + 14 + s) && u < 0xffff; u++) has.add(u);
+    }
+    const em = by.head.getUint16(18) / 1000, to = d => Math.round(d / em);
+    return { bytes, has, box: [36, 38, 40, 42].map(o => to(by.head.getInt16(o))), up: to(by.hhea.getInt16(4)), down: to(by.hhea.getInt16(6)) };
+  }
+  // Writes a line in its style; the size is 100.
+  function letters(c, l) {
+    c.font = cssFont(l.font); c.textBaseline = 'alphabetic'; c.fillStyle = c.strokeStyle = `rgb(${l.ink})`;
+    c.fillText(l.text, 0, 0);
+    if (thickOf(l.font)) { c.lineWidth = THICK * 100; c.lineJoin = 'round'; c.strokeText(l.text, 0, 0); }
+  }
+  const cssFont = f => HANDS[f.family] ? '100px ' + FAMILIES[f.family][0] : (f.italic ? 'italic ' : '') + (f.bold ? 'bold ' : '') + '100px ' + FAMILIES[f.family][0];
   const ruler = document.createElement('canvas').getContext('2d');
   const widthOf = (text, font) => { ruler.font = cssFont(font); return ruler.measureText(text).width / 100; }; // at size 1
 
@@ -1416,7 +1485,9 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       if (!p.str.trim()) continue;
       let name = styles[p.fontName]?.fontFamily ?? '';
       try { name = page.commonObjs.get(p.fontName).name + ' ' + name; } catch { /* not loaded: use the general family */ }
-      const family = /cour|mono|consol/i.test(name) ? 'mono' : /sans|arial|helvet/i.test(name) ? 'sans' : /serif|times|roman|georgia|garamond|cambria|minion|book/i.test(name) ? 'serif' : 'sans';
+      const hand = Object.keys(HANDS).find(id => name.toLowerCase().replace(/[^a-z]/g, '').includes(id.replace('-', '')));
+      if (hand) await loadHand(hand).catch(() => {});
+      const family = hand && hands[hand]?.bytes ? hand : /cour|mono|consol/i.test(name) ? 'mono' : /sans|arial|helvet/i.test(name) ? 'sans' : /serif|times|roman|georgia|garamond|cambria|minion|book/i.test(name) ? 'serif' : 'sans';
       lines.push({ x, y, ux, uy, up: a * d - b * c < 0 ? -1 : 1, size, width: p.width, text: p.str, font: { family, bold: /bold|black|heavy/i.test(name), italic: /ital|obli/i.test(name) } });
     }
     // Text covered by a later line was changed earlier: leave it out.
@@ -1438,7 +1509,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const LOW = -0.27, HIGH = 0.98; // how far letters reach below and above the line, for size 1
   const pointOf = (l, along, up) => [l.x + l.ux * along - l.uy * up * l.up, l.y + l.uy * along + l.ux * up * l.up];
   const boxOf = (l, vp) => {
-    const lo = l.strokes ? 0 : l.lo ?? LOW, hi = l.strokes ? 1 : l.hi ?? HIGH;
+    const lo = l.wide ? 0 : l.lo ?? LOW, hi = l.wide ? 1 : l.hi ?? HIGH;
     const at = [[0, lo], [l.width, lo], [0, hi], [l.width, hi]].map(([a, u]) => vp.convertToViewportPoint(...pointOf(l, a, u * l.size)));
     const xs = at.map(q => q[0]), ys = at.map(q => q[1]);
     return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
@@ -1449,7 +1520,6 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (!now) return; // still drawing: it calls this when ready
     if (!now.lines) try { now.lines = await readLines(now.page); } catch { now.lines = []; }
     if (now !== pvPage || !pvEditing) return;
-    $('pvsub').textContent = now.lines.length ? 'Tap text, or any empty space' : 'Tap where you want to add text';
     // Every line that can be tapped: the page's own (by number), then the added ones (by name).
     now.targets = new Map(now.lines.map((l, i) => [String(i), l]));
     for (const [key, l] of edText.get(now.n) ?? []) if (l.added) now.targets.set(key, l);
@@ -1480,10 +1550,10 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     holder.querySelectorAll('.line').forEach(b => b.remove());
     for (const [key, l] of targets) {
       l.box = boxOf(l, vp);
-      if (key === pvLine && !l.strokes) continue; // being typed
+      if (key === pvLine && !l.wide) continue; // being typed
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'line' + (l.added ? ' new' : '') + (key === pvLine ? ' on' : ''); b.dataset.key = key;
-      b.setAttribute('aria-label', l.strokes ? 'Signature' : 'Change: ' + (edText.get(n)?.get(key)?.text ?? l.text));
+      b.setAttribute('aria-label', l.signed ? 'Signature' : l.wide ? 'Image' : 'Change: ' + (edText.get(n)?.get(key)?.text ?? l.text));
       setBox(b, l.box);
       if (l.added) b.addEventListener('pointerdown', e => dragText(e, b, l));
       holder.append(b);
@@ -1499,7 +1569,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const now = pvPage, { cv, vp, n } = now;
     if (!now.base) { now.base = document.createElement('canvas'); now.base.width = cv.width; now.base.height = cv.height; now.base.getContext('2d').drawImage(cv, 0, 0); }
     const all = new Map(edText.get(n)), l = now.targets?.get(pvLine);
-    if (l && !l.strokes) { if (l.added) all.delete(pvLine); else all.set(pvLine, { ...l, ...pvLook, text: '', type: l.size, stretch: 1 }); } // its place is empty: the typing goes there
+    if (l && !l.wide) { if (l.added) all.delete(pvLine); else all.set(pvLine, { ...l, ...pvLook, text: '', type: l.size, stretch: 1 }); } // its place is empty: the typing goes there
     cv.getContext('2d').drawImage(now.base, 0, 0);
     paintText(cv, vp, n, all);
   }
@@ -1508,14 +1578,15 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     pvbar.classList.toggle('over', !pvEditing); $('pvgo').hidden = pvEditing;
     if (!pvEditing) {
       pvbar.hidden = !pvPicked;
-      for (const id of ['pvless', 'pvmore', 'pvset', 'pvsign']) $(id).hidden = true;
+      for (const id of ['pvless', 'pvmore', 'pvset', 'pvsign', 'pvpic', 'pvstyle']) $(id).hidden = true;
       $('pvcopy').hidden = false; $('pvcopy').textContent = 'Copy';
       return;
     }
+    if (pvPage?.lines) $('pvsub').textContent = pvPage.lines.length ? 'Tap text, or any empty space' : 'Tap where you want to add text';
     const l = pvPage?.targets?.get(pvLine);
     $('pvless').hidden = $('pvmore').hidden = $('pvset').hidden = !l?.added;
-    $('pvsign').hidden = !!l;
-    $('pvcopy').hidden = !!l?.strokes || !l && !pageHasText();
+    $('pvsign').hidden = $('pvpic').hidden = !!l; $('pvstyle').hidden = !l || !!l.wide;
+    $('pvcopy').hidden = !!l?.wide || !l && !pageHasText();
     $('pvcopy').textContent = l ? 'Copy' : 'Copy all';
   }
   // The whole page on the screen.
@@ -1529,7 +1600,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   // Lines are small on a phone, so a tap picks the nearest one. Away from any line, it starts a new one there.
   let pvDragged = false;
   // A tap on the page must not close the keyboard by itself.
-  for (const el of [pvstage, pvbar]) el.addEventListener('mousedown', e => { if (e.target !== pvtext && !(e.target.closest('.pvpage') && !pvEditing)) e.preventDefault(); });
+  for (const el of [pvstage, pvbar, $('pvstyle')]) el.addEventListener('mousedown', e => { if (e.target !== pvtext && !(e.target.closest('.pvpage') && !pvEditing)) e.preventDefault(); });
   pvstage.addEventListener('click', e => {
     const holder = e.target.closest('.pvpage'), now = pvPage;
     if (!pvEditing && pvTouch && !pvHeld) getSelection().removeAllRanges(); // a tap lets go of the selection
@@ -1549,14 +1620,14 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   function pick(key) {
     takeLine();
     const now = pvPage, l = now.targets.get(key), had = edText.get(now.n)?.get(key);
-    pvLook = l.strokes ? null : had ? { paper: had.paper, ink: had.ink } : coloursOf(l);
+    pvLook = l.wide ? null : had ? { paper: had.paper, ink: had.ink, own: had.own, font: had.font } : { font: l.font, ...coloursOf(l), ...(l.added && pvStyle?.ink && { ink: pvStyle.ink }) };
+    pvWas = pvLook;
     pvLine = key;
     showBar(); drawLines();
-    if (l.strokes) { pvtext.remove(); zoom(); return; }
+    if (l.wide) { pvtext.remove(); zoom(); return; }
     pvtext.value = had?.text ?? l.text;
     pvtext.placeholder = l.added ? 'Type' : '';
-    pvtext.style.fontFamily = FAMILIES[l.font.family][0]; pvtext.style.fontWeight = l.font.bold ? '700' : '400'; pvtext.style.fontStyle = l.font.italic ? 'italic' : 'normal';
-    pvtext.style.color = `rgb(${pvLook.ink})`;
+    dressText();
     const holder = pvstage.querySelector('.pvpage');
     if (pvtext.parentNode !== holder) holder.append(pvtext);
     repaint(); layText();
@@ -1568,18 +1639,69 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   function startText(x, y, like) {
     const { vp, lines, targets } = pvPage, at = (a, b) => vp.convertToPdfPoint(a, b), o = at(x, y), r = at(x + 100, y), t = at(x, y - 100);
     const d = Math.hypot(r[0] - o[0], r[1] - o[1]), ux = (r[0] - o[0]) / d, uy = (r[1] - o[1]) / d, up = (t[1] - o[1]) * ux - (t[0] - o[0]) * uy < 0 ? -1 : 1;
-    const size = lines.length && like && !like.strokes ? like.type ?? like.size : Math.min(vp.width, vp.height) / vp.scale / 40;
-    const line = { ux, uy, up, size, width: size * 2, text: '', added: true, font: { family: like?.font?.family ?? 'sans', bold: false, italic: false } };
+    const size = lines.length && like && !like.wide ? like.size : Math.min(vp.width, vp.height) / vp.scale / 40;
+    const line = { ux, uy, up, size, width: size * 2, text: '', added: true, font: pvStyle?.font ?? { family: like?.font?.family ?? 'sans', bold: false, italic: false } };
     line.x = o[0] + uy * up * size * 0.35; line.y = o[1] - ux * up * size * 0.35; // the tap is the middle of the letters
     const key = 'new' + ++pvNew;
     targets.set(key, line);
     pick(key);
   }
+  function dress(el, f) {
+    const hand = HANDS[f.family];
+    el.style.fontFamily = FAMILIES[f.family][0]; el.style.fontWeight = !hand && f.bold ? '700' : '400'; el.style.fontStyle = !hand && f.italic ? 'italic' : 'normal';
+  }
+  function dressText() {
+    dress(pvtext, pvLook.font);
+    pvtext.style.color = `rgb(${pvLook.ink})`;
+    pvtext.style.webkitTextStroke = thickOf(pvLook.font) ? THICK * TYPE + 'px' : '';
+    showStyle();
+  }
+  // ---------- bold, italic, ink and font of the line being typed ----------
+  const INKS = { Black: [0, 0, 0], Blue: [20, 50, 160], Red: [200, 30, 30], Green: [0, 120, 60], Purple: [110, 40, 150] };
+  let pvStyle = null; // the last style chosen for added text: the next one starts with it
+  const styleButton = (into, label, does) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'quiet'; b.setAttribute('aria-label', label); b.addEventListener('click', does); into.append(b);
+    return b;
+  };
+  function setStyle(change) {
+    if (pvLine == null || !pvLook) return;
+    pvLook = { ...pvLook, ...change };
+    if (pvPage.targets.get(pvLine).added) pvStyle = { font: pvLook.font, ink: pvLook.ink };
+    dressText(); layText(); zoom();
+  }
+  $('pvbold').addEventListener('click', () => setStyle({ font: { ...pvLook.font, bold: !pvLook.font.bold } }));
+  $('pvital').addEventListener('click', () => setStyle({ font: { ...pvLook.font, italic: !pvLook.font.italic } }));
+  const fontButtons = Object.entries({ sans: 'Sans', serif: 'Serif', mono: 'Typewriter', ...Object.fromEntries(Object.entries(HANDS).map(([id, [name]]) => [id, name])) }).map(([id, name]) => {
+    const b = styleButton($('pvfonts'), name, async () => {
+      const line = pvLine;
+      if (HANDS[id]) try { await loadHand(id); } catch { $('pvsub').textContent = 'Couldn\u2019t get this font. Check your connection.'; return; }
+      if (line === pvLine && pvLook) setStyle({ font: { ...pvLook.font, family: id } });
+    });
+    b.textContent = name; b.style.fontFamily = FAMILIES[id][0]; b.dataset.font = id;
+    return b;
+  });
+  // Each name is shown in its own handwriting, once someone looks through the list.
+  $('pvstyle').addEventListener('scroll', () => { for (const id in HANDS) loadHand(id).catch(() => {}); }, { once: true, passive: true });
+  function showStyle() {
+    const { font, ink, own } = pvLook, known = Object.entries(INKS);
+    $('pvbold').setAttribute('aria-pressed', font.bold); $('pvital').setAttribute('aria-pressed', font.italic);
+    for (const b of fontButtons) b.setAttribute('aria-pressed', b.dataset.font === font.family);
+    // The page's own colour comes first.
+    if (own && !known.some(([, c]) => String(c) === String(own))) known.unshift(['Original colour', own]);
+    $('pvinks').replaceChildren();
+    for (const [name, c] of known) {
+      const b = styleButton($('pvinks'), name, () => setStyle({ ink: c })), dot = document.createElement('span');
+      b.classList.add('dot'); b.setAttribute('aria-pressed', String(c) === String(ink));
+      dot.style.background = `rgb(${c})`; b.append(dot);
+    }
+  }
   // Puts the typing exactly where the finished text will be: same place, size, slant and direction.
   const TYPE = 20; // phones zoom into anything smaller by themselves
   function placeOf(l, type, stretch) {
-    const { vp } = pvPage, k = pvstage.querySelector('.pvpage').clientWidth / vp.width, at = (a, u) => vp.convertToViewportPoint(...pointOf(l, a, u)).map(v => v * k), o = at(0, 0), a = at(1, 0), u = at(0, 1);
-    ruler.font = cssFont(l.font);
+    const f = l === pvPage.targets?.get(pvLine) ? pvLook.font : l.font;
+    const { vp } = pvPage, k = pvstage.querySelector('.pvpage').clientWidth / vp.width, at = (a, u) => vp.convertToViewportPoint(...pointOf(l, a, u)).map(v => v * k), o = at(0, 0), a = at(1, 0), u = at(slantOf(f), 1);
+    ruler.font = cssFont(f);
     const m = ruler.measureText('x'), up = (m.fontBoundingBoxAscent ?? 90) / 100, down = (m.fontBoundingBoxDescent ?? 21) / 100, base = ((25 / TYPE - up - down) / 2 + up) * TYPE;
     const ax = (a[0] - o[0]) * type * stretch / TYPE, ay = (a[1] - o[1]) * type * stretch / TYPE, bx = (o[0] - u[0]) * type / TYPE, by = (o[1] - u[1]) * type / TYPE;
     return `matrix(${[ax, ay, bx, by, o[0] - bx * base, o[1] - by * base].map(v => +v.toFixed(5)).join()})`;
@@ -1587,16 +1709,16 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   function layText() {
     const l = pvPage.targets.get(pvLine), text = pvtext.value, { type, stretch } = fitOf(l, text);
     pvtext.style.fontSize = TYPE + 'px';
-    pvtext.style.width = Math.max(1, widthOf(text || pvtext.placeholder, l.font) + 0.5) * TYPE + 'px';
+    pvtext.style.width = Math.max(1, widthOf(text || pvtext.placeholder, pvLook.font) + 0.5) * TYPE + 'px';
     pvtext.style.transform = placeOf(l, type, stretch);
   }
   // Brings the line being typed close enough to read, and keeps the cursor in view.
   function zoom() {
     const holder = pvstage.querySelector('.pvpage'), l = pvPage?.targets?.get(pvLine);
     if (!holder) return;
-    if (!l || l.strokes) { holder.style.transform = ''; return; }
+    if (!l || l.wide) { holder.style.transform = ''; return; }
     const { vp } = pvPage, k = holder.clientWidth / vp.width, text = pvtext.value, { type, stretch } = fitOf(l, text);
-    const at = d => vp.convertToViewportPoint(...pointOf(l, d, l.size * 0.35)).map(v => v * k), wide = t => widthOf(t, l.font) * type * stretch;
+    const at = d => vp.convertToViewportPoint(...pointOf(l, d, l.size * 0.35)).map(v => v * k), wide = t => widthOf(t, pvLook.font) * type * stretch;
     const from = at(0), to = at(Math.max(wide(text), l.added ? 0 : l.width)), cursor = at(wide(text.slice(0, pvtext.selectionStart ?? text.length)));
     const z = Math.min(6, Math.max(1, 17 / (type * vp.scale * k)));
     const move = (i, view, page, start) => {
@@ -1613,7 +1735,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   function takeLine() {
     if (pvLine == null || !pvPage) return;
     const l = pvPage.targets.get(pvLine), n = pvPage.n;
-    if (!l.strokes) changeLine();
+    if (!l.wide) changeLine();
     pvLine = null;
     pvPage.targets = new Map(pvPage.lines.map((o, i) => [String(i), o]));
     for (const [key, o] of edText.get(n) ?? []) if (o.added) pvPage.targets.set(key, o);
@@ -1635,7 +1757,7 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     if (e.key === 'Escape') { // leaves the line as it was
       e.preventDefault(); e.stopPropagation();
       const l = pvPage.targets.get(pvLine);
-      pvtext.value = edText.get(pvPage.n)?.get(pvLine)?.text ?? l.text; finish();
+      pvtext.value = edText.get(pvPage.n)?.get(pvLine)?.text ?? l.text; pvLook = pvWas; finish();
     }
   });
   // The keyboard covers the bottom of the screen: use only the part above it, so the buttons and the line stay visible.
@@ -1686,8 +1808,8 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   const resize = by => {
     const l = pvPage?.targets?.get(pvLine);
     if (!l?.added) return;
-    if (l.strokes) {
-      const size = Math.min(600, Math.max(6, l.size * by));
+    if (l.wide) {
+      const size = Math.min(2000, Math.max(6, l.size * by));
       l.x += (l.width - size * l.wide) / 2 * l.ux; l.y += (l.width - size * l.wide) / 2 * l.uy; // grow from the middle
       l.size = size; l.width = size * l.wide;
       repaint(); drawLines(); drawThumb(pvPage.n, edToken).catch(() => {});
@@ -1700,17 +1822,19 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   $('pvmore').addEventListener('click', () => resize(1.15));
   // How the new text fills the place of the old: it shrinks if there isn't room.
   function fitOf(l, text) {
-    const stretch = l.added ? 1 : Math.min(1.25, Math.max(0.8, l.width / l.size / (widthOf(l.text, l.font) || 1)));
-    const full = widthOf(text, l.font) * stretch * l.size, room = l.added ? roomFor({ ...l, width: 0 }, l) : Math.max(l.width, roomFor(l, l));
+    const { font } = pvLook, other = font.family !== l.font.family, size = l.size * (l.added || other ? HANDS[font.family]?.[1] ?? 1 : 1);
+    const stretch = l.added || other ? 1 : Math.min(1.25, Math.max(0.8, l.width / l.size / (widthOf(l.text, l.font) || 1)));
+    const full = widthOf(text, font) * stretch * size, room = l.added ? roomFor({ ...l, width: 0 }, l) : Math.max(l.width, roomFor(l, l));
     const less = Math.min(1, Math.max(l.added ? 0.5 : 0, room / (full || 1)));
-    return { stretch, type: l.size * less, width: full * less };
+    return { stretch, type: size * less, width: full * less };
   }
   // Takes what was typed.
   function changeLine() {
     const { n, targets } = pvPage ?? {}, l = targets?.get(pvLine);
-    if (!l || l.strokes) return;
+    if (!l || l.wide) return;
     const text = pvtext.value.replace(/\s+/g, ' ').trimEnd(), mine = edText.get(n) ?? new Map();
-    if (l.added ? !text.trim() : text === l.text) mine.delete(pvLine); // nothing to add, or back to the original
+    const same = ['family', 'bold', 'italic'].every(k => pvLook.font[k] === l.font[k]) && String(pvLook.ink) === String(pvLook.own);
+    if (l.added ? !text.trim() : text === l.text && same) mine.delete(pvLine); // nothing to add, or back to the original
     else {
       const { stretch, type, width } = fitOf(l, text);
       mine.set(pvLine, { ...l, ...pvLook, text, stretch, type, ...(l.added && { width }) });
@@ -1741,12 +1865,13 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     }
     const paper = [...seen.values()].sort((a, b) => b.n - a.n)[0].c, apart = c => Math.hypot(...c.map((v, k) => v - paper[k]));
     const ink = all.reduce((a, b) => apart(b) > apart(a) ? b : a);
-    return { paper, ink: !l.added && apart(ink) > 40 ? ink : paper[0] + paper[1] + paper[2] > 380 ? [0, 0, 0] : [255, 255, 255] };
+    const own = !l.added && apart(ink) > 40 ? ink : paper[0] + paper[1] + paper[2] > 380 ? [0, 0, 0] : [255, 255, 255];
+    return { paper, ink: own, own };
   }
   // ---------- signature ----------
   // Kept as lines rather than a picture: sharp at any size, and tiny. It stays in memory only until the page is closed.
   const sgdlg = $('sgdlg'), sgpad = $('sgpad'), PEN = 3;
-  let sgStrokes = [], sgOn = null;
+  let sgStrokes = [], sgPhoto = null, sgOn = null;
   const sgInk = () => sgdlg.querySelector('[name=ink]:checked').value.split(',').map(Number);
   // Smooth curves through the points: [[x, y], [x1, y1, x2, y2, x, y], ...]
   function curves(points) {
@@ -1770,13 +1895,16 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     const k = window.devicePixelRatio || 1, w = Math.round(sgpad.clientWidth * k), h = Math.round(sgpad.clientHeight * k), c = sgpad.getContext('2d');
     if (sgpad.width !== w || sgpad.height !== h) { sgpad.width = w; sgpad.height = h; }
     c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h);
-    if (sgStrokes.length) drawStrokes(c, sgStrokes, PEN, sgInk());
+    if (sgPhoto) {
+      const f = Math.min((sgpad.clientWidth - 32) / sgPhoto.w, (sgpad.clientHeight - 32) / sgPhoto.h), pw = sgPhoto.w * f, ph = sgPhoto.h * f;
+      c.drawImage(inked(sgPhoto, sgInk()).cv, (sgpad.clientWidth - pw) / 2, (sgpad.clientHeight - ph) / 2, pw, ph);
+    } else if (sgStrokes.length) drawStrokes(c, sgStrokes, PEN, sgInk());
     else { c.strokeStyle = '#c9ccd1'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(24, sgpad.clientHeight - 46); c.lineTo(sgpad.clientWidth - 24, sgpad.clientHeight - 46); c.stroke(); }
-    $('sgadd').disabled = !sgStrokes.length;
+    $('sgadd').disabled = !sgStrokes.length && !sgPhoto;
   }
   const padPoint = e => { const r = sgpad.getBoundingClientRect(); return [e.clientX - r.left - sgpad.clientLeft, e.clientY - r.top - sgpad.clientTop]; };
   sgpad.addEventListener('pointerdown', e => {
-    if (sgOn != null || e.pointerType === 'mouse' && e.button !== 0) return;
+    if (sgOn != null || sgPhoto || e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault(); sgOn = e.pointerId;
     try { sgpad.setPointerCapture(sgOn); } catch {}
     sgStrokes.push([padPoint(e)]); drawPad();
@@ -1789,29 +1917,148 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
   });
   for (const type of ['pointerup', 'pointercancel']) sgpad.addEventListener(type, e => { if (e.pointerId === sgOn) sgOn = null; });
   sgpad.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-  $('sgclear').addEventListener('click', () => { sgStrokes = []; drawPad(); });
+  const sgTell = t => { $('sgsay').textContent = t; $('sgsay').hidden = !t; };
+  $('sgclear').addEventListener('click', () => { sgStrokes = []; sgPhoto = null; sgTell(''); drawPad(); });
+  $('sgcam').addEventListener('click', () => $('sgfile').click());
+  $('sgfile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    sgTell('');
+    let got = null;
+    try { const { img, w, h, done } = await openImage(file); try { got = findInk(img, w, h); } finally { done(); } } catch {}
+    e.target.value = '';
+    if (got) { sgPhoto = got; sgStrokes = []; } else sgTell('No signature found. Use dark ink on plain white paper.');
+    if (sgdlg.open) drawPad();
+  });
+  // Finds the ink in a photo of a signature: whatever is darker than the paper around it. Gives how dark each point is.
+  function findInk(img, w0, h0) {
+    const k = Math.min(1, 1400 / Math.max(w0, h0)), w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k)), cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const c = cv.getContext('2d', { willReadFrequently: true });
+    c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, w, h);
+    const px = c.getImageData(0, 0, w, h).data, v = new Uint8Array(w * h);
+    cv.width = 0;
+    for (let i = 0; i < v.length; i++) v[i] = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    // The paper's brightness, square by square, so shadows don't count as ink.
+    const s = Math.max(8, Math.round(Math.max(w, h) / 40)), gw = Math.ceil(w / s), gh = Math.ceil(h / s), cell = new Float32Array(gw * gh);
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const all = [];
+      for (let y = gy * s; y < Math.min(h, gy * s + s); y += 2) for (let x = gx * s; x < Math.min(w, gx * s + s); x += 2) all.push(v[y * w + x]);
+      all.sort((a, b) => a - b); cell[gy * gw + gx] = all[Math.floor(all.length * 0.85)] || 1;
+    }
+    const white = [...cell].sort((a, b) => a - b)[Math.floor(cell.length * 0.8)], off = cell.map(b => b < white * 0.5 ? 1 : 0); // the table, not the paper
+    const around = (from, how) => from.map((_, i) => {
+      const x = i % gw, y = Math.floor(i / gw), near = [];
+      for (let j = Math.max(0, y - 1); j <= Math.min(gh - 1, y + 1); j++) for (let l = Math.max(0, x - 1); l <= Math.min(gw - 1, x + 1); l++) near.push(from[j * gw + l]);
+      return how(near);
+    });
+    const paper = around(around(cell, a => Math.max(...a)), a => a.reduce((x, y) => x + y) / a.length);
+    const dark = new Float32Array(w * h), count = new Uint32Array(256);
+    let on = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const fx = Math.min(gw - 1, Math.max(0, x / s - 0.5)), fy = Math.min(gh - 1, Math.max(0, y / s - 0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(gw - 1, x0 + 1), y1 = Math.min(gh - 1, y0 + 1), a = fx - x0, b = fy - y0;
+      const p = (paper[y0 * gw + x0] * (1 - a) + paper[y0 * gw + x1] * a) * (1 - b) + (paper[y1 * gw + x0] * (1 - a) + paper[y1 * gw + x1] * a) * b, i = y * w + x, d = Math.max(0, 1 - v[i] / p);
+      dark[i] = d;
+      if (!off[Math.floor(y / s) * gw + Math.floor(x / s)]) { count[Math.min(255, Math.floor(d * 256))]++; on++; }
+    }
+    let most = 255;
+    for (let left = on * 0.001; most > 0 && (left -= count[most]) > 0;) most--;
+    most /= 256;
+    if (most < 0.22) return null; // only paper
+    const low = Math.max(0.12, most * 0.3), high = Math.max(low + 0.05, most * 0.7);
+    // Joined-up marks. Those that run off the photo or lie on the table are not the signature, and neither are specks.
+    const mark = new Int32Array(w * h), marks = [null], stack = [];
+    for (let i = 0; i < dark.length; i++) {
+      if (dark[i] <= low || mark[i]) continue;
+      const m = { n: 0, l: w, r: 0, t: h, b: 0, edge: false, off: 0, top: 0 }, id = marks.push(m) - 1;
+      mark[i] = id; stack.push(i);
+      while (stack.length) {
+        const j = stack.pop(), x = j % w, y = (j - x) / w;
+        m.n++; m.l = Math.min(m.l, x); m.r = Math.max(m.r, x); m.t = Math.min(m.t, y); m.b = Math.max(m.b, y); m.top = Math.max(m.top, dark[j]);
+        if (!x || !y || x === w - 1 || y === h - 1) m.edge = true;
+        m.off += off[Math.floor(y / s) * gw + Math.floor(x / s)];
+        for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const o = b * w + a; if (dark[o] > low && !mark[o]) { mark[o] = id; stack.push(o); } }
+      }
+    }
+    const good = marks.map(m => !!m && !m.edge && m.off < m.n * 0.2 && m.top > high), biggest = Math.max(0, ...marks.map((m, i) => good[i] ? m.n : 0));
+    marks.forEach((m, i) => { if (m && m.n < Math.max(8, biggest * 0.004)) good[i] = false; });
+    const kept = marks.filter((m, i) => good[i]);
+    if (!kept.length || biggest < 60) return null;
+    const l = Math.max(0, Math.min(...kept.map(m => m.l)) - 2), r = Math.min(w - 1, Math.max(...kept.map(m => m.r)) + 2), t = Math.max(0, Math.min(...kept.map(m => m.t)) - 2), b = Math.min(h - 1, Math.max(...kept.map(m => m.b)) + 2);
+    const W = r - l + 1, H = b - t + 1, alpha = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y + t) * w + x + l; if (good[mark[i]]) alpha[y * W + x] = Math.round(255 * Math.min(1, (dark[i] - low) / (high - low))); }
+    return { w: W, h: H, alpha };
+  }
+  // The same marks in one ink colour.
+  function inked({ w, h, alpha }, ink) {
+    const cv = document.createElement('canvas'), raw = new Uint8Array(w * h * 3), c = cv.getContext('2d');
+    cv.width = w; cv.height = h;
+    const d = c.createImageData(w, h);
+    for (let i = 0; i < alpha.length; i++) { for (let k = 0; k < 3; k++) raw[i * 3 + k] = d.data[i * 4 + k] = ink[k]; d.data[i * 4 + 3] = alpha[i]; }
+    c.putImageData(d, 0, 0);
+    return { cv, w, h, raw, alpha };
+  }
   sgdlg.addEventListener('change', drawPad);
   $('sgcancel').addEventListener('click', () => hide(sgdlg));
   sgdlg.addEventListener('close', () => { sgOn = null; });
   // The last signature is still there, ready to add to another page.
   $('pvsign').addEventListener('click', () => { if (!pvPage?.targets) return; show(sgdlg); drawPad(); });
   $('sgadd').addEventListener('click', () => {
-    if (!pvPage?.targets || !sgStrokes.length) return;
-    const { n, vp } = pvPage, all = sgStrokes.flat(), half = PEN / 2;
-    const left = Math.min(...all.map(p => p[0])) - half, right = Math.max(...all.map(p => p[0])) + half, top = Math.min(...all.map(p => p[1])) - half, bottom = Math.max(...all.map(p => p[1])) + half;
-    const tall = Math.max(bottom - top, (right - left) / 6), base = (top + bottom) / 2 + tall / 2, wide = (right - left) / tall; // in units of its height
-    const strokes = sgStrokes.map(s => s.map(([x, y]) => [(x - left) / tall, (base - y) / tall]));
-    // Upright as the page is seen now: a third of its width, low on the page. Drag it from there.
-    const o = vp.convertToPdfPoint(vp.width * 0.55, vp.height * 0.85), r = vp.convertToPdfPoint(vp.width * 0.55 + 100, vp.height * 0.85), t = vp.convertToPdfPoint(vp.width * 0.55, vp.height * 0.85 - 100);
-    const d = Math.hypot(r[0] - o[0], r[1] - o[1]), ux = (r[0] - o[0]) / d, uy = (r[1] - o[1]) / d, up = (t[1] - o[1]) * ux - (t[0] - o[0]) * uy < 0 ? -1 : 1;
-    const page = [vp.width / vp.scale, vp.height / vp.scale], size = Math.min(page[0] * 0.33 / wide, page[1] * 0.12), key = 'new' + ++pvNew;
-    const mine = edText.get(n) ?? new Map();
-    mine.set(key, { x: o[0], y: o[1], ux, uy, up, size, width: size * wide, wide, strokes, pen: PEN / tall, ink: sgInk(), added: true, text: '' });
-    edText.set(n, mine);
+    if (!pvPage?.targets || !sgStrokes.length && !sgPhoto) return;
+    let thing;
+    if (sgPhoto) thing = { wide: sgPhoto.w / sgPhoto.h, picture: inked(sgPhoto, sgInk()) };
+    else {
+      const all = sgStrokes.flat(), half = PEN / 2;
+      const left = Math.min(...all.map(p => p[0])) - half, right = Math.max(...all.map(p => p[0])) + half, top = Math.min(...all.map(p => p[1])) - half, bottom = Math.max(...all.map(p => p[1])) + half;
+      const tall = Math.max(bottom - top, (right - left) / 6), base = (top + bottom) / 2 + tall / 2; // in units of its height
+      thing = { wide: (right - left) / tall, strokes: sgStrokes.map(s => s.map(([x, y]) => [(x - left) / tall, (base - y) / tall])), pen: PEN / tall, ink: sgInk() };
+    }
     hide(sgdlg);
+    place({ ...thing, signed: true }, 0.33, 0.12, () => [0.55, 0.85]); // low on the page: drag it from there
+  });
+  // Puts a signature or an image on the page, upright as the page is seen now, at most this much of its width and height.
+  function place(thing, most, tallest, where) {
+    const { n, vp } = pvPage, W = vp.width / vp.scale, H = vp.height / vp.scale, size = Math.min(W * most / thing.wide, H * tallest), width = size * thing.wide;
+    const [fx, fy] = where(width / W, size / H), x = vp.width * fx, y = vp.height * fy, o = vp.convertToPdfPoint(x, y), r = vp.convertToPdfPoint(x + 100, y), t = vp.convertToPdfPoint(x, y - 100);
+    const d = Math.hypot(r[0] - o[0], r[1] - o[1]), ux = (r[0] - o[0]) / d, uy = (r[1] - o[1]) / d, up = (t[1] - o[1]) * ux - (t[0] - o[0]) * uy < 0 ? -1 : 1;
+    const key = 'new' + ++pvNew, mine = edText.get(n) ?? new Map();
+    mine.set(key, { ...thing, x: o[0], y: o[1], ux, uy, up, size, width, added: true, text: '' });
+    edText.set(n, mine);
     pvPage.targets.set(key, mine.get(key));
     pick(key); repaint(); drawThumb(n, edToken).catch(() => {});
+  }
+  // ---------- image ----------
+  $('pvpic').addEventListener('click', () => $('pvfile').click());
+  $('pvfile').addEventListener('change', async e => {
+    const file = e.target.files[0], now = pvPage;
+    if (!file) return;
+    let picture = null;
+    try { picture = await readPicture(file); } catch {}
+    e.target.value = '';
+    if (now !== pvPage || !pvEditing || !pvPage?.targets) return;
+    if (!picture) { $('pvsub').textContent = 'This image can\u2019t be opened.'; return; }
+    finish();
+    place({ wide: picture.w / picture.h, picture }, 0.5, 0.4, (w, h) => [(1 - w) / 2, (1 + h) / 2]);
   });
+  // Photos stay JPEG. Anything see-through, like a logo or a stamp, keeps its clear parts.
+  async function readPicture(file) {
+    const { img, w, h, done } = await openImage(file), cv = document.createElement('canvas');
+    try {
+      const draw = most => { const k = Math.min(1, Math.sqrt(most / (w * h)), 8000 / Math.max(w, h)); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, cv.width, cv.height); return c; };
+      const px = draw(2e6).getImageData(0, 0, cv.width, cv.height).data, size = cv.width * cv.height;
+      let clear = false;
+      for (let i = 3; i < px.length && !clear; i += 4) clear = px[i] < 250;
+      let out;
+      if (clear) {
+        const raw = new Uint8Array(size * 3), alpha = new Uint8Array(size);
+        for (let i = 0; i < size; i++) { alpha[i] = px[i * 4 + 3]; for (let k = 0; k < 3; k++) raw[i * 3 + k] = px[i * 4 + k]; }
+        out = { w: cv.width, h: cv.height, raw, alpha };
+      } else { draw(4e6); out = { w: cv.width, h: cv.height, jpeg: await IO.jpeg(cv, 0.9) }; }
+      // A smaller copy for the screen.
+      draw(1e6);
+      return { ...out, cv };
+    } finally { done(); }
+  }
 
   const PAD = 0.04;
   function paintText(cv, vp, n, all = edText.get(n)) {
@@ -1820,11 +2067,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
       c.save();
       c.setTransform(...vp.transform);
       c.transform(l.ux, l.uy, -l.uy * l.up, l.ux * l.up, l.x, l.y);
+      if (l.picture) { c.scale(l.width, -l.size); c.imageSmoothingQuality = 'high'; c.drawImage(l.picture.cv, 0, -1, 1, 1); c.restore(); continue; }
       if (l.strokes) { c.scale(l.size, l.size); drawStrokes(c, l.strokes, l.pen, l.ink); c.restore(); continue; }
       if (!l.added) { c.fillStyle = `rgb(${l.paper})`; c.fillRect(-PAD * l.size, l.lo * l.size, l.width + 2 * PAD * l.size, (l.hi - l.lo) * l.size); }
+      c.transform(1, 0, slantOf(l.font), 1, 0, 0);
       c.scale(l.type / 100 * l.stretch, -l.type / 100);
-      c.fillStyle = `rgb(${l.ink})`; c.font = cssFont(l.font); c.textBaseline = 'alphabetic';
-      c.fillText(l.text, 0, 0);
+      letters(c, l);
       c.restore();
     }
   }
@@ -1846,6 +2094,12 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
     let draw = '';
     for (const l of edits) {
       draw += `q ${f(l.ux)} ${f(l.uy)} ${f(-l.uy * l.up)} ${f(l.ux * l.up)} ${f(l.x)} ${f(l.y)} cm\n`;
+      if (l.picture) {
+        const { w, h, raw, alpha, jpeg } = l.picture, key = '/Pic' + Object.keys(pictures).length;
+        pictures[key] = { w, h, raw, alpha, jpeg };
+        draw += `${f(l.width)} 0 0 ${f(l.size)} 0 0 cm ${key} Do\nQ\n`;
+        continue;
+      }
       if (l.strokes) {
         const at = v => f(v * l.size);
         draw += `${rgb(l.ink)} RG ${at(l.pen)} w 1 J 1 j\n`;
@@ -1854,21 +2108,28 @@ dialog.adjust .quiet{background:#24262a;color:#f2f2f3}
         continue;
       }
       if (!l.added) draw += `${rgb(l.paper)} rg ${f(-PAD * l.size)} ${f(l.lo * l.size)} ${f(l.width + 2 * PAD * l.size)} ${f((l.hi - l.lo) * l.size)} re f\n`;
-      const hex = toWinAnsi(l.text);
-      if (hex) {
+      const hand = HANDS[l.font.family] && hands[l.font.family], hex = hand && [...l.text].some(ch => !hand.has.has(ch.codePointAt(0))) ? null : toWinAnsi(l.text);
+      if (hex && hand) {
+        const name = 'TINYAP+' + HANDS[l.font.family][0].replace(' ', ''), key = '/Tiny' + HANDS[l.font.family][0].replace(' ', ''), thick = thickOf(l.font) * l.type;
+        fonts[key] ??= { name, file: hand.bytes, box: hand.box, up: hand.up, down: hand.down, widths: Array.from({ length: 224 }, (_, i) => {
+          const ch = i + 32 >= 128 && i + 32 < 160 ? EXTRA[i - 96] : String.fromCharCode(i + 32);
+          return hand.has.has(ch.charCodeAt(0)) ? Math.round(widthOf(ch, l.font) * 1000) : 0;
+        }) };
+        draw += `BT ${rgb(l.ink)} rg ${thick ? `${rgb(l.ink)} RG 2 Tr ${f(thick)} w 1 j ` : ''}${key} ${f(l.type)} Tf ${f(l.stretch * 100)} Tz 1 0 ${slantOf(l.font)} 1 0 0 Tm <${hex}> Tj ET\n`;
+      } else if (hex) {
         const name = FAMILIES[l.font.family][1][(l.font.bold ? 1 : 0) + (l.font.italic ? 2 : 0)], key = '/Tiny' + name.replace('-', '');
         fonts[key] = name;
         draw += `BT ${rgb(l.ink)} rg ${key} ${f(l.type)} Tf ${f(l.stretch * 100)} Tz 0 0 Td <${hex}> Tj ET\n`;
       } else if (l.text) {
-        const cv = document.createElement('canvas'), wide = widthOf(l.text, l.font) * 100 + 12, k = Math.min(1, 4000 / wide), low = 30, tall = 130;
+        const cv = document.createElement('canvas'), side = 20, wide = widthOf(l.text, l.font) * 100 + side + 40, k = Math.min(1, 4000 / wide), low = 50, tall = 170;
         cv.width = Math.ceil(wide * k); cv.height = Math.ceil(tall * k);
         const c = cv.getContext('2d');
-        c.scale(k, k); c.fillStyle = `rgb(${l.ink})`; c.font = cssFont(l.font); c.fillText(l.text, 0, tall - low);
+        c.setTransform(k, 0, -slantOf(l.font) * k, k, side * k, (tall - low) * k); letters(c, l);
         const px = c.getImageData(0, 0, cv.width, cv.height).data, raw = new Uint8Array(cv.width * cv.height * 3), alpha = new Uint8Array(cv.width * cv.height);
         for (let i = 0, j = 0; i < px.length; i += 4) { const a = alpha[i / 4] = px[i + 3]; for (let k = 0; k < 3; k++) raw[j++] = a > 40 ? px[i + k] : l.ink[k]; } // ink colour around the letters too, or their edges look dirty
-        const key = '/TinyP' + Object.keys(pictures).length;
+        const key = '/Pic' + Object.keys(pictures).length;
         pictures[key] = { w: cv.width, h: cv.height, raw, alpha };
-        draw += `q ${f(wide / 100 * l.type * l.stretch)} 0 0 ${f(tall / 100 * l.type)} 0 ${f(-low / 100 * l.type)} cm ${key} Do Q\n`;
+        draw += `q ${f(wide / 100 * l.type * l.stretch)} 0 0 ${f(tall / 100 * l.type)} ${f(-side / 100 * l.type * l.stretch)} ${f(-low / 100 * l.type)} cm ${key} Do Q\n`;
       }
       draw += 'Q\n';
     }

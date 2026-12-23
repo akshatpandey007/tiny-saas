@@ -29,7 +29,7 @@ This repository and its site are public. Never commit private data: no emails, n
 
 - **Light and fast comes first.** Static files, no framework, no build step. Add no library without saying what it weighs and getting a yes.
 - **Apps are independent.** The home page is only a collection. A new app must not slow down, share code with, or trigger an update message in another one.
-- Load big engines (`qpdf`, `pdf.js`) only on first use.
+- Load big engines (`qpdf`, `pdf.js`) and handwriting fonts only on first use.
 - Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it.
 - Match the style around you: plain JavaScript, small functions, short comments that say why.
 
@@ -43,10 +43,11 @@ This repository and its site are public. Never commit private data: no emails, n
 | `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
 | `test/site.cjs` | Home page, offline use, and that apps stay independent |
 | `test/pdf.cjs` | The PDF app from start to finish, in a real browser |
+| `test/pdf-edit.cjs` | Text styles, handwriting, images and photographed signatures |
 
 ## Before you say it's done
 
-1. Run both tests with the dev server on. They don't depend on each other, so run them at the same time. Run `pdf.cjs` with `BASE_URL=http://localhost:8787/tiny-saas` too: the site must work from a subfolder.
+1. Run all the tests with the dev server on. They don't depend on each other, so run them at the same time. Run the PDF ones with `BASE_URL=http://localhost:8787/tiny-saas` too: the site must work from a subfolder.
 2. Add a check to the tests for each new behaviour.
 3. Look at it: take phone-sized screenshots in light and dark, and open the PDF that was saved.
 4. A test that fails now and then is a bug to find, not one to retry. Never skip or weaken a test to make it pass.
@@ -55,7 +56,7 @@ This repository and its site are public. Never commit private data: no emails, n
 
 1. Merge the branch into `main` (fast-forward) and push.
 2. Wait for the "Deploy to GitHub Pages" run. If it fails, start a new run of the workflow; re-running the failed job doesn't work.
-3. Check that the live files match the repository (`__VERSION__` is replaced by a hash), then run both tests with `BASE_URL=https://apps.akshatpandey.site`.
+3. Check that the live files match the repository (`__VERSION__` is replaced by a hash), then run all the tests with `BASE_URL=https://apps.akshatpandey.site`.
 4. Tell them it's live, and what to check on their iPhone.
 
 ## Known traps
@@ -64,7 +65,7 @@ This repository and its site are public. Never commit private data: no emails, n
 - **iPhone long press** selects text and buttons. Turn selection off wherever people hold or drag, and on only for real text.
 - **Saving on iPhone:** from the Home Screen the app uses the share sheet ("Save to Files"); in Safari it downloads. The owner chose to leave this as it is.
 - **Changed text is covered, not deleted.** The old words stay in the file. Never describe it as safe for hiding private details.
-- New text uses the standard PDF fonts. Letters they lack (₹, Hindi, emoji) are added as small pictures.
+- New text uses the standard PDF fonts, or a handwriting font that is put into the file (`loadHand` in `pdf.html`). Letters the font lacks (₹, Hindi, emoji) are added as small pictures.
 - A dialog's `close` event arrives late, after the dialog may have been opened again.
 - Large scans can run a phone out of memory: work on one picture at a time and free canvases.
 - Files in `public/vendor/` are cached forever. Never edit one; add a new version folder.
