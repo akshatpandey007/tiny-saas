@@ -11,6 +11,10 @@ service cloud.firestore {
       allow read: if owner();
       allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['one', 'note', 'out']);
     }
+    // Each card's latest bill, written by Claude. Not shown in the app yet.
+    match /cards/{id} {
+      allow read: if owner();
+    }
     // meta/prefs: the owner's category for each shop. meta/sync: when Claude last checked, written by Claude only.
     match /meta/{doc} {
       allow read: if owner();

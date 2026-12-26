@@ -307,7 +307,7 @@ const save = async (key, value) => done((await db()).transaction('kv', 'readwrit
 // ---------- Firebase ----------
 // The payments live in a Firestore database that only the owner's account can read. Claude adds them once a day.
 // The key only says which project this is; it isn't a secret. The database's rules are what keep it private.
-const FB = { project: '__FB_PROJECT__', key: '__FB_KEY__' };
+const FB = { project: 'akshat-expenses', key: 'AIzaSyDMnUXi01iavlKZmxcGBas_D-sYEpqUur0' };
 const DOCS = `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/`;
 let user = null, raw = [], rules = {}, checked = 0, busy = false, loaded = 0;
 
