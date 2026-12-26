@@ -5,9 +5,9 @@ Small personal web apps, served at `apps.akshatpandey.site`, one path per app.
 | Path | App |
 |---|---|
 | `/pdf` | Unlock, merge, compress, rename and protect PDFs, edit their pages (text, images, signatures), and scan with the camera, all in the browser |
-| `/expenses` | List and sort card payments from bank alert emails in Gmail, saved on the device |
+| `/expenses` | Card payments that Claude adds once a day to a private Firebase database, listed and sorted |
 
-Everything is static: no server code, framework or build step. Each page is one HTML file with its CSS and JS inline, so it loads in a single request.
+Everything is static: no server code, framework or build step. Expenses keeps its data in Firebase (Firestore, free plan) and is also served from Firebase Hosting: `firebase deploy --only hosting,firestore`. Each page is one HTML file with its CSS and JS inline, so it loads in a single request.
 
 AI agents: read [AGENTS.md](AGENTS.md) first.
 
