@@ -37,7 +37,11 @@
   },
   "auth": {
     "providers": {
-      "emailPassword": true
+      "emailPassword": false,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Expenses",
+        "supportEmail": "akshats.claud@gmail.com"
+      }
     }
   }
 }

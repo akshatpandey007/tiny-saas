@@ -4,8 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Expenses</title>
-<!-- Only Firebase is allowed: its sign-in, and the database the payments are kept in. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<!-- Only Firebase is allowed: Sign in with Google, and the database the payments are kept in. -->
+<script>
+// Google sends the sign-in back only to the firebaseapp.com address, so the app lives there.
+if (location.hostname === 'akshat-expenses.web.app') location.replace('https://akshat-expenses.firebaseapp.com' + location.pathname + location.search);
+</script>
+<!-- Firebase's sign-in code, served by Firebase Hosting itself. -->
+<script src="/__/firebase/10.14.1/firebase-app-compat.js"></script>
+<script src="/__/firebase/10.14.1/firebase-auth-compat.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://apis.google.com; worker-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com; frame-src 'self' https://akshat-expenses.firebaseapp.com https://accounts.google.com; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg transform='rotate(35 50 50)'%3E%3Cpath fill='%238a8c90' d='M50 2A48 48 0 0 0 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z'/%3E%3Cpath fill='%23ff4f00' d='M50 2A48 48 0 0 1 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z'/%3E%3C/g%3E%3C/svg%3E">
@@ -166,13 +173,8 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 <main>
 <section class="w" id="welcome" hidden>
   <p class="mute">Your card payments, added every day by Claude. Sign in to see them.</p>
-  <form id="signin">
-    <input id="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Email" required style="margin-bottom:10px">
-    <input id="password" type="password" autocomplete="current-password" placeholder="Password" required style="margin-bottom:10px">
-    <p class="mute" id="wsay" role="alert" style="color:var(--bad)"></p>
-    <button class="wide primary" type="submit" id="start">Sign in</button>
-  </form>
-  <button class="wide" type="button" id="join">First time? Make my account</button>
+  <p class="mute" id="wsay" role="alert" style="color:var(--bad)"></p>
+  <button class="wide primary" type="button" id="start">Continue with Google</button>
 </section>
 <section id="app" hidden>
   <button class="w hero" type="button" id="hero"><small>Spent this month</small><span id="sum"></span><span id="bars" aria-hidden="true"></span></button>
@@ -311,26 +313,17 @@ const FB = { project: 'akshat-expenses', key: 'AIzaSyDMnUXi01iavlKZmxcGBas_D-sYE
 const DOCS = `https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/`;
 let user = null, raw = [], rules = {}, checked = 0, busy = false, loaded = 0;
 
-async function post(url, body, form) {
-  let res;
-  try { res = await fetch(url, { method: 'POST', headers: { 'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? new URLSearchParams(body) : JSON.stringify(body), cache: 'no-store' }); } catch { throw 'offline'; }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw data.error?.message || 'error ' + res.status;
-  return data;
-}
-// Signing in once is enough: the long-lived key that comes back gets a new one-hour key whenever one is needed.
-async function signIn(email, password, join) {
-  const r = await post(`https://identitytoolkit.googleapis.com/v1/accounts:${join ? 'signUp' : 'signInWithPassword'}?key=${FB.key}`, { email, password, returnSecureToken: true });
-  user = { email: r.email, uid: r.localId, refresh: r.refreshToken, token: r.idToken, until: Date.now() + r.expiresIn * 1000 };
-  await save('user', { email: user.email, uid: user.uid, refresh: user.refresh });
+// Sign in with Google, once. Firebase keeps the account signed in on this device and renews its key by itself.
+firebase.initializeApp({ apiKey: FB.key, authDomain: FB.project + '.firebaseapp.com', projectId: FB.project });
+const auth = firebase.auth();
+function signIn() {
+  const google = new firebase.auth.GoogleAuthProvider();
+  google.setCustomParameters({ prompt: 'select_account' });
+  return auth.signInWithRedirect(google);   // no popup: Home Screen apps block them
 }
 async function token() {
-  if (user.token && user.until > Date.now() + 60000) return user.token;
-  let r;
-  try { r = await post('https://securetoken.googleapis.com/v1/token?key=' + FB.key, { grant_type: 'refresh_token', refresh_token: user.refresh }, true); }
-  catch (e) { throw e === 'offline' ? e : 'expired'; }
-  Object.assign(user, { token: r.id_token, until: Date.now() + r.expires_in * 1000 });
-  return user.token;
+  if (!auth.currentUser) throw 'expired';
+  try { return await auth.currentUser.getIdToken(); } catch (e) { throw /network/i.test(e?.code) ? 'offline' : 'expired'; }
 }
 async function api(path, opt = {}) {
   const key = await token();
@@ -370,7 +363,7 @@ async function fetchAll() {
   raw = list; rules = fields(prefs?.fields).rules || {}; checked = fields(sync?.fields).checked || 0; loaded = Date.now();
 }
 const keep = () => save('cache', { raw, rules, checked });
-const say = e => e === 'offline' ? 'No connection. Try again.' : e === 'expired' ? 'Sign in again.' : e === 'denied' ? 'This account can\'t see the payments yet.' : 'Something went wrong (' + e + ').';
+const say = e => e === 'offline' ? 'No connection. Try again.' : e === 'expired' ? 'Sign in again.' : e === 'denied' ? 'This Google account can\'t see the payments.' : 'Something went wrong (' + e + ').';
 async function refresh() {
   if (busy || !user) return;
   busy = true; $('refresh').classList.add('busy'); status('Loading');
@@ -606,23 +599,12 @@ function settings(note) {
 }
 $('settings').onclick = () => settings();
 async function signOut() {
+  await auth.signOut().catch(() => {});
   user = null; raw = []; rules = {}; checked = 0;
   (await db()).close(); dbp = null;
   await new Promise(r => { const q = indexedDB.deleteDatabase('expenses-fb'); q.onsuccess = q.onerror = q.onblocked = r; });
 }
-const WHY = { INVALID_LOGIN_CREDENTIALS: 'Wrong email or password.', INVALID_PASSWORD: 'Wrong email or password.', EMAIL_NOT_FOUND: 'Wrong email or password.', EMAIL_EXISTS: 'That account exists. Sign in instead.',
-  WEAK_PASSWORD: 'Use at least 6 characters.', INVALID_EMAIL: 'That email doesn\u2019t look right.', TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many tries. Wait a few minutes.', OPERATION_NOT_ALLOWED: 'New accounts are turned off.', ADMIN_ONLY_OPERATION: 'New accounts are turned off.' };
-const enter = join => async e => {
-  e?.preventDefault();
-  const email = $('email').value.trim(), password = $('password').value;
-  if (!email || !password) { $('wsay').textContent = 'Type your email and a password.'; return; }
-  $('start').disabled = $('join').disabled = true; $('wsay').textContent = '';
-  try { await signIn(email, password, join); $('password').value = ''; draw(); await refresh(); }
-  catch (m) { $('wsay').textContent = WHY[String(m).split(' ')[0]] || say(m); }
-  $('start').disabled = $('join').disabled = false;
-};
-$('signin').onsubmit = enter(false);
-$('join').onclick = enter(true);
+$('start').onclick = () => { $('wsay').textContent = ''; signIn().catch(e => { $('wsay').textContent = 'Google sign-in didn\u2019t start. Try again.'; console.error(e); }); };
 $('erase').onclick = async () => {
   if (!confirm('Sign out and clear the payments saved on this device? Nothing is deleted from your account.')) return;
   await signOut(); location.reload();
@@ -645,10 +627,14 @@ $('refresh').onclick = $('again').onclick = () => refresh();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user && Date.now() - loaded > 6e5) refresh(); });
 
 (async () => {
-  const me = await load('user'), cache = await load('cache');
-  if (me) user = { ...me, token: '', until: 0 };
-  if (me && cache) ({ raw, rules, checked } = cache);
+  const cache = await load('cache');
+  // Back from Google, or opened again: Firebase says who is signed in.
+  const why = await auth.getRedirectResult().then(() => '', e => e?.code === 'auth/network-request-failed' ? say('offline') : 'Google sign-in didn\u2019t finish. Try again.');
+  const me = await new Promise(ok => { const stop = auth.onAuthStateChanged(u => { stop(); ok(u); }); });
+  user = me ? { email: me.email } : null;
+  if (user && cache) ({ raw, rules, checked } = cache);
   show(); status();
+  $('wsay').textContent = why;
   if (user) refresh();
 })();
 </script>

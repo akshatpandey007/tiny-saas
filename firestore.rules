@@ -1,10 +1,12 @@
 rules_version = '2';
-// The Expenses app's payments. Only accounts listed in owners/ (added by hand, never by the app) can read them.
+// The Expenses app's payments. Only Google accounts listed in owners/ (added by hand, never by the app) can read them.
 // Claude adds payments with a service account, which these rules don't apply to.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // The owner's Google account, by its verified email. owners/<email> docs are added by hand.
     function owner() {
-      return request.auth != null && exists(/databases/$(database)/documents/owners/$(request.auth.uid));
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/owners/$(request.auth.token.email));
     }
     // The owner may sort a payment, note it or leave it out, and change nothing else.
     match /pays/{id} {

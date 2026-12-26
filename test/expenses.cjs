@@ -26,13 +26,20 @@ const doc = (path, data) => ({ name: 'projects/p/databases/(default)/documents/'
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', serviceWorkers: 'block' });
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
   const json = (r, o, status = 200) => r.fulfill({ status, headers, json: o });
-  await ctx.route('https://identitytoolkit.googleapis.com/**', r => {
-    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
-    const { email, password } = r.request().postDataJSON();
-    if (password !== 'right-pass') return json(r, { error: { message: 'INVALID_LOGIN_CREDENTIALS' } }, 400);
-    json(r, { email, localId: 'u1', idToken: 'id1', refreshToken: 'ref1', expiresIn: '3600' });
-  });
-  await ctx.route('https://securetoken.googleapis.com/**', r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers }) : json(r, { id_token: 'id2', expires_in: '3600' }));
+  // Firebase's sign-in code, played here: Continue with Google signs in at once, and the account stays signed in.
+  await ctx.route('**/__/firebase/**', r => r.fulfill({ contentType: 'text/javascript', body: r.request().url().includes('auth') ? '' : `
+    (() => {
+      let me = JSON.parse(localStorage.fakeUser || 'null'), watchers = [];
+      const auth = () => ({
+        get currentUser() { return me && { email: me.email, getIdToken: async () => 'id1' }; },
+        getRedirectResult: async () => null,
+        onAuthStateChanged: f => { setTimeout(() => f(auth().currentUser)); return () => {}; },
+        signInWithRedirect: async () => { localStorage.fakeUser = JSON.stringify({ email: 'me@example.com' }); location.reload(); },
+        signOut: async () => { me = null; delete localStorage.fakeUser; },
+      });
+      auth.GoogleAuthProvider = function () { this.setCustomParameters = () => {}; };
+      window.firebase = { initializeApp() {}, auth };
+    })();` }));
   await ctx.route('https://firestore.googleapis.com/**', r => {
     const q = r.request(), url = new URL(q.url()), path = decodeURIComponent(url.pathname).split('/documents/')[1];
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
@@ -55,10 +62,6 @@ const doc = (path, data) => ({ name: 'projects/p/databases/(default)/documents/'
   await page.goto(BASE + '/expenses');
   await page.waitForSelector('#welcome:not([hidden])');
   await shot('1-sign-in');
-  await page.fill('#email', 'me@example.com'); await page.fill('#password', 'wrong');
-  await page.click('#start');
-  await page.waitForFunction(() => /Wrong email or password/.test(document.querySelector('#wsay').textContent));
-  await page.fill('#password', 'right-pass');
   await page.click('#start');
   await page.waitForSelector('#app:not([hidden])');
   await page.waitForFunction(() => /Checked 3 h ago/.test(document.querySelector('#status').textContent));
