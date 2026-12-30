@@ -30,7 +30,7 @@ This repository and its site are public. Never commit private data: no emails, n
 - **Light and fast comes first.** Static files, no framework, no build step. Add no library without saying what it weighs and getting a yes.
 - **Apps are independent.** The home page is only a collection. A new app must not slow down, share code with, or trigger an update message in another one.
 - Load big engines (`qpdf`, `pdf.js`) and handwriting fonts only on first use.
-- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it. The one exception is Expenses, which reaches its own Firebase project: sign-in, and the Firestore database that holds the payments. Only accounts listed in `owners/` can read it (see `firestore.rules`). Claude writes the payments there once a day; the app never reads email and never calls Claude.
+- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it. The one exception is Expenses, which reaches its own Firebase project (sign-in, and the Firestore database that holds the payments) and the owner's vault Worker on Cloudflare (`expenses-vault.akshat-expenses.workers.dev`). Only accounts listed in `owners/` can read the database (see `firestore.rules`). The reader in the private `expenses-reader` repository writes the payments, twice a day; the vault keeps the Gmail sign-ins and statement passwords, which the app can save but never read back. The app itself never reads email.
 - Match the style around you: plain JavaScript, small functions, short comments that say why.
 
 ## Where things are
@@ -40,7 +40,7 @@ This repository and its site are public. Never commit private data: no emails, n
 | `public/index.html` | Home page: the list of apps |
 | `public/pdf.html` | The PDF app: page, styles and logic |
 | `public/engine.js` | Its background worker: qpdf, compression, writing changed text and signatures |
-| `public/expenses.html` | The expenses app: shows the payments Claude adds to its Firebase database once a day, and lets the owner sort them |
+| `public/expenses.html` | The expenses app: shows the payments the reader adds to its Firebase database, its Notifications, and the settings for Gmail inboxes and statement passwords |
 | `firestore.rules`, `firebase.json` | Who can read the Expenses database, and the Firebase Hosting site that serves the app |
 | `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
 | `test/site.cjs` | Home page, offline use, and that apps stay independent |

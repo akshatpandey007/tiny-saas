@@ -55,6 +55,17 @@ const doc = (path, data) => ({ name: 'projects/p/databases/(default)/documents/'
     db.writes.push(path + ' ' + mask.join(','));
     json(r, doc(path, target));
   });
+  // The owner's vault Worker, played here: it starts the reader, which adds a payment and says when it checked.
+  const vaultCalls = [];
+  await ctx.route('https://expenses-vault.akshat-expenses.workers.dev/**', r => {
+    const q = r.request(), path = new URL(q.url()).pathname;
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    vaultCalls.push(q.method() + ' ' + path + (q.postData() ? ' ' + q.postData() : ''));
+    if (path === '/refresh') { setTimeout(() => { db.pays.set('m6', pay('m6', 1, '09:00', 100, 'SWIGGY', 'HDFC card 3333')); db.meta.sync.checked = Date.now(); }, 500); return json(r, { ok: true }); }
+    if (path === '/status') return json(r, { secrets: { pdf_hsbc: Date.now() }, gmail: [{ email: 'mail@example.com', at: Date.now(), ok: true }], clientReady: true });
+    if (path === '/secret') return json(r, { ok: true });
+    json(r, { error: 'not found' }, 404);
+  });
   const page = await ctx.newPage();
   page.on('pageerror', e => problems.push(e.message));
   const shot = async name => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
@@ -93,13 +104,28 @@ const doc = (path, data) => ({ name: 'projects/p/databases/(default)/documents/'
   await again.goto(BASE + '/expenses');
   await again.waitForSelector('#app:not([hidden])');
   assert.equal(await again.textContent('#sum'), '₹2,147');
-  // A new payment added by Claude shows after Check for new payments.
-  db.pays.set('m6', pay('m6', 1, '09:00', 100, 'SWIGGY', 'HDFC card 3333'));
+  // Check for new payments starts the reader through the vault, waits for it, then shows what it added.
   await again.click('#again');
-  await again.waitForFunction(() => document.querySelector('#sum').textContent === '₹2,247');
+  await again.waitForFunction(() => /Reading your bank mails/.test(document.querySelector('#status').textContent));
+  await again.waitForFunction(() => document.querySelector('#sum').textContent === '₹2,247', null, { timeout: 30000 });
+  assert.ok(vaultCalls.includes('POST /refresh {}'));
+  // Settings: a statement password can be saved, and is never shown again. The field empties once it is saved.
+  await again.click('#settings');
+  await again.waitForSelector('#pdfs .acct');
+  assert.match(await again.textContent('#pdfs'), /HSBC card\s*Saved/);
+  assert.match(await again.textContent('#inboxes'), /mail@example.com/);
+  await again.click('#pdfs > div:nth-child(2) .info');
+  assert.match(await again.textContent('#pdfs > div:nth-child(2) .how'), /DDMM/);
+  await again.click('#pdfs > div:nth-child(2) .acct button:last-child');
+  await again.fill('#pdfs > div:nth-child(2) input', 'made-up');
+  await again.click('#pdfs > div:nth-child(2) .put button');
+  await again.waitForFunction(() => document.querySelector('#pdfs > div:nth-child(2) small').textContent.startsWith('Saved'));
+  assert.equal(await again.inputValue('#pdfs > div:nth-child(2) input'), '');
+  assert.ok(vaultCalls.includes('POST /secret {"name":"pdf_icici","value":"made-up"}'));
+  await again.click('#sdlg .close');
   // An account that isn't an owner sees a plain message, not an error.
   db.deny = true;
-  await again.click('#again');
+  await again.evaluate(() => document.querySelector('#refresh').click());
   await again.waitForFunction(() => /can.t see the payments/.test(document.querySelector('#status').textContent));
   db.deny = false;
   // Sign out clears the device.

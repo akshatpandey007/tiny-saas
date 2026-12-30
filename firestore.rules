@@ -1,6 +1,6 @@
 rules_version = '2';
 // The Expenses app's payments. Only Google accounts listed in owners/ (added by hand, never by the app) can read them.
-// Claude adds payments with a service account, which these rules don't apply to.
+// The reader adds payments with a service account, which these rules don't apply to.
 service cloud.firestore {
   match /databases/{database}/documents {
     // The owner's Google account, by its verified email. owners/<email> docs are added by hand.
@@ -13,11 +13,15 @@ service cloud.firestore {
       allow read: if owner();
       allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['one', 'note', 'out']);
     }
-    // Each card's latest bill, written by Claude. Not shown in the app yet.
+    // Each card's latest bill. Not shown in the app yet.
     match /cards/{id} {
       allow read: if owner();
     }
-    // meta/prefs: the owner's category for each shop. meta/sync: when Claude last checked, written by Claude only.
+    // What each check of the bank mails did, for the Notifications tab. Written by the reader only.
+    match /notes/{id} {
+      allow read: if owner();
+    }
+    // meta/prefs: the owner's category for each shop. meta/sync: when the mails were last read, written by the reader only.
     match /meta/{doc} {
       allow read: if owner();
       allow create, update: if owner() && doc == 'prefs' && request.resource.data.keys().hasOnly(['rules']);
