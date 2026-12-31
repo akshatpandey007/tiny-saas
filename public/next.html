@@ -216,44 +216,60 @@ header{margin-bottom:18px}
 .chev{transition:transform .35s}
 .open .chev{transform:rotate(180deg)}
 
-/* spends: a ring of categories */
-.spend{display:grid;grid-template-columns:136px 1fr;gap:18px;align-items:center;margin-top:8px}
-.ring{position:relative;width:136px;height:136px;border:0;padding:0;background:none;border-radius:50%}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
-.ring circle{fill:none;stroke-width:11;transition:stroke-dasharray 1s cubic-bezier(.2,.8,.2,1),stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),opacity .25s,stroke-width .25s;cursor:pointer}
-.ring circle.track{stroke:var(--fill);cursor:default}
+/* spends: a small ring that turns over to say what its colours are */
+#spendcard{padding:18px 20px}
+.flip{perspective:900px}
+.flip>.inner{display:grid}
+.face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .75s cubic-bezier(.3,.9,.3,1);min-height:116px}
+.front{display:grid;grid-template-columns:116px 1fr;gap:18px;align-items:center}
+.back{transform:rotateY(180deg);display:flex;align-items:center}
+.flip.turned .front{transform:rotateY(-180deg)}
+.flip.turned .back{transform:rotateY(0)}
+.ring{position:relative;width:116px;height:116px;border:0;padding:0;background:none;border-radius:50%;cursor:pointer}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible;transition:transform .9s cubic-bezier(.3,.9,.3,1)}
+.flip.turned .ring svg{transform:rotate(270deg)}
+.ring circle{fill:none;stroke-width:16;transition:stroke-dasharray 1s cubic-bezier(.2,.8,.2,1),stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),opacity .25s,stroke-width .25s}
+.ring circle.track{stroke:var(--fill)}
 .ring.picked circle:not(.on):not(.track){opacity:.25}
-.ring circle.on{stroke-width:15}
-.mid{position:absolute;inset:18px;border-radius:50%;display:grid;place-content:center;text-align:center;pointer-events:none}
-.mid b{font-size:21px;line-height:1.2;font-weight:650;letter-spacing:-.03em}
-.mid small{color:var(--mute);font-size:12px}
-.cats{display:grid;gap:1px}
-.cats button{display:flex;align-items:center;gap:9px;width:calc(100% + 16px);min-height:34px;margin:0 -8px;padding:0 8px;border:0;border-radius:12px;background:none;font-size:15px;text-align:left}
+.ring circle.on{stroke-width:20}
+.sum{display:grid;gap:2px}
+.sum small{color:var(--mute);font-size:14px;font-weight:500}
+.sum b{font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.03em}
+.sum .insight{margin-top:6px;padding-top:0;border:0;font-size:13px;line-height:1.35;display:block}
+.sum .insight svg{display:inline-block;vertical-align:-3px;margin-right:2px;width:14px;height:14px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;width:100%}
+.cats button{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 6px;margin:0 -6px;border:0;border-radius:10px;background:none;font-size:14px;text-align:left}
 .cats button>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cats button[aria-pressed=true]{background:var(--fill);font-weight:600}
-.cats .rest{color:var(--mute);font-size:14px}
-.delta{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--fill);font-size:13px;font-weight:600}
-#spark{display:flex;gap:4px;align-items:flex-end;height:56px;margin-top:20px}
-#spark i{flex:1;max-width:14px;min-height:4px;border-radius:4px;background:var(--bar);transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
-#spark i.now{background:var(--acc)}
-@keyframes rise{from{transform:scaleY(0)}}
-
+.cats button b{font-weight:600}
+.cats button[aria-pressed=true]{background:var(--fill)}
 /* calendar: a quiet month, and what is due next */
 .calt{display:grid;justify-items:center;line-height:1.25;color:var(--ink);font-weight:600}
 .calt small{color:var(--mute);font-size:12px;font-weight:500}
 #calcard .lab .i{color:var(--mute)}
-.grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;margin:12px -4px 2px;text-align:center;touch-action:pan-y}
-.grid>small{color:var(--mute);font-size:11px;font-weight:600;opacity:.7;padding-bottom:6px}
-.grid button{position:relative;height:38px;border:0;border-radius:12px;background:none;padding:0;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
-.grid .past{color:var(--mute);opacity:.55}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:0;margin:8px -4px 0;text-align:center;touch-action:pan-y}
+.grid>small{color:var(--mute);font-size:10px;font-weight:600;opacity:.7;padding-bottom:4px}
+.grid button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;height:40px;padding:5px 0 0;border:0;border-radius:11px;background:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.grid .past{color:var(--mute);opacity:.5}
 .grid .today{color:var(--acc);font-weight:700}
-.grid .today::before{content:"";position:absolute;inset:3px 7px;border-radius:10px;border:1.5px solid var(--acc);opacity:.6}
+.grid .today::after{content:"";position:absolute;top:3px;left:50%;width:22px;height:20px;margin-left:-11px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--acc);opacity:.55}
 .grid [aria-pressed=true]{background:var(--fill)}
-.grid .dots{position:absolute;left:0;right:0;bottom:4px;display:flex;justify-content:center;gap:2px}
-.grid .dots i{width:4px;height:4px;border-radius:50%}
-.grid .has{font-weight:600}
+.logos{display:flex;justify-content:center}
+.logos>*+*{margin-left:-5px}
+.tiny{flex:none;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#fff;overflow:hidden;box-shadow:0 0 0 1.5px var(--card);color:#fff;font-size:9px;font-weight:700;font-style:normal;line-height:1}
+.tiny svg{width:100%;height:100%}
+.tiny.letter{color:#111113}
+.tiny.more{background:var(--fill);color:var(--mute);font-size:8px}
 .grid.slide{animation:slide .3s cubic-bezier(.2,.8,.2,1)}
 @keyframes slide{from{opacity:0;transform:translateX(var(--from,16px))}}
+.payrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -20px 0;padding:2px 20px 2px}
+.payrow::-webkit-scrollbar{display:none}
+.pay{flex:none;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 13px 0 7px;border:0;border-radius:999px;background:var(--fill);font-size:14px;white-space:nowrap}
+.pay .tiny{width:24px;height:24px;font-size:12px;box-shadow:none}
+.pay b{font-weight:600}
+.pay small{color:var(--mute);font-size:12px}
+.pay small.soon{color:var(--acc)}
+.pay.done{opacity:.5}
+.payrow>.mute{font-size:14px;padding:8px 0}
 .next{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
 .next .line{border-top:0;padding:9px 0}
 .next h5{margin:8px 0 2px;font-size:12px;font-weight:600;color:var(--mute)}
@@ -321,6 +337,28 @@ header{margin-bottom:18px}
 .insight b{color:var(--ink);font-weight:600}
 .insight svg{flex:none;width:16px;height:16px}
 .cats svg.ci{flex:none;width:16px;height:16px;stroke-width:2.2}
+.tiles{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;margin:0 -16px 14px;padding:2px 16px}
+.tiles::-webkit-scrollbar{display:none}
+.ins{flex:0 0 172px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;min-height:148px;padding:16px;border-radius:24px}
+.ins>small{color:var(--mute);font-size:13px;font-weight:500}
+.ins>b{font-size:22px;line-height:1.2;font-weight:650;letter-spacing:-.02em}
+.ins>p{color:var(--mute);font-size:13px;line-height:1.35;margin-top:auto}
+.ins .up{color:var(--green)}.ins .down{color:var(--bad)}
+.ins ol{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.ins li{display:flex;gap:8px;align-items:center}
+.ins li svg.ci{width:14px;height:14px}
+.ins li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ins li b{font-weight:600}
+.months{display:flex;align-items:flex-end;gap:6px;height:64px;margin-top:auto}
+.months i{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%;font-style:normal;font-size:10px;color:var(--mute)}
+.months i::before{content:"";display:block;width:100%;height:var(--h);min-height:4px;border-radius:5px;background:var(--bar)}
+.months i.now::before{background:var(--acc)}
+/* a shimmer while the first payments load */
+.skel{height:64px;border-radius:28px;margin:10px 0;background:linear-gradient(100deg,var(--fill) 30%,rgb(255 255 255/.12) 50%,var(--fill) 70%);background-size:300% 100%;animation:shine 1.4s linear infinite}
+@keyframes shine{to{background-position:-150% 0}}
+#pull{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));z-index:20;width:40px;height:40px;margin-left:-20px;border-radius:50%;display:grid;place-items:center;background:var(--card);box-shadow:var(--edge);opacity:0;transform:translateY(-60px);pointer-events:none;transition:opacity .2s}
+#pull svg{width:20px;height:20px;color:var(--acc)}
+#pull.go svg{animation:turn 1s linear infinite}
 .foot{text-align:center;color:var(--mute);font-size:13px;margin:26px 0 4px;opacity:.8}
 /* a small give under the finger */
 .card,.rows button,.cats button,.chipset button,.active button,.grid button,.tools .i,#filt,.wide{transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .2s}
@@ -349,20 +387,22 @@ header{margin-bottom:18px}
   </div>
 
   <div class="w card" id="spendcard">
-    <div class="lab"><span id="spendmonth"></span></div>
-    <div class="spend">
-      <div class="ring" id="ring"><svg viewBox="0 0 148 148" id="ringsvg"></svg><div class="mid"><b class="amt" id="spent"></b><small id="spentsub">spent</small></div></div>
-      <div class="cats" id="legendcats" role="group" aria-label="Categories"></div>
+    <div class="flip" id="flip">
+      <div class="face front">
+        <button class="ring" type="button" id="ring" aria-label="Show what each colour is"><svg viewBox="0 0 148 148" id="ringsvg" aria-hidden="true"></svg></button>
+        <div class="sum"><small id="spendmonth"></small><b class="amt" id="spent"></b><p class="insight" id="insight"></p></div>
+      </div>
+      <div class="face back" id="back"><div class="cats" id="legendcats" role="group" aria-label="Categories"></div></div>
     </div>
-    <div id="spark" aria-hidden="true"></div>
-    <p class="insight" id="insight"></p>
   </div>
 
   <div class="w card" id="calcard">
     <div class="lab"><button class="i" type="button" id="calprev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="calt"><span id="calname"></span><small id="calsum"></small></span><button class="i" type="button" id="calnext" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="grid" id="grid"></div>
-    <div class="next" id="dayev"></div>
+    <div class="payrow" id="dayev" role="list" aria-label="Next payments"></div>
   </div>
+
+  <div class="tiles" id="insights" role="list" aria-label="Insights"></div>
 
   <i id="barmark" aria-hidden="true"></i>
   <div class="bar" id="bar">
@@ -374,6 +414,7 @@ header{margin-bottom:18px}
   </div>
   <p class="tally" id="tally"></p>
   <div id="days"></div>
+  <div id="pull" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></div>
   <p class="foot" id="foot"></p>
 </section>
 </main>
@@ -793,7 +834,7 @@ function draw() {
   if (!user) return;
   // The calendar opens on the month of the next payment, so the end of a month never shows an empty one.
   if (firstPaint) { const n = events(later(today(), 40)).filter(e => !e.done && e.day >= today()).sort((a, b) => a.day.localeCompare(b.day))[0]; if (n && !events(later(step(thisMonth(), 1) + '-01', -1)).some(e => !e.done && e.day >= today() && e.day.startsWith(thisMonth()))) calMonth = n.day.slice(0, 7); }
-  drawWorth(); drawSpend(); drawCal(); drawFilters(); drawList();
+  drawWorth(); drawSpend(); drawCal(); drawInsights(); drawFilters(); drawList();
   firstPaint = false;
   status();
 }
@@ -861,7 +902,7 @@ function drawSpend() {
   const m = month || thisMonth(), sums = new Map(), perDay = new Map();
   for (const p of pays) if (p.day.startsWith(m) && counts(p)) { sums.set(p.cat, (sums.get(p.cat) || 0) + p.paise); perDay.set(p.day, (perDay.get(p.day) || 0) + p.paise); }
   const rank = [...sums].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), total = rank.reduce((s, x) => s + x[1], 0);
-  $('spendmonth').textContent = monthName(m, true);
+  $('spendmonth').textContent = 'Spent in ' + monthName(m, true);
   countTo($('spent'), total);
   // The same days of the month before, to see the pace.
   const cut = m === thisMonth() ? today().slice(8) : '31', prev = step(m, -1);
@@ -886,24 +927,20 @@ function drawSpend() {
     c.style.strokeDasharray = firstPaint ? `0 ${len}` : `${size} ${len - size}`; c.style.strokeDashoffset = String(-at);
     if (firstPaint) requestAnimationFrame(() => requestAnimationFrame(() => { c.style.strokeDasharray = `${size} ${len - size}`; }));
     if (cats.has(cat)) c.classList.add('on');
-    c.onclick = () => pickCat(cat);
     arcs.push(c); at += v / total * len;
   }
   svg.replaceChildren(...arcs);
   $('ring').classList.toggle('picked', [...cats].some(c => sums.has(c)));
-  // One category picked: the centre shows its share.
-  const one = cats.size === 1 && sums.has([...cats][0]) ? [...cats][0] : null;
-  if (one) { $('spent').textContent = round(sums.get(one)); $('spentsub').textContent = one; } else $('spentsub').textContent = 'spent';
-  const top = rank.slice(0, 5), rest = rank.slice(5);
-  $('legendcats').replaceChildren(...top.map(([cat, v]) => {
+
+  // The back of the ring: every colour, what it is and how much.
+  $('legendcats').replaceChildren(...rank.slice(0, 8).map(([cat, v]) => {
     const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(cats.has(cat)));
-    b.append(catIcon(cat), el('span', cat), amt(short(v), 'b')); b.onclick = () => pickCat(cat); return b;
-  }), ...(rest.length ? [el('p', `+${rest.length} more \u00b7 ${short(rest.reduce((s, x) => s + x[1], 0))}`, 'rest')] : []), ...(!rank.length ? [el('p', 'Nothing spent yet.', 'rest')] : []));
-  // A bar per day of the month, today's in orange.
-  const last = m === thisMonth() ? Number(today().slice(8)) : Number(later(step(m, 1) + '-01', -1).slice(8));
-  const vals = Array.from({ length: last }, (_, i) => perDay.get(`${m}-${two(i + 1)}`) || 0), tall = Math.max(1, ...vals);
-  $('spark').replaceChildren(...vals.map((v, i) => { const b = el('i', null, m === thisMonth() && i === last - 1 ? 'now' : ''); b.style.height = Math.max(4, v / tall * 56) + 'px'; b.style.animationDelay = firstPaint ? i * 12 + 'ms' : '0ms'; if (!firstPaint) b.style.animation = 'none'; return b; }));
+    b.append(catIcon(cat), el('span', cat), amt(short(v), 'b')); b.onclick = e => { e.stopPropagation(); pickCat(cat); }; return b;
+  }), ...(!rank.length ? [el('p', 'Nothing spent yet.', 'mute')] : []));
 }
+// Tapping the ring turns the card over; tapping the back turns it again.
+$('ring').onclick = () => $('flip').classList.add('turned');
+$('back').onclick = () => $('flip').classList.remove('turned');
 function pickCat(cat) {
   if (cats.size === 1 && cats.has(cat)) cats.clear(); else { cats.clear(); cats.add(cat); }
   if (!month) month = thisMonth();
@@ -936,11 +973,11 @@ const KIND = { bill: ['var(--acc)', KINDS.card], sub: ['#b9a4ff', 'M4 5h16v14H4z
 // Everything due or paid up to a day: card bills from the statements, and each subscription and SIP, ahead month by month.
 function events(until) {
   const list = [], w = worth || {};
-  for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card bill', paise: b.paise, from, done: paidBill(b) });
+  for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card', paise: b.paise, from, done: paidBill(b) });
   for (const r of recurring()) {
     const name = r.kind === 'sip' ? (r.p.sip || r.name) : r.name;
-    for (const p of r.hits) list.push({ day: p.day, kind: r.kind, name: r.kind === 'sip' ? (p.sip || r.name) : r.name, paise: p.paise, from: r.from, done: true, p });
-    for (let d = r.next, i = 0; d <= until && i < 6; d = months(d, 1), i++) list.push({ day: d, kind: r.kind, name, paise: r.paise, from: r.from, done: false });
+    for (const p of r.hits) list.push({ day: p.day, kind: r.kind, name: r.kind === 'sip' ? (p.sip || r.name) : r.name, paise: p.paise, from: r.from, done: true, p, cat: r.p.cat });
+    for (let d = r.next, i = 0; d <= until && i < 6; d = months(d, 1), i++) list.push({ day: d, kind: r.kind, name, paise: r.paise, from: r.from, done: false, cat: r.p.cat });
   }
   return list;
 }
@@ -958,9 +995,11 @@ function drawCal(dir) {
     b.type = 'button'; b.setAttribute('aria-pressed', String(day === calDay));
     if (day < start) b.classList.add('past'); if (day === start) b.classList.add('today');
     if (mine.length) {
-      const dots = el('span', null, 'dots');
-      for (const k of [...new Set(mine.map(e => e.kind))]) { const i = el('i'); i.style.background = KIND[k][0]; if (mine.every(e => e.done)) i.style.opacity = '.5'; dots.append(i); }
-      b.append(dots); b.classList.add('has');
+      const logos = el('span', null, 'logos'), seen = new Set();
+      for (const e of mine) { const k = e.kind === 'bill' ? e.from : e.name; if (!seen.has(k)) { seen.add(k); if (seen.size <= 2) logos.append(markOf(e)); } }
+      if (seen.size > 2) logos.append(el('i', '+' + (seen.size - 2), 'tiny more'));
+      if (mine.every(e => e.done)) logos.style.opacity = '.45';
+      b.append(logos);
       b.setAttribute('aria-label', dayName(day, { day: 'numeric', month: 'long' }) + ': ' + mine.map(e => e.name).join(', '));
     }
     b.onclick = () => { calDay = calDay === day ? null : day; drawCal(); };
@@ -968,20 +1007,21 @@ function drawCal(dir) {
   }
   const grid = $('grid'); grid.replaceChildren(...cells);
   if (dir) { grid.classList.remove('slide'); grid.style.setProperty('--from', dir * 24 + 'px'); void grid.offsetWidth; grid.classList.add('slide'); }
-  // Under the month: the day picked, or the next payments, soonest first.
+  // Under the month, on one line: the day picked, or the next payments, soonest first.
   const picked = calDay ? all.filter(e => e.day === calDay) : null;
-  const list = picked || events(later(start, 62)).filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 4);
-  const line = e => {
-    const l = el('div', null, 'line' + (e.done ? ' done' : '')), k = el('span', null, 'ico'), t = el('span', e.name, 't'), n = daysTo(e.day), due = el('span', null, 'due');
-    k.style.background = 'color-mix(in srgb, ' + KIND[e.kind][0] + ' 22%, transparent)'; k.style.color = KIND[e.kind][0]; k.append(svgOf(KIND[e.kind][1]));
-    t.append(el('small', sourceName(e.from)));
-    due.append(amt(round(e.paise), 'b'), el('small', e.done ? 'Paid' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 0 ? 'Overdue' : 'In ' + n + ' days', !e.done && n <= 3 ? 'soon' : ''));
-    l.append(k, t, due);
-    if (e.p) { l.style.cursor = 'pointer'; l.onclick = () => detail(e.p); }
-    return l;
-  };
-  $('dayev').replaceChildren(el('h5', picked ? dayName(calDay, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Next payments'),
-    ...(list.length ? list.map(line) : [el('p', picked ? 'Nothing on this day.' : 'Nothing due soon.', 'mute')]));
+  const list = picked || events(later(start, 62)).filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 8);
+  $('dayev').replaceChildren(...(list.length ? list.map(e => {
+    const b = el('button', null, 'pay' + (e.done ? ' done' : '')), n = daysTo(e.day);
+    b.type = 'button'; b.setAttribute('role', 'listitem');
+    b.append(markOf(e), el('span', e.name), amt(short(e.paise), 'b'), el('small', e.done ? 'paid' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? 'overdue' : dayName(e.day, { day: 'numeric', month: 'short' }), !e.done && n <= 3 ? 'soon' : ''));
+    b.onclick = () => { if (e.p) return detail(e.p); calMonth = e.day.slice(0, 7); calDay = e.day; drawCal(); };
+    return b;
+  }) : [el('p', picked ? 'Nothing on ' + dayName(calDay, { day: 'numeric', month: 'short' }) + '.' : 'Nothing due soon.', 'mute')]));
+}
+// The small mark for a payment due: the card's bank logo for a bill, the first letter in its category colour for a subscription.
+function markOf(e) {
+  if (e.kind === 'bill') return logo(parts(e.from).bank, 'tiny');
+  const m = el('i', (e.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase(), 'tiny'); m.style.background = color(e.cat || 'Other'); return m;
 }
 $('calprev').onclick = () => { calMonth = step(calMonth, -1); calDay = null; drawCal(-1); };
 $('calnext').onclick = () => { if (calMonth < step(thisMonth(), 3)) { calMonth = step(calMonth, 1); calDay = null; drawCal(1); } };
@@ -989,6 +1029,31 @@ $('calnext').onclick = () => { if (calMonth < step(thisMonth(), 3)) { calMonth =
 let swipeX = null;
 $('grid').addEventListener('touchstart', e => { swipeX = e.touches[0].clientX; }, { passive: true });
 $('grid').addEventListener('touchend', e => { if (swipeX == null) return; const dx = e.changedTouches[0].clientX - swipeX; swipeX = null; if (Math.abs(dx) > 50) (dx < 0 ? $('calnext') : $('calprev')).click(); });
+
+// ---------- Insights: a few things worth knowing, one tile each ----------
+function drawInsights() {
+  const m = thisMonth(), prev = step(m, -1), spend = p => counts(p) && p.paise > 0, day = Number(today().slice(8));
+  const sumOf = list => list.reduce((s, p) => s + p.paise, 0), inMonth = mm => pays.filter(p => p.day.startsWith(mm) && spend(p));
+  const tile = (label, value, note, extra) => { const t = el('div', null, 'w ins'); t.setAttribute('role', 'listitem'); t.append(el('small', label)); if (value != null) t.append(value); if (extra) t.append(extra); if (note) t.append(note); return t; };
+  const out = [];
+  // Where the money went: the three shops this month.
+  const shops = new Map(); for (const p of inMonth(m)) shops.set(p.name, (shops.get(p.name) || 0) + p.paise);
+  const top = [...shops].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (top.length) { const ol = el('ol'); for (const [n, v] of top) { const li = el('li'); const c = pays.find(p => p.name === n)?.cat; li.append(catIcon(c), el('span', n), amt(short(v), 'b')); ol.append(li); } out.push(tile('Top shops', null, null, ol)); }
+  // Six months of spending, this one in orange.
+  const six = Array.from({ length: 6 }, (_, i) => step(m, i - 5)).map(mm => [mm, sumOf(inMonth(mm))]), tall = Math.max(1, ...six.map(x => x[1]));
+  if (six.some(x => x[1])) { const bars = el('div', null, 'months'); for (const [mm, v] of six) { const i = el('i', dayName(mm + '-15', { month: 'narrow' }), mm === m ? 'now' : ''); i.style.setProperty('--h', Math.round(v / tall * 44) + 'px'); i.title = monthName(mm, true) + ': ' + round(v); bars.append(i); } out.push(tile('Last 6 months', amt(short(six.reduce((s, x) => s + x[1], 0) / Math.max(1, six.filter(x => x[1]).length)), 'b'), el('p', 'a month on average'), bars)); }
+  // A day's spending, against last month's.
+  const now = sumOf(inMonth(m)) / day, then = sumOf(inMonth(prev)) / Number(later(m + '-01', -1).slice(8));
+  if (now) { const note = el('p'); if (then) { const pct = Math.round((now - then) / then * 100); note.append(el('span', (pct > 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(pct) + '%', pct > 0 ? 'down' : 'up'), ' vs ' + monthName(prev, true)); } else note.textContent = 'this month'; out.push(tile('Per day', amt(short(now), 'b'), note)); }
+  // What repeats every month without asking.
+  const subs = recurring();
+  if (subs.length) { const fixed = subs.reduce((s, r) => s + r.paise, 0); out.push(tile('Every month', amt(short(fixed), 'b'), el('p', subs.length + (subs.length === 1 ? ' repeat payment' : ' repeat payments') + ', subscriptions and SIPs'))); }
+  // The single biggest spend this month.
+  const big = inMonth(m).sort((a, b) => b.paise - a.paise)[0];
+  if (big) { const t = tile('Biggest this month', amt(short(big.paise), 'b'), el('p', big.name + ', ' + dayName(big.day, { day: 'numeric', month: 'short' }))); t.style.cursor = 'pointer'; t.onclick = () => detail(big); out.push(t); }
+  $('insights').replaceChildren(...out); $('insights').hidden = !out.length;
+}
 
 // ---------- Search and filters ----------
 const X = 'M6 6l12 12M18 6 6 18';
@@ -1061,7 +1126,8 @@ function drawList() {
   while (end < mine.length && mine[end].day === mine[end - 1].day) end++;
   $('days').replaceChildren(...byDay(mine.slice(0, end)));
   if (end < mine.length) { const b = el('button', `Show more (${mine.length - end})`, 'wide'); b.type = 'button'; b.style.marginTop = '18px'; b.onclick = () => { most = end + LONG; drawList(); }; $('days').append(b); }
-  if (!mine.length) $('days').append(el('p', busy ? '' : q ? 'Nothing matches.' : cats.has(UNSURE) ? 'Everything is sorted.' : 'No payments.', 'mute none'));
+  if (!mine.length && busy && !raw.length) $('days').append(el('div', null, 'skel'), el('div', null, 'skel'), el('div', null, 'skel'));
+  else if (!mine.length) $('days').append(el('p', busy ? '' : q ? 'Nothing matches.' : cats.has(UNSURE) ? 'Everything is sorted.' : 'No payments.', 'mute none'));
 }
 function byDay(list) {
   const days = new Map();
@@ -1147,6 +1213,16 @@ for (const d of document.querySelectorAll('dialog')) {
   d.onclick = e => { if (e.target === d && e.clientY < d.getBoundingClientRect().top) d.close(); };
 }
 $('refresh').onclick = () => force();
+// Pull down from the top of the page to check for new payments, like any phone app.
+let pullY = null;
+addEventListener('touchstart', e => { pullY = scrollY <= 0 && !document.querySelector('dialog[open]') ? e.touches[0].clientY : null; }, { passive: true });
+addEventListener('touchmove', e => { if (pullY == null) return; const d = Math.max(0, Math.min(110, e.touches[0].clientY - pullY)); $('pull').style.opacity = String(Math.min(1, d / 70)); $('pull').style.transform = `translateY(${d - 60}px) rotate(${d * 3}deg)`; }, { passive: true });
+addEventListener('touchend', e => {
+  if (pullY == null) return;
+  const d = e.changedTouches[0].clientY - pullY; pullY = null;
+  if (d > 80 && user) { $('pull').classList.add('go'); $('pull').style.transform = 'translateY(30px)'; force().finally(() => { $('pull').classList.remove('go'); $('pull').style.opacity = '0'; $('pull').style.transform = ''; }); }
+  else { $('pull').style.opacity = '0'; $('pull').style.transform = ''; }
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user && Date.now() - loaded > 6e5) refresh(); });
 // At midnight the month and the calendar move on by themselves.
 setInterval(() => { if (user) status(); }, 60000);
