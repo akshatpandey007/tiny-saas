@@ -898,6 +898,8 @@ function wealth() {
   const bank = sum(accounts), mf = sum(funds, 'value'), eq = sum(shares, 'value'), owe = sum(cards);
   return { accounts, cards, funds, shares, bank, mf, eq, owe, net: bank + mf + eq - owe, invested: sum(funds, 'invested') };
 }
+// A fund's name without its plan: Groww's names keep their own capitals, CDSL's all-capitals names get ordinary ones.
+const fundName = n => { n = n.replace(/\s*-?\s*(direct|regular)\b.*$/i, ''); return /[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()); };
 function drawWorth() {
   const x = wealth(), box = $('worth');
   countTo($('net'), x.net);
@@ -913,7 +915,7 @@ function drawWorth() {
   for (const a of x.accounts.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(a.from).bank, 'mini'), sourceName(a.from), 'Savings', round(a.paise)));
   for (const f of [...x.funds].sort((a, b) => b.value - a.value)) {
     const gain = f.invested ? (f.value - f.invested) / f.invested * 100 : null, g = gain == null ? null : el('em', (gain >= 0 ? '+' : '') + gain.toFixed(1) + '%', gain >= 0 ? 'up' : 'down');
-    lines.push(lineOf(dot('#7fd1a8'), f.name.replace(/\s*-?\s*(direct|regular)\b.*$/i, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()), f.invested ? 'Invested ' + short(f.invested) : 'Mutual fund', round(f.value), g));
+    lines.push(lineOf(dot('#7fd1a8'), fundName(f.name), f.invested ? 'Invested ' + short(f.invested) : 'Mutual fund', round(f.value), g));
   }
   for (const s of x.shares) lines.push(lineOf(dot('#b9a4ff'), s.name, s.units + ' shares', round(s.value)));
   for (const c of x.cards.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(c.from).bank, 'mini'), sourceName(c.from), c.bill && c.due ? 'Due ' + dayName(c.due, { day: 'numeric', month: 'short' }) : 'Not billed yet', '\u2212' + round(c.paise)));
