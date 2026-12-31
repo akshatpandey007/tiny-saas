@@ -1352,7 +1352,7 @@ function byDay(list) {
   });
 }
 // What a bank charged for itself: late fee, interest, annual fee, GST on these, forex markup, a bounced debit's charge.
-const FEE = /\b(late\s*(payment)?\s*(fee|charge)s?|finance\s*charges?|interest\s*(charged|on)|annual\s*(fee|membership)|joining\s*fee|renewal\s*fee|[ic]?gst|service\s*tax|forex|mark-?up|cross\s*currency|cash\s*(advance|withdrawal)\s*(fee|charge)|over\s*-?limit|processing\s*fee|bounce|return(ed)?\s*charge|nach\s*return|penal|maintenance\s*charge|min(imum)?\s*bal(ance)?\s*charge|non[\s-]*maint|sms\s*charge|debit\s*card\s*(annual|fee))\b/i;
+const FEE = /\b(late\s*(payment)?\s*(fee|charge)s?|finance\s*charges?|interest\s*(charged|charges?|on)|annual\s*(fee|membership)|joining\s*fee|renewal\s*fee|[ic]?gst|service\s*tax|forex|mark-?up|cross\s*currency|cash\s*(advance|withdrawal)\s*(fee|charge)|over\s*-?limit|processing\s*fee|bounce|return(ed)?\s*charge|nach\s*return|penal|maintenance\s*charge|min(imum)?\s*bal(ance)?\s*charge|non[\s-]*maint|sms\s*charge|debit\s*card\s*(annual|fee))\b/i;
 const isFee = p => p.paise > 0 && !p.income && FEE.test((p.raw || '') + ' ' + (p.name || ''));
 function row(p) {
   const fee = isFee(p);
