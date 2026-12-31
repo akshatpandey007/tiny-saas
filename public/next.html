@@ -99,6 +99,10 @@ p{margin:0}
 .tile b{display:block;font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.02em}
 .check{display:flex;align-items:center;justify-content:center;gap:2px;margin-top:8px}
 #status.bad{color:var(--bad)}
+.pay.warn{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:14px;max-width:calc(100% - 32px);padding:12px 12px 12px 18px;border-radius:999px;background:var(--ink);color:var(--card);font-size:14px;box-shadow:0 10px 30px rgb(0 0 0/.3);transform:translate(-50%,140%);opacity:0;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s;pointer-events:none}
+.toast.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.toast button{border:0;background:none;color:var(--acc);font-weight:650;font-size:14px;padding:4px 8px}
 #again{margin-top:14px}
 .month{display:flex;align-items:center;justify-content:space-between;flex:1}
 .month h2{font-size:17px}
@@ -224,6 +228,10 @@ header{margin-bottom:18px}
 .back{transform:rotateY(180deg);display:flex;align-items:center}
 .flip.turned .front{transform:rotateY(-180deg)}
 .flip.turned .back{transform:rotateY(0)}
+/* iPhone hit-tests a turned-away face too: only the face you can see takes taps */
+.back,.flip.turned .front{pointer-events:none}
+.flip.turned .back{pointer-events:auto}
+#spendcard.turned{cursor:pointer}
 .ring{position:relative;width:116px;height:116px;border:0;padding:0;background:none;border-radius:50%;cursor:pointer}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible;transition:transform .9s cubic-bezier(.3,.9,.3,1)}
 .flip.turned .ring svg{transform:rotate(270deg)}
@@ -485,7 +493,7 @@ const two = n => String(n).padStart(2, '0');
 // Banks write Indian time. Kept as text, so it doesn't shift when the phone is in another country.
 const india = ms => new Date(ms + 5.5 * 36e5).toISOString().slice(0, 19);
 // The bank only says "NACH" for an automatic debit, such as a SIP.
-const isAuto = p => /^(NACH|ACH|ECS)$/i.test(p.raw) && !p.income;
+const isAuto = p => /^(NACH|ACH|ECS)$|^(NACH|ACH|ECS) ?DR\b|^ACHDR\b/i.test(p.raw) && !p.income;
 
 // ---------- Shops and categories ----------
 const ASIDE = 'Not spending', UNSURE = 'To sort';
@@ -497,7 +505,7 @@ const SHOPS = [ // what the bank writes, a readable name (or none, to keep the b
   [/indigo|interglobe/i, 'IndiGo', 'Travel'], [/ibibo/i, 'Goibibo', 'Travel'], [/make ?my ?trip/i, 'MakeMyTrip', 'Travel'], [/agoda|booking\.com|airbnb|hotel|airlines?|metro\b|petrol|fuel/i, '', 'Travel'],
   [/amazon/i, 'Amazon', 'Shopping'], [/duty free/i, '', 'Shopping'], [/flipkart/i, 'Flipkart', 'Shopping'], [/myntra/i, 'Myntra', 'Shopping'], [/ajio/i, 'AJIO', 'Shopping'],
   [/youtube/i, 'YouTube', 'Fun'], [/netflix/i, 'Netflix', 'Fun'], [/spotify/i, 'Spotify', 'Fun'], [/hotstar/i, 'Hotstar', 'Fun'], [/bookmyshow/i, 'BookMyShow', 'Fun'], [/pvr|inox/i, 'PVR INOX', 'Fun'],
-  [/airtel/i, 'Airtel', 'Bills'], [/\bjio\b|reliance jio/i, 'Jio', 'Bills'], [/\bapple ?(services|\.com)/i, 'Apple', 'Bills'], [/electric|broadband|recharge|google/i, '', 'Bills'],
+  [/airtel/i, 'Airtel', 'Bills'], [/\bjio\b|reliance jio/i, 'Jio', 'Bills'], [/\bapple ?(services|\.com)|applese|applein|appleservices|itunes/i, 'Apple', 'Bills'], [/electric|broadband|recharge|google/i, '', 'Bills'],
   [/groww/i, 'Groww SIP', ASIDE], [/policy ?bazaar/i, 'Policybazaar', 'Insurance'], [/insuran|\blic\b/i, '', 'Insurance'],
   [/apollo/i, 'Apollo Pharmacy', 'Health'], [/\b1 ?mg\b/i, 'Tata 1mg', 'Health'], [/pharm|hospital|clinic|medical|diagnost/i, '', 'Health'], [/urban ?(clap|company)/i, 'Urban Company', 'Home'],
   [/restaurant|\bcafe\b|coffee|kitche|bakery|pizza|burger|starbucks|food/i, '', 'Food'], [/\batm\b|cash w/i, 'Cash', 'Cash'],
@@ -553,10 +561,12 @@ function shopOf(t) {
   // The owner's automatic debits are SIPs. One that Groww's email confirms is money moved, not spent. Any other could
   // still be something else, so each amount is sorted once by hand.
   if (isAuto(t)) return { name: 'SIP', key: `auto ${t.from} ${t.paise}`, cat: t.sip ? ASIDE : UNSURE };
-  const known = SHOPS.find(s => s[0].test(t.raw));
+  // Statement rows can start with their date ("15 Oct 26 ..."): it isn't part of the name.
+  const raw = t.raw.replace(/^\d{1,2} [A-Za-z]{3} \d{2,4} +/, '');
+  const known = SHOPS.find(s => s[0].test(raw));
   // A bank account's UPI line: "UPI/DR/<reference>/<who>/<their bank>/...". The name is who was paid.
-  const upi = t.raw.match(/^UPI\/(?:DR|CR)\/\d+\/([^/]+)/i)?.[1]?.trim();
-  const name = known?.[1] || (upi && upi.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) || t.raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|PTM|PHP|UPI)[* -]/, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
+  const upi = raw.match(/^UPI\/(?:DR|CR)\/\d+\/([^/]+)/i)?.[1]?.trim();
+  const name = known?.[1] || (upi && upi.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) || raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|PTM|PHP|UPI)[* -]/, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
     .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim() || t.raw;
   return { name, key: name.toLowerCase(), cat: known?.[2] || UNSURE };
 }
@@ -641,6 +651,16 @@ async function refresh() {
   show(); status(problem, true);
 }
 // A change made here shows at once, then goes to the database. If that fails, what the database has comes back.
+// A short note at the bottom, with an Undo, that goes after a few seconds.
+let toastTimer;
+function toast(text, undo) {
+  let t = $('toast');
+  if (!t) { t = el('div', null, 'toast'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  const u = el('button', 'Undo'); u.type = 'button'; u.onclick = () => { t.classList.remove('on'); undo(); };
+  t.replaceChildren(el('span', text), ...(undo ? [u] : []));
+  requestAnimationFrame(() => t.classList.add('on'));
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 5000);
+}
 async function change(here, there) {
   here(); show(); await keep();
   try { await there(); } catch (e) { await refresh(); status(say(e), true); }
@@ -970,8 +990,10 @@ function drawSpend() {
   }), ...(!rank.length ? [el('p', 'Nothing spent yet.', 'mute')] : []));
 }
 // Tapping the ring turns the card over; tapping the back turns it again.
-$('ring').onclick = () => $('flip').classList.add('turned');
-$('back').onclick = () => $('flip').classList.remove('turned');
+// Tapping the ring turns the card over. On the back, a tap anywhere on the card turns it again, except on a colour, which picks it.
+const turn = on => { $('flip').classList.toggle('turned', on); $('spendcard').classList.toggle('turned', on); $('ring').setAttribute('aria-expanded', String(on)); };
+$('ring').onclick = e => { e.stopPropagation(); turn(true); };
+$('spendcard').onclick = e => { if ($('flip').classList.contains('turned') && !e.target.closest('#legendcats button')) turn(false); };
 function pickCat(cat) {
   if (cats.size === 1 && cats.has(cat)) cats.clear(); else { cats.clear(); cats.add(cat); }
   if (!month) month = thisMonth();
@@ -981,22 +1003,49 @@ function pickCat(cat) {
 
 // ---------- Calendar: bills, subscriptions and SIPs ----------
 // Something charged about the same amount on about the same day each month, more than once, and lately, is a subscription.
+// One shop can have several (Apple's ₹75 and ₹1,999), so each shop's charges are split by amount first. Rent and other
+// fixed transfers keep their amount but move a week or so; a charge near a month's end may land on the 1st.
 function recurring() {
   const groups = new Map();
   for (const p of pays) if (p.paise > 0 && p.cur === 'INR' && !p.income && !p.bill && p.day >= later(today(), -200)) groups.has(p.key) ? groups.get(p.key).push(p) : groups.set(p.key, [p]);
-  const found = [];
+  const found = [], dom = d => Number(d.slice(8)), mon = d => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
+  // The newest payment each source has given: a statement-only charge can't be called stopped before the next statement.
+  const fresh = new Map(); for (const p of pays) { const k = p.from + '|' + (p.via || ''); if (!(fresh.get(k) >= p.day)) fresh.set(k, p.day); }
+  const SUBBY = /^(Bills|Fun|Insurance|Home)$/;
+  // How far apart days of the month are, going round the month (the 30th and the 2nd are 3 days apart).
+  const spreadOf = days => { const d = [...days].sort((a, b) => a - b); if (d.length < 2) return 0; let gap = d[0] + 31 - d[d.length - 1]; for (let i = 1; i < d.length; i++) gap = Math.max(gap, d[i] - d[i - 1]); return 31 - gap; };
   for (const list of groups.values()) {
-    const byMonth = new Map();
-    for (const p of list) if (!byMonth.has(p.day.slice(0, 7))) byMonth.set(p.day.slice(0, 7), p);
-    const hits = [...byMonth.values()].sort((a, b) => a.day.localeCompare(b.day));
-    if (hits.length < 2 || list.length > hits.length * 1.5) continue;
-    const amounts = hits.map(p => p.paise).sort((a, b) => a - b), mid = amounts[amounts.length >> 1];
-    const days = hits.map(p => Number(p.day.slice(8))), spread = Math.max(...days) - Math.min(...days);
-    if (amounts.some(a => Math.abs(a - mid) > mid * 0.15) || spread > 5) continue;
-    const last = hits[hits.length - 1];
-    let next = months(last.day, 1);
-    if (daysTo(next) < -7) continue;   // it stopped
-    found.push({ key: last.key, name: last.name, paise: last.paise, from: last.from, kind: isAuto(last) || /groww|\bsip\b|^N?ACH/i.test(last.raw) ? 'sip' : 'sub', hits, next, p: last });
+    const clusters = [];
+    for (const p of [...list].sort((a, b) => a.paise - b.paise)) {
+      const c = clusters.find(c => Math.abs(p.paise - c.mid) <= c.mid * 0.15);
+      if (c) { c.items.push(p); c.mid = c.items[c.items.length >> 1].paise; } else clusters.push({ mid: p.paise, items: [p] });
+    }
+    for (const { items } of clusters) {
+      const byMonth = new Map();
+      for (const p of items.sort((a, b) => a.day.localeCompare(b.day))) byMonth.has(p.day.slice(0, 7)) ? byMonth.get(p.day.slice(0, 7)).push(p) : byMonth.set(p.day.slice(0, 7), [p]);
+      const hits = [...byMonth.values()].map(v => v[0]);
+      // Automatic debits of one amount on one day can be several SIPs (three of ₹5,000 on the 14th): as many as most months have.
+      const per = [...byMonth.values()].map(v => v.length).sort((a, b) => a - b), many = isAuto(items[0]) ? per[per.length >> 1] : 1;
+      if (hits.length < 2 || items.length > hits.length * many * 1.5) continue;
+      if (mon(hits[hits.length - 1].day) - mon(hits[0].day) + 1 > hits.length + 1) continue;   // months with gaps: chance, not a plan
+      const amounts = hits.map(p => p.paise).sort((a, b) => a - b), mid = amounts[amounts.length >> 1];
+      const exact = amounts.every(a => Math.abs(a - mid) <= Math.max(100, mid * 0.01));
+      if (spreadOf(hits.map(p => dom(p.day))) > (exact && hits.length >= 3 ? 14 : 6)) continue;
+      const last = hits[hits.length - 1];
+      // Twice is enough only for the same amount from a shop that sells subscriptions, or an automatic debit.
+      if (hits.length === 2 && !(exact && (SUBBY.test(last.cat) || isAuto(last)))) continue;
+      // Stopped: its source has since given payments a week past the day it was due, and it wasn't among them.
+      let next = months(last.day, 1);
+      if ((fresh.get(last.from + '|' + (last.via || '')) || '') > later(next, 7)) continue;
+      while (daysTo(next) < -3) next = months(next, 1);   // due again: show the coming one
+      const kind = isAuto(last) || /groww|\bsip\b|^N?ACH/i.test(last.raw) ? 'sip' : 'sub';
+      // Groww's own SIPs, from its order mails, name the funds behind each debit of that amount.
+      const funds = kind === 'sip' ? (worth?.sips || []).filter(f => Math.abs(f.paise - mid) <= mid * 0.02).map(f => f.name) : [];
+      for (let i = 0; i < many; i++) {
+        const mine = [...byMonth.values()].map(v => v[i]).filter(Boolean), name = funds[i] ? fundName(funds[i]) : last.name;
+        found.push({ key: last.key + ' ' + mid + ' ' + i, name, paise: last.paise, from: last.from, kind, hits: mine, next, p: { ...last, sip: funds[i] ? name : last.sip } });
+      }
+    }
   }
   return found;
 }
@@ -1005,10 +1054,18 @@ const KIND = { bill: ['var(--acc)', KINDS.card], sub: ['#b9a4ff', 'M4 5h16v14H4z
 function events(until) {
   const list = [], w = worth || {};
   for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card', paise: b.paise, from, done: paidBill(b) });
-  for (const r of recurring()) {
+  // Charges a mail named ahead of time (Apple's renewals, Airtel's bill). One that is also a repeat found in the payments
+  // names it and fixes its day; any other goes on as it is.
+  const coming = [...(w.upcoming || [])], subs = recurring();
+  for (const r of subs) {
+    const i = coming.findIndex(u => Math.abs(u.paise - r.paise) <= r.paise * 0.02 && Math.abs(daysTo(u.day) - daysTo(r.next)) <= 16);
+    if (i >= 0) { const u = coming.splice(i, 1)[0]; r.name = u.name; r.next = u.day; r.note = u.note; }
+  }
+  for (const u of coming) list.push({ day: u.day, kind: u.kind === 'bill' ? 'sub' : u.kind, name: u.name, paise: u.paise, done: false, cat: u.kind === 'bill' ? 'Bills' : 'Fun', note: u.note });
+  for (const r of subs) {
     const name = r.kind === 'sip' ? (r.p.sip || r.name) : r.name;
     for (const p of r.hits) list.push({ day: p.day, kind: r.kind, name: r.kind === 'sip' ? (p.sip || r.name) : r.name, paise: p.paise, from: r.from, done: true, p, cat: r.p.cat });
-    for (let d = r.next, i = 0; d <= until && i < 6; d = months(d, 1), i++) list.push({ day: d, kind: r.kind, name, paise: r.paise, from: r.from, done: false, cat: r.p.cat });
+    for (let d = r.next, i = 0; d <= until && i < 6; d = months(d, 1), i++) list.push({ day: d, kind: r.kind, name, paise: r.paise, from: r.from, done: false, cat: r.p.cat, note: i ? '' : r.note });
   }
   return list;
 }
@@ -1060,7 +1117,8 @@ function drawPays() {
     const b = el('button', null, 'pay' + (e.done ? ' done' : '')), n = daysTo(e.day);
     b.type = 'button'; b.setAttribute('role', 'listitem');
     b.append(markOf(e), el('span', e.name), amt(short(e.paise), 'b'), el('small', e.spent ? 'spent' : e.done ? 'paid' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? 'overdue' : dayName(e.day, { day: 'numeric', month: 'short' }), !e.spent && !e.done && n >= 0 && n <= 3 ? 'soon' : ''));
-    b.onclick = () => { if (e.p) return detail(e.p); calDay = e.day; for (const c of $('strip').children) c.setAttribute('aria-pressed', String(c.dataset.day === calDay)); drawPays(); showDay(e.day); };
+    if (e.note) { b.classList.add('warn'); b.setAttribute('aria-label', e.name + ': ' + e.note); }
+    b.onclick = () => { if (e.note) toast(e.name + ': ' + e.note + '.'); if (e.p) return detail(e.p); calDay = e.day; for (const c of $('strip').children) c.setAttribute('aria-pressed', String(c.dataset.day === calDay)); drawPays(); showDay(e.day); };
     return b;
   }) : [el('p', empty, 'mute')]));
   $('dayev').scrollLeft = 0;
@@ -1219,10 +1277,14 @@ function detail(p) {
   $('dcats').replaceChildren(...CATS.map(c => {
     const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', c === p.cat); b.append(dot(color(c)), ' ' + c);
     b.onclick = async () => {
-      const had = raw.filter(x => shopOf(x).key === p.key && x.one);
+      const had = raw.filter(x => shopOf(x).key === p.key && x.one), before = rules[p.key];
+      const all = raw.filter(x => shopOf(x).key === p.key).length, name = p.name;
       $('ddlg').close();
       await change(() => { rules = { ...rules, [p.key]: c }; for (const x of had) delete x.one; },
         () => Promise.all([write('meta/prefs', { rules }), ...had.map(x => write('pays/' + x.id, { one: null }))]));
+      // Every payment from this payee, past and future, takes the category. Say how many, with a way back.
+      toast(all > 1 ? `${c} for all ${all} payments to ${name}` : `${c} for ${name}, and for its next payments`, () =>
+        change(() => { const r = { ...rules }; if (before) r[p.key] = before; else delete r[p.key]; rules = r; }, () => write('meta/prefs', { rules })));
     };
     return b;
   }));
