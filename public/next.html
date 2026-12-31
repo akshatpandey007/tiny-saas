@@ -264,8 +264,9 @@ header{margin-bottom:18px}
 .due .soon{color:var(--acc)}
 .done{opacity:.45}
 /* search and filters */
-.bar{position:sticky;top:0;z-index:6;margin:20px -16px 4px;padding:max(10px,env(safe-area-inset-top)) 16px 8px;background:rgb(236 236 238/.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
-[data-theme=dark] .bar{background:rgb(11 11 12/.72)}
+.bar{position:sticky;top:0;z-index:6;margin:20px -16px 4px;padding:max(10px,env(safe-area-inset-top)) 16px 8px;transition:background-color .25s}
+.bar.stuck{background:rgb(236 236 238/.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
+[data-theme=dark] .bar.stuck{background:rgb(11 11 12/.72)}
 .find{display:flex;gap:8px}
 .find label{flex:1;display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5)}
 .find label svg{flex:none;width:20px;height:20px;color:var(--mute)}
@@ -316,7 +317,7 @@ header{margin-bottom:18px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--card);box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .25s}
 .switch[aria-checked=true]{background:var(--green)}
 .switch[aria-checked=true]::after{transform:translateX(20px)}
-.insight{display:flex;align-items:center;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.insight{display:flex;align-items:center;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 .insight b{color:var(--ink);font-weight:600}
 .insight svg{flex:none;width:16px;height:16px}
 .cats svg.ci{flex:none;width:16px;height:16px;stroke-width:2.2}
@@ -363,6 +364,7 @@ header{margin-bottom:18px}
     <div class="next" id="dayev"></div>
   </div>
 
+  <i id="barmark" aria-hidden="true"></i>
   <div class="bar" id="bar">
   <div class="find" id="find">
     <label class="w"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="Search name or amount" autocomplete="off" enterkeyhint="search" aria-label="Search payments"><button class="i" type="button" id="clearq" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></label>
@@ -966,7 +968,7 @@ function drawCal(dir) {
   if (dir) { grid.classList.remove('slide'); grid.style.setProperty('--from', dir * 24 + 'px'); void grid.offsetWidth; grid.classList.add('slide'); }
   // Under the month: the day picked, or the next payments, soonest first.
   const picked = calDay ? all.filter(e => e.day === calDay) : null;
-  const list = picked || all.filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 4);
+  const list = picked || events(later(start, 62)).filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 4);
   const line = e => {
     const l = el('div', null, 'line' + (e.done ? ' done' : '')), k = el('span', null, 'ico'), t = el('span', e.name, 't'), n = daysTo(e.day), due = el('span', null, 'due');
     k.style.background = 'color-mix(in srgb, ' + KIND[e.kind][0] + ' 22%, transparent)'; k.style.color = KIND[e.kind][0]; k.append(svgOf(KIND[e.kind][1]));
@@ -1045,6 +1047,9 @@ $('q').oninput = () => {
   most = LONG; drawFilters(); drawList(); drawSpend();
 };
 $('clearq').onclick = () => { $('q').value = ''; $('q').oninput(); $('q').focus(); };
+
+// The search bar gets its frosted backing only once it sits at the top over the list.
+new IntersectionObserver(([e]) => $('bar').classList.toggle('stuck', !e.isIntersecting && e.boundingClientRect.top < 0)).observe($('barmark'));
 
 // ---------- The list ----------
 function drawList() {
