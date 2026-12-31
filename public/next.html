@@ -261,6 +261,21 @@ header{margin-bottom:18px}
 .tiny.more{background:var(--fill);color:var(--mute);font-size:8px}
 .grid.slide{animation:slide .3s cubic-bezier(.2,.8,.2,1)}
 @keyframes slide{from{opacity:0;transform:translateX(var(--from,16px))}}
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding-inline:20px;margin:12px -20px 0;padding:2px 20px 4px}
+.strip::-webkit-scrollbar{display:none}
+.strip button{position:relative;flex:0 0 46px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:3px;height:76px;padding:9px 0 0;border:0;border-radius:16px;background:var(--fill);color:var(--ink);font-variant-numeric:tabular-nums;transition:background-color .2s,transform .18s cubic-bezier(.2,.8,.2,1)}
+.strip button:active{transform:scale(.94)}
+.strip small{color:var(--mute);font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1}
+.strip b{font-size:17px;font-weight:650;line-height:1.15}
+.strip .mon small{color:var(--acc)}
+.strip .past{background:none}
+.strip .past b{color:var(--mute);font-weight:500}
+.strip .today{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.strip .today b{color:var(--acc)}
+.strip [aria-pressed=true]{background:var(--ink)}
+.strip [aria-pressed=true] b,.strip [aria-pressed=true] small{color:var(--card)}
+.strip .logos{margin-top:2px}
+.strip .spent{width:5px;height:5px;margin-top:6px;border-radius:50%;background:var(--mute);opacity:.6}
 .payrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -20px 0;padding:2px 20px 2px}
 .payrow::-webkit-scrollbar{display:none}
 .pay{flex:none;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 13px 0 7px;border:0;border-radius:999px;background:var(--fill);font-size:14px;white-space:nowrap}
@@ -398,7 +413,7 @@ header{margin-bottom:18px}
 
   <div class="w card" id="calcard">
     <div class="lab"><button class="i" type="button" id="calprev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="calt"><span id="calname"></span><small id="calsum"></small></span><button class="i" type="button" id="calnext" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div class="grid" id="grid"></div>
+    <div class="strip" id="strip" role="list" aria-label="Days"></div>
     <div class="payrow" id="dayev" role="list" aria-label="Next payments"></div>
   </div>
 
@@ -800,7 +815,7 @@ const sourceName = from => { const { bank, kind, last } = parts(from); return la
 let pays = [], worth = null, open = null, most = LONG;
 // What the list shows. month: one month, or null for all of them.
 let month = thisMonth(), touched = false, q = '', cats = new Set(), srcs = new Set();
-let calMonth = thisMonth(), calDay = null, firstPaint = true;
+let calDay = null, firstPaint = true;
 
 // A greeting for the time of day, by Indian time like the rest of the app.
 function hello() {
@@ -832,8 +847,6 @@ function show() {
 function draw() {
   $('welcome').hidden = !!user; $('app').hidden = !user;
   if (!user) return;
-  // The calendar opens on the month of the next payment, so the end of a month never shows an empty one.
-  if (firstPaint) { const n = events(later(today(), 40)).filter(e => !e.done && e.day >= today()).sort((a, b) => a.day.localeCompare(b.day))[0]; if (n && !events(later(step(thisMonth(), 1) + '-01', -1)).some(e => !e.done && e.day >= today() && e.day.startsWith(thisMonth()))) calMonth = n.day.slice(0, 7); }
   drawWorth(); drawSpend(); drawCal(); drawInsights(); drawFilters(); drawList();
   firstPaint = false;
   status();
@@ -981,54 +994,76 @@ function events(until) {
   }
   return list;
 }
-function drawCal(dir) {
-  const m = calMonth, len = Number(later(step(m, 1) + '-01', -1).slice(8)), lead = (new Date(m + '-01T12:00:00Z').getUTCDay() + 6) % 7;
-  const all = events(later(step(m, 1) + '-01', -1)), start = today();
-  const inMonth = all.filter(e => e.day.startsWith(m) && !e.done);
-  $('calname').textContent = monthName(m, true);
-  $('calsum').replaceChildren(...(inMonth.length ? [amt(short(inMonth.reduce((s, e) => s + e.paise, 0)) + ' due')] : [m < thisMonth() ? 'Past' : 'Nothing due']));
-  $('calnext').disabled = m >= step(thisMonth(), 3);
-  const cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => el('small', d));
-  for (let i = 0; i < lead; i++) cells.push(el('span'));
-  for (let d = 1; d <= len; d++) {
-    const day = `${m}-${two(d)}`, mine = all.filter(e => e.day === day), b = el('button', String(d));
-    b.type = 'button'; b.setAttribute('aria-pressed', String(day === calDay));
+// The days, in a row you scroll sideways: two weeks back to three months ahead.
+const STRIP_BACK = 14, STRIP_AHEAD = 92, CELL = 52;
+function drawCal() {
+  const start = today(), first = later(start, -STRIP_BACK), last = later(start, STRIP_AHEAD);
+  const all = events(last), spentOn = new Map();
+  for (const p of pays) if (p.day >= first && p.day < start && counts(p) && p.paise > 0) spentOn.set(p.day, (spentOn.get(p.day) || 0) + 1);
+  const cells = [];
+  for (let day = first; day <= last; day = later(day, 1)) {
+    const mine = all.filter(e => e.day === day), b = el('button'), isFirst = day.endsWith('-01');
+    b.type = 'button'; b.dataset.day = day; b.setAttribute('role', 'listitem'); b.setAttribute('aria-pressed', String(day === calDay));
+    // The first of a month says the month in place of the weekday, so you can tell where one ends.
+    b.append(el('small', isFirst ? dayName(day, { month: 'short' }) : dayName(day, { weekday: 'short' }).slice(0, 3)), el('b', String(Number(day.slice(8)))));
+    if (isFirst) b.classList.add('mon');
     if (day < start) b.classList.add('past'); if (day === start) b.classList.add('today');
+    let label = dayName(day, { weekday: 'long', day: 'numeric', month: 'long' });
     if (mine.length) {
       const logos = el('span', null, 'logos'), seen = new Set();
       for (const e of mine) { const k = e.kind === 'bill' ? e.from : e.name; if (!seen.has(k)) { seen.add(k); if (seen.size <= 2) logos.append(markOf(e)); } }
       if (seen.size > 2) logos.append(el('i', '+' + (seen.size - 2), 'tiny more'));
       if (mine.every(e => e.done)) logos.style.opacity = '.45';
-      b.append(logos);
-      b.setAttribute('aria-label', dayName(day, { day: 'numeric', month: 'long' }) + ': ' + mine.map(e => e.name).join(', '));
-    }
+      b.append(logos); label += ': ' + mine.map(e => e.name).join(', ');
+    } else if (spentOn.has(day)) { b.append(el('i', null, 'spent')); label += ': ' + spentOn.get(day) + ' spent'; }
+    b.setAttribute('aria-label', label);
     b.onclick = () => { calDay = calDay === day ? null : day; drawCal(); };
     cells.push(b);
   }
-  const grid = $('grid'); grid.replaceChildren(...cells);
-  if (dir) { grid.classList.remove('slide'); grid.style.setProperty('--from', dir * 24 + 'px'); void grid.offsetWidth; grid.classList.add('slide'); }
-  // Under the month, on one line: the day picked, or the next payments, soonest first.
-  const picked = calDay ? all.filter(e => e.day === calDay) : null;
-  const list = picked || events(later(start, 62)).filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 8);
+  const strip = $('strip'), keep = strip.scrollLeft;
+  strip.replaceChildren(...cells);
+  // Opens with today second from the left, so yesterday is in sight; later draws keep your place.
+  if (!strip.dataset.placed && strip.clientWidth) { strip.scrollLeft = (STRIP_BACK - 1) * CELL; strip.dataset.placed = '1'; } else strip.scrollLeft = keep;
+  calHead();
+  // Under the days, on one line: the day you picked, or the next payments, soonest first.
+  let list, empty = 'Nothing due soon.';
+  if (calDay && calDay < start) {
+    list = all.filter(e => e.day === calDay).concat(pays.filter(p => p.day === calDay && counts(p) && p.paise > 0).map(p => ({ day: p.day, name: p.name, paise: p.paise, cat: p.cat, spent: true, p })));
+    empty = 'Nothing spent on ' + dayName(calDay, { day: 'numeric', month: 'short' }) + '.';
+  } else if (calDay) {
+    list = all.filter(e => e.day === calDay); empty = 'Nothing due on ' + dayName(calDay, { day: 'numeric', month: 'short' }) + '.';
+  } else list = events(later(start, 62)).filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 8);
+  $('dayev').setAttribute('aria-label', calDay ? 'Payments on ' + dayName(calDay, { day: 'numeric', month: 'long' }) : 'Next payments');
   $('dayev').replaceChildren(...(list.length ? list.map(e => {
     const b = el('button', null, 'pay' + (e.done ? ' done' : '')), n = daysTo(e.day);
     b.type = 'button'; b.setAttribute('role', 'listitem');
-    b.append(markOf(e), el('span', e.name), amt(short(e.paise), 'b'), el('small', e.done ? 'paid' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? 'overdue' : dayName(e.day, { day: 'numeric', month: 'short' }), !e.done && n <= 3 ? 'soon' : ''));
-    b.onclick = () => { if (e.p) return detail(e.p); calMonth = e.day.slice(0, 7); calDay = e.day; drawCal(); };
+    b.append(markOf(e), el('span', e.name), amt(short(e.paise), 'b'), el('small', e.spent ? 'spent' : e.done ? 'paid' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? 'overdue' : dayName(e.day, { day: 'numeric', month: 'short' }), !e.spent && !e.done && n >= 0 && n <= 3 ? 'soon' : ''));
+    b.onclick = () => { if (e.p) return detail(e.p); calDay = e.day; drawCal(); showDay(e.day); };
     return b;
-  }) : [el('p', picked ? 'Nothing on ' + dayName(calDay, { day: 'numeric', month: 'short' }) + '.' : 'Nothing due soon.', 'mute')]));
+  }) : [el('p', empty, 'mute')]));
+  $('dayev').scrollLeft = 0;
 }
+// The heading names the month of the days in sight, and what is still due in it.
+function calHead() {
+  const strip = $('strip'), i = Math.max(0, Math.round(strip.scrollLeft / CELL)), btn = strip.children[Math.min(i + 3, strip.childElementCount - 1)];
+  if (!btn) return;
+  const m = btn.dataset.day.slice(0, 7), due = events(later(today(), STRIP_AHEAD)).filter(e => e.day.startsWith(m) && !e.done && e.day >= today());
+  $('calname').textContent = monthName(m, true);
+  $('calsum').replaceChildren(...(due.length ? [amt(short(due.reduce((s, e) => s + e.paise, 0)) + ' due')] : [m < thisMonth() ? 'Past' : 'Nothing due']));
+  $('calprev').disabled = strip.scrollLeft <= 2;
+  $('calnext').disabled = strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 2;
+}
+function showDay(day) { const b = $('strip').querySelector(`[data-day="${day}"]`); if (b) $('strip').scrollTo({ left: b.offsetLeft - $('strip').offsetLeft - 20 - CELL, behavior: 'smooth' }); }
+let headTick = 0;
+$('strip').addEventListener('scroll', () => { cancelAnimationFrame(headTick); headTick = requestAnimationFrame(calHead); }, { passive: true });
+$('calprev').onclick = () => $('strip').scrollBy({ left: -7 * CELL, behavior: 'smooth' });
+$('calnext').onclick = () => $('strip').scrollBy({ left: 7 * CELL, behavior: 'smooth' });
+
 // The small mark for a payment due: the card's bank logo for a bill, the first letter in its category colour for a subscription.
 function markOf(e) {
   if (e.kind === 'bill') return logo(parts(e.from).bank, 'tiny');
   const m = el('i', (e.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase(), 'tiny'); m.style.background = color(e.cat || 'Other'); return m;
 }
-$('calprev').onclick = () => { calMonth = step(calMonth, -1); calDay = null; drawCal(-1); };
-$('calnext').onclick = () => { if (calMonth < step(thisMonth(), 3)) { calMonth = step(calMonth, 1); calDay = null; drawCal(1); } };
-// A swipe across the month moves to the next or the one before.
-let swipeX = null;
-$('grid').addEventListener('touchstart', e => { swipeX = e.touches[0].clientX; }, { passive: true });
-$('grid').addEventListener('touchend', e => { if (swipeX == null) return; const dx = e.changedTouches[0].clientX - swipeX; swipeX = null; if (Math.abs(dx) > 50) (dx < 0 ? $('calnext') : $('calprev')).click(); });
 
 // ---------- Insights: a few things worth knowing, one tile each ----------
 function drawInsights() {
