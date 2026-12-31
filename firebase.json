@@ -1,0 +1,47 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-south1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "site": "akshat-expenses",
+    "public": "public",
+    "cleanUrls": true,
+    "ignore": [
+      "pdf.html",
+      "engine.js",
+      "vendor/pdfjs-*/**",
+      "vendor/qpdf-*/**",
+      "vendor/handwriting-*/**"
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "/expenses",
+        "type": 302
+      }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ]
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": false,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Expenses",
+        "supportEmail": "akshats.claud@gmail.com"
+      }
+    }
+  }
+}
