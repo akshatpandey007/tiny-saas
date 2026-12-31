@@ -29,6 +29,15 @@ jobs:
             echo "$V" > "versions/$app.txt"
           done
           cp versions/pdf.txt version.txt # pages opened before versions/ existed still look here
+      # Expenses signs in with Firebase. Firebase Hosting serves its sign-in code under /__/; GitHub Pages doesn't,
+      # so the same files are copied from the project's Firebase address. Same files, same version, nothing new.
+      - run: |
+          FB=https://akshat-expenses.firebaseapp.com/__
+          mkdir -p public/__/auth public/__/firebase/10.14.1
+          for f in firebase-app-compat.js firebase-auth-compat.js; do curl -fsSL "$FB/firebase/10.14.1/$f" -o "public/__/firebase/10.14.1/$f"; done
+          for f in handler handler.js experiments.js iframe iframe.js; do curl -fsSL "$FB/auth/$f" -o "public/__/auth/$f"; done
+          curl -fsSL "$FB/firebase/init.json" -o public/__/firebase/init.json
+          for f in handler iframe; do mv "public/__/auth/$f" "public/__/auth/$f.html"; done
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public
