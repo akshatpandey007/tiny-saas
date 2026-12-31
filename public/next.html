@@ -379,6 +379,34 @@ header{margin-bottom:18px}
 .ins li svg.ci{width:14px;height:14px}
 .ins li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ins li b{font-weight:600}
+/* the calendar turns over to list every repeat payment */
+.cflip{display:grid;perspective:1100px}
+.cface{grid-area:1/1;min-width:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .75s cubic-bezier(.3,.9,.3,1),visibility 0s linear .3s}
+/* the day strip scrolls on its own layer and shows through a turned face, so each face also hides at the half turn */
+.cback,.cflip.turned .cfront{visibility:hidden}
+.cflip.turned .cback{visibility:visible}
+.cback{transform:rotateY(180deg);pointer-events:none;display:flex;flex-direction:column;max-height:var(--fh,320px)}
+.cflip.turned .cfront{transform:rotateY(-180deg);pointer-events:none}
+.cflip.turned .cback{transform:rotateY(0);pointer-events:auto}
+#calcard{cursor:pointer}
+.subhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2px 2px 8px}
+.subhead small{color:var(--mute);font-size:13px}
+.subhead b{font-size:20px;font-weight:650;letter-spacing:-.02em}
+.sublist{overflow-y:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;scrollbar-width:none}
+.sublist::-webkit-scrollbar{display:none}
+.subrow{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px}
+.subrow+.subrow{border-top:1px solid var(--line)}
+.subrow .tiny{width:22px;height:22px;font-size:11px;box-shadow:none}
+.subrow>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subrow>span small{display:block;color:var(--mute);font-size:12px}
+.subrow>b{font-weight:600}
+/* fees the bank charged: red, so a wrong one is easy to spot */
+.rows button.fee{box-shadow:inset 3px 0 0 var(--bad)}
+.rows button.fee>b,.feetag{color:var(--bad)}
+.feetag{font-weight:650}
+.spark{display:block;width:100%;height:40px;margin-top:auto;overflow:visible}
+.spark path{fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.spark circle{fill:var(--acc)}
 .months{display:flex;align-items:flex-end;gap:6px;height:64px;margin-top:auto}
 .months i{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%;font-style:normal;font-size:10px;color:var(--mute)}
 .months i::before{content:"";display:block;width:100%;height:var(--h);min-height:4px;border-radius:5px;background:var(--bar)}
@@ -428,9 +456,14 @@ button.card:active{transform:scale(.99)}
   </div>
 
   <div class="w card" id="calcard">
+   <div class="cflip" id="calflip">
+    <div class="cface cfront" id="calfront">
     <div class="lab"><button class="i" type="button" id="calprev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="calt"><span id="calname"></span><small id="calsum"></small></span><button class="i" type="button" id="calnext" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="strip" id="strip" role="list" aria-label="Days"></div>
     <div class="payrow" id="dayev" role="list" aria-label="Next payments"></div>
+    </div>
+    <div class="cface cback" id="calback" aria-label="Every repeat payment"></div>
+   </div>
   </div>
 
   <div class="tiles" id="insights" role="list" aria-label="Insights"></div>
@@ -916,16 +949,21 @@ function wealth() {
     if (bill + spent > 0) cards.push({ from, paise: bill + spent, bill, due: b?.due });
   }
   const funds = w.funds || [], shares = w.shares || [];
+  // Gold bonds at today's 999 rate; NPS from CAMS's last statement.
+  const gold = (w.sgb || []).map(g => ({ ...g, value: w.goldGram ? Math.round(g.grams * w.goldGram * 100) : g.invested }));
+  const nps = w.nps?.value ? [{ name: 'NPS Tier 1', value: w.nps.value, month: w.nps.month }] : [];
   const sum = (l, k = 'paise') => l.reduce((s, x) => s + (x[k] || 0), 0);
-  const bank = sum(accounts), mf = sum(funds, 'value'), eq = sum(shares, 'value'), owe = sum(cards);
-  return { accounts, cards, funds, shares, bank, mf, eq, owe, net: bank + mf + eq - owe, invested: sum(funds, 'invested') };
+  const bank = sum(accounts), mf = sum(funds, 'value'), eq = sum(shares, 'value'), au = sum(gold, 'value'), pen = sum(nps, 'value'), owe = sum(cards);
+  return { accounts, cards, funds, shares, gold, nps, bank, mf, eq, au, pen, owe, net: bank + mf + eq + au + pen - owe, invested: sum(funds, 'invested') };
 }
 // A fund's name without its plan: Groww's names keep their own capitals, CDSL's all-capitals names get ordinary ones.
-const fundName = n => { n = n.replace(/\s*-?\s*(direct|regular)\b.*$/i, ''); return /[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()); };
+const ACRONYMS = new Set(['SBI', 'PSU', 'UTI', 'DSP', 'HDFC', 'ICICI', 'PGIM', 'ELSS', 'ETF', 'FOF', 'IDFC', 'LIC', 'HSBC', 'ITI', 'NJ']);
+const fundName = n => n.replace(/\s*-?\s*(direct|regular)\b.*$/i, '').split(/\s+/)
+  .map(w => ACRONYMS.has(w.toUpperCase().replace(/[^A-Z]/g, '')) ? w.toUpperCase() : /^[A-Z]{2,}$/.test(w) ? w[0] + w.slice(1).toLowerCase() : /^[a-z]/.test(w) && /quant/i.test(w) ? 'Quant' : w).join(' ');
 function drawWorth() {
   const x = wealth(), box = $('worth');
   countTo($('net'), x.net);
-  const segs = [['Bank', x.bank, '#8fb8ff'], ['Funds', x.mf, '#7fd1a8'], ['Shares', x.eq, '#b9a4ff']].filter(s => s[1] > 0);
+  const segs = [['Bank', x.bank, '#8fb8ff'], ['Funds', x.mf, '#7fd1a8'], ['Shares', x.eq, '#b9a4ff'], ['Gold', x.au, '#f2c96b'], ['NPS', x.pen, '#6fd3e8']].filter(s => s[1] > 0);
   $('seg').replaceChildren(...segs.map(([, v, c]) => { const i = el('i'); i.style.background = c; requestAnimationFrame(() => requestAnimationFrame(() => { i.style.flexGrow = v; })); return i; }));
   const leg = segs.map(([name, v, c]) => { const s = el('span'); s.append(dot(c), name, amt(short(v), 'b')); return s; });
   if (x.owe > 0) { const s = el('span', null, 'owe'); s.append(dot('var(--bad)'), 'Cards', amt('\u2212' + short(x.owe), 'b')); leg.push(s); }
@@ -940,6 +978,11 @@ function drawWorth() {
     lines.push(lineOf(dot('#7fd1a8'), fundName(f.name), f.invested ? 'Invested ' + short(f.invested) : 'Mutual fund', round(f.value), g));
   }
   for (const s of x.shares) lines.push(lineOf(dot('#b9a4ff'), s.name, s.units + ' shares', round(s.value)));
+  for (const g of x.gold) {
+    const gain = (g.value - g.invested) / g.invested * 100;
+    lines.push(lineOf(dot('#f2c96b'), 'Gold bond, ' + g.grams + ' g', 'Matures ' + dayName(g.matures, { day: 'numeric', month: 'short', year: 'numeric' }), round(g.value), el('em', (gain >= 0 ? '+' : '') + gain.toFixed(1) + '%', gain >= 0 ? 'up' : 'down')));
+  }
+  for (const n of x.nps) lines.push(lineOf(dot('#6fd3e8'), n.name, n.month ? 'As of ' + n.month : 'Pension', round(n.value)));
   for (const c of x.cards.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(c.from).bank, 'mini'), sourceName(c.from), c.bill && c.due ? 'Due ' + dayName(c.due, { day: 'numeric', month: 'short' }) : 'Not billed yet', '\u2212' + round(c.paise)));
   $('worthmore').replaceChildren(...lines);
 }
@@ -1138,6 +1181,31 @@ function calHead() {
 function showDay(day) { const b = $('strip').querySelector(`[data-day="${day}"]`); if (b) $('strip').scrollTo({ left: b.offsetLeft - $('strip').offsetLeft - 20 - CELL, behavior: 'smooth' }); }
 let headTick = 0;
 $('strip').addEventListener('scroll', () => { cancelAnimationFrame(headTick); headTick = requestAnimationFrame(calHead); }, { passive: true });
+// Tapping the calendar anywhere but a day, a payment or an arrow turns it over to every repeat payment; any tap on the back turns it back.
+function drawSubs() {
+  const seen = new Map();
+  for (const e of events(later(today(), 45))) if (e.kind !== 'bill' && daysTo(e.day) >= -3 && !seen.has(e.name + e.paise)) seen.set(e.name + e.paise, e);
+  const list = [...seen.values()].sort((a, b) => a.day.localeCompare(b.day)), total = list.reduce((s, e) => s + e.paise, 0);
+  const head = el('div', null, 'subhead'), t = el('span'); t.append(el('small', 'Every month'), document.createElement('br'), amt(round(total), 'b'));
+  head.append(t, el('small', list.length + (list.length === 1 ? ' repeat payment' : ' repeat payments')));
+  const box = el('div', null, 'sublist');
+  for (const e of list) {
+    const r = el('div', null, 'subrow'), n = el('span', e.name);
+    n.append(el('small', (e.kind === 'sip' ? 'SIP' : 'Subscription') + ' \u00b7 monthly \u00b7 next ' + dayName(e.day, { day: 'numeric', month: 'short' })));
+    r.append(markOf(e), n, amt(round(e.paise), 'b')); box.append(r);
+  }
+  if (!list.length) box.append(el('p', 'No repeat payments found yet.', 'subrow'));
+  $('calback').replaceChildren(head, box);
+}
+const calTurn = on => {
+  if (on) { $('calback').style.setProperty('--fh', $('calfront').offsetHeight + 'px'); drawSubs(); }
+  $('calflip').classList.toggle('turned', on); $('calcard').setAttribute('aria-expanded', String(on));
+};
+$('calcard').onclick = e => {
+  if ($('calflip').classList.contains('turned')) return calTurn(false);
+  if (e.target.closest('button, #strip, #dayev')) return;
+  calTurn(true);
+};
 $('calprev').onclick = () => $('strip').scrollBy({ left: -7 * CELL, behavior: 'smooth' });
 $('calnext').onclick = () => $('strip').scrollBy({ left: 7 * CELL, behavior: 'smooth' });
 
@@ -1175,6 +1243,23 @@ function drawInsights() {
   // What repeats every month without asking.
   const subs = recurring();
   if (subs.length) { const fixed = subs.reduce((s, r) => s + r.paise, 0); out.push(tile('Every month', amt(short(fixed), 'b'), el('p', subs.length + (subs.length === 1 ? ' repeat payment' : ' repeat payments') + ', subscriptions and SIPs'))); }
+  // What the banks charged for themselves this month, in red.
+  const fees = inMonth(m).filter(isFee);
+  if (fees.length) { const v = amt(short(sumOf(fees)), 'b'); v.classList.add('down'); const t = tile('Fees this month', v, el('p', [...new Set(fees.map(p => p.name))].slice(0, 2).join(', ') + (fees.length > 2 ? ' and more' : ''))); t.style.cursor = 'pointer'; t.onclick = () => detail(fees[0]); out.push(t); }
+  // Credit score from the monthly mails, as a small line.
+  const sc = (worth?.scores || []).filter(x => x.score);
+  if (sc.length) {
+    const last = sc[sc.length - 1], prevS = sc[sc.length - 2], note = el('p', (last.via || '') + ', ' + dayName(last.day, { day: 'numeric', month: 'short' }));
+    if (prevS) { const d = last.score - prevS.score; note.prepend(el('span', d ? (d > 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(d) + ' \u00b7 ' : 'Same \u00b7 ', d > 0 ? 'up' : d < 0 ? 'down' : '')); }
+    let spark = null;
+    if (sc.length > 1) {
+      const lo = Math.min(...sc.map(x => x.score)) - 5, hi = Math.max(...sc.map(x => x.score)) + 5, W = 140, H = 36;
+      const pts = sc.map((x, i) => [i / (sc.length - 1) * W, H - (x.score - lo) / (hi - lo) * H]);
+      spark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); spark.setAttribute('viewBox', `0 0 ${W} ${H}`); spark.setAttribute('class', 'spark'); spark.setAttribute('aria-hidden', 'true');
+      spark.innerHTML = `<path d="M${pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}"/><circle r="3" cx="${pts[pts.length - 1][0].toFixed(1)}" cy="${pts[pts.length - 1][1].toFixed(1)}"/>`;
+    }
+    out.push(tile('Credit score', el('b', String(last.score)), note, spark));
+  }
   // The single biggest spend this month.
   const big = inMonth(m).sort((a, b) => b.paise - a.paise)[0];
   if (big) { const t = tile('Biggest this month', amt(short(big.paise), 'b'), el('p', big.name + ', ' + dayName(big.day, { day: 'numeric', month: 'short' }))); t.style.cursor = 'pointer'; t.onclick = () => detail(big); out.push(t); }
@@ -1266,9 +1351,14 @@ function byDay(list) {
     return [h, rows];
   });
 }
+// What a bank charged for itself: late fee, interest, annual fee, GST on these, forex markup, a bounced debit's charge.
+const FEE = /\b(late\s*(payment)?\s*(fee|charge)s?|finance\s*charges?|interest\s*(charged|on)|annual\s*(fee|membership)|joining\s*fee|renewal\s*fee|[ic]?gst|service\s*tax|forex|mark-?up|cross\s*currency|cash\s*(advance|withdrawal)\s*(fee|charge)|over\s*-?limit|processing\s*fee|bounce|return(ed)?\s*charge|nach\s*return|penal|maintenance\s*charge|min(imum)?\s*bal(ance)?\s*charge|non[\s-]*maint|sms\s*charge|debit\s*card\s*(annual|fee))\b/i;
+const isFee = p => p.paise > 0 && !p.income && FEE.test((p.raw || '') + ' ' + (p.name || ''));
 function row(p) {
-  const b = el('button', null, p.out ? 'out' : ''), amount = amt((p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur), 'span', p.paise < 0 ? 'plus' : ''), sub = el('small');
+  const fee = isFee(p);
+  const b = el('button', null, [p.out ? 'out' : '', fee ? 'fee' : ''].join(' ').trim()), amount = amt((p.paise < 0 ? '+' : '') + money(Math.abs(p.paise), p.cur), 'span', p.paise < 0 ? 'plus' : ''), sub = el('small');
   b.type = 'button';
+  if (fee) sub.append(el('span', 'Fee \u00b7 ', 'feetag'));
   sub.append(dot(color(p.cat)), [p.twice && 'Twice?', p.out ? 'Left out' : p.cat, parts(p.from).last && '\u2022\u2022' + parts(p.from).last, p.note].filter(Boolean).join(' \u00b7 '));
   b.append(who(p), el('b', p.name), amount, sub);
   b.onclick = () => detail(p);
@@ -1371,12 +1461,15 @@ function demo() {
   }
   for (const [name, dom, base, from] of [['NETFLIX.COM', '05', 649, 'HDFC card 1111'], ['SPOTIFY', '12', 119, 'HSBC card 2222'], ['AIRTEL', '20', 599, 'ICICI card 3333']])
     for (const m of [step(thisMonth(), -2), step(thisMonth(), -1), thisMonth()]) { const day = m + '-' + dom; if (day <= today()) list.push({ id: name + m, day, time: '', paise: base * 100, cur: 'INR', raw: name, from, exact: true, got: Date.parse(day) }); }
+  list.push({ id: 'fee1', day: later(today(), -3), time: '', paise: 120000, cur: 'INR', raw: 'LATE PAYMENT FEE', from: 'HDFC card 1111', exact: true, got: Date.now() - 3 * 864e5 });
   for (const m of [step(thisMonth(), -2), step(thisMonth(), -1)]) list.push({ id: 'sip' + m, day: m + '-10', time: '', paise: 500000, cur: 'INR', raw: 'NACH', from: 'SBI account 4444', exact: true, sip: 'Made-up Flexi Cap Fund', got: Date.parse(m + '-10') });
   raw = list;
   worth = { accounts: { 'SBI account 4444': { paise: 18250000, asof: later(today(), -20) }, 'IDFC account 5555': { paise: 4210000, asof: later(today(), -20) } },
     bills: { 'HDFC card 1111': { paise: 1243000, due: later(today(), 4), got: Date.now() - 10 * 864e5 }, 'HSBC card 2222': { paise: 682200, due: later(today(), 12), got: Date.now() - 6 * 864e5 } },
     funds: [{ isin: 'X1', name: 'Made-up Flexi Cap Fund - Direct Growth', units: 812.4, price: 92.1, value: 7482204, invested: 6500000 }, { isin: 'X2', name: 'Made-up Small Cap Fund - Direct Growth', units: 1520.2, price: 31.4, value: 4773428, invested: 5000000 }],
-    shares: [{ isin: 'Y1', name: 'Made-up Industries', units: 20, price: 1450, value: 2900000 }] };
+    shares: [{ isin: 'Y1', name: 'Made-up Industries', units: 20, price: 1450, value: 2900000 }],
+    sgb: [{ name: 'Made-up gold bond', grams: 8, invested: 5000000, matures: '2031-06-01' }], goldGram: 9000, nps: { value: 3500000, month: 'Nov 2026' },
+    scores: [{ day: '2026-08-18', score: 748, via: 'CheQ' }, { day: '2026-09-18', score: 751, via: 'CheQ' }, { day: '2026-10-18', score: 750, via: 'CheQ' }, { day: '2026-11-18', score: 755, via: 'CheQ' }] };
   checked = Date.now() - 42 * 6e4;
 }
 
