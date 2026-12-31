@@ -379,6 +379,10 @@ header{margin-bottom:18px}
 .ins li svg.ci{width:14px;height:14px}
 .ins li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ins li b{font-weight:600}
+.ins{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .2s ease,box-shadow .2s ease,opacity .2s}
+.ins.tap{cursor:pointer}.ins.tap:active{transform:scale(.97)}
+.ins.lift,.ins.lift:active{transform:scale(1.05);box-shadow:0 16px 40px rgb(0 0 0/.45);position:relative;z-index:2}
+.tiles.sorting{scroll-snap-type:none}.tiles.sorting .ins:not(.lift){opacity:.75}
 /* the calendar turns over to list every repeat payment */
 .cflip{display:grid;perspective:1100px}
 .cface{grid-area:1/1;min-width:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .75s cubic-bezier(.3,.9,.3,1),visibility 0s linear .3s}
@@ -505,6 +509,8 @@ button.card:active{transform:scale(.99)}
   <div id="accts"></div>
   <p class="mute" id="ssay" role="alert" style="color:var(--bad)"></p>
   <p class="mute">Your bank mails are read at 7 AM and 7 PM, and when you tap the refresh button. Claude sorts the new ones once a day. Only your account can see them.</p>
+  <h3 class="sec">Reminders</h3>
+  <div id="remind"></div>
   <h3 class="sec">Gmail inboxes</h3>
   <div id="inboxes"></div>
   <button class="wide" type="button" id="connect">Connect a Gmail inbox</button>
@@ -638,7 +644,7 @@ async function token() {
 async function api(path, opt = {}) {
   const key = await token();
   let res;
-  try { res = await fetch(DOCS + path, { ...opt, headers: { Authorization: 'Bearer ' + key, ...(opt.body && { 'content-type': 'application/json' }) }, cache: 'no-store' }); } catch { throw 'offline'; }
+  try { res = await fetch((path.startsWith(':') ? DOCS.slice(0, -1) : DOCS) + path, { ...opt, headers: { Authorization: 'Bearer ' + key, ...(opt.body && { 'content-type': 'application/json' }) }, cache: 'no-store' }); } catch { throw 'offline'; }
   if (res.status === 404 && !opt.method) return null;
   if (res.status === 401 || res.status === 403) throw 'denied';
   if (!res.ok) throw 'error ' + res.status;
@@ -659,27 +665,44 @@ const typed = v => typeof v === 'boolean' ? { booleanValue: v } : typeof v === '
   : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typed(x)])) } } : { stringValue: String(v ?? '') };
 // Changes only the fields given. A field given as null is removed.
 async function write(path, data) {
+  if (path.startsWith('pays/')) data = { ...data, at: Date.now() };   // so the owner's other devices fetch the change
   const mask = Object.keys(data).map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
   const f = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null).map(([k, v]) => [k, typed(v)]));
   await api(path + '?' + mask, { method: 'PATCH', body: JSON.stringify({ fields: f }) });
 }
+// Firebase's free plan allows 50,000 reads a day, one per payment fetched. So after one full fetch a week, only the
+// payments written since the last look come down (each write carries its time, 'at'), not years of them on every open.
+let synced = 0, fullAt = 0;
+const WEEK = 7 * 864e5;
 async function fetchAll() {
-  const list = [];
-  for (let page = ''; page != null;) {
-    const r = await api('pays?pageSize=300' + (page && '&pageToken=' + encodeURIComponent(page)));
-    for (const d of r?.documents || []) list.push({ id: d.name.split('/').pop(), ...fields(d.fields) });
-    page = r?.nextPageToken || null;
+  const started = Date.now();
+  let list;
+  if (raw.length && synced && started - fullAt < WEEK) {
+    const since = { integerValue: String(synced - 6e5) };   // ten minutes of overlap, for clocks that disagree
+    const r = await api(':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'pays' }],
+      where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN_OR_EQUAL', value: since } } } }) });
+    const byId = new Map(raw.map(p => [p.id, p]));
+    for (const x of r || []) if (x.document) { const id = x.document.name.split('/').pop(); byId.set(id, { id, ...fields(x.document.fields) }); }
+    list = [...byId.values()];
+  } else {
+    list = [];
+    for (let page = ''; page != null;) {
+      const r = await api('pays?pageSize=300' + (page && '&pageToken=' + encodeURIComponent(page)));
+      for (const d of r?.documents || []) list.push({ id: d.name.split('/').pop(), ...fields(d.fields) });
+      page = r?.nextPageToken || null;
+    }
+    fullAt = started;
   }
   const [prefs, sync, have] = await Promise.all([api('meta/prefs'), api('meta/sync'), api('meta/money')]);
-  raw = list; rules = fields(prefs?.fields).rules || {}; checked = fields(sync?.fields).checked || 0; worth = have ? fields(have.fields) : null; loaded = Date.now();
+  synced = started; raw = list; rules = fields(prefs?.fields).rules || {}; checked = fields(sync?.fields).checked || 0; worth = have ? fields(have.fields) : null; loaded = Date.now();
 }
-const keep = () => save('cache', { raw, rules, checked, worth });
+const keep = () => save('cache', { raw, rules, checked, worth, synced, fullAt });
 const say = e => e === 'offline' ? 'No connection. Try again.' : e === 'expired' ? 'Sign in again.' : e === 'denied' ? 'This Google account can\'t see the payments.' : 'Something went wrong (' + e + ').';
 async function refresh() {
   if (busy || !user || DEMO) return;
   busy = true; status('Loading');
   let problem = '';
-  try { await fetchAll(); await keep(); } catch (e) { problem = say(e); if (e === 'expired') { await signOut(); location.reload(); } }
+  try { await fetchAll(); await keep(); pushDue(); } catch (e) { problem = say(e); if (e === 'expired') { await signOut(); location.reload(); } }
   busy = false;
   show(); status(problem, true);
 }
@@ -1226,24 +1249,35 @@ function markOf(e) {
 function drawInsights() {
   const m = thisMonth(), prev = step(m, -1), spend = p => counts(p) && p.paise > 0, day = Number(today().slice(8));
   const sumOf = list => list.reduce((s, p) => s + p.paise, 0), inMonth = mm => pays.filter(p => p.day.startsWith(mm) && spend(p));
-  const tile = (label, value, note, extra) => { const t = el('div', null, 'w ins'); t.setAttribute('role', 'listitem'); t.append(el('small', label)); if (value != null) t.append(value); if (extra) t.append(extra); if (note) t.append(note); return t; };
+  // Each tile does something when tapped, and can be held and dragged to a new place (the order stays on this device).
+  const tile = (key, label, value, note, extra, act) => {
+    const t = el('div', null, 'w ins'); t.dataset.key = key; t.setAttribute('role', 'listitem'); t.append(el('small', label));
+    if (value != null) t.append(value); if (extra) t.append(extra); if (note) t.append(note);
+    if (act) { t.classList.add('tap'); t.onclick = e => { if (!dragged) act(e, t); }; }
+    return t;
+  };
+  const toList = () => $('barmark').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const findShop = name => { $('q').value = name; $('q').oninput(); toList(); };
   const out = [];
   // Where the money went: the three shops this month.
   const shops = new Map(); for (const p of inMonth(m)) shops.set(p.name, (shops.get(p.name) || 0) + p.paise);
   const top = [...shops].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  if (top.length) { const ol = el('ol'); for (const [n, v] of top) { const li = el('li'); const c = pays.find(p => p.name === n)?.cat; li.append(catIcon(c), el('span', n), amt(short(v), 'b')); ol.append(li); } out.push(tile('Top shops', null, null, ol)); }
+  if (top.length) { const ol = el('ol'); for (const [n, v] of top) { const li = el('li'); const c = pays.find(p => p.name === n)?.cat; li.dataset.name = n; li.append(catIcon(c), el('span', n), amt(short(v), 'b')); ol.append(li); } out.push(tile('shops', 'Top shops', null, null, ol, e => findShop(e.target.closest('li')?.dataset.name || top[0][0]))); }
   // Six months of spending, this one in orange.
   const six = Array.from({ length: 6 }, (_, i) => step(m, i - 5)).map(mm => [mm, sumOf(inMonth(mm))]), tall = Math.max(1, ...six.map(x => x[1]));
-  if (six.some(x => x[1])) { const bars = el('div', null, 'months'); for (const [mm, v] of six) { const i = el('i', dayName(mm + '-15', { month: 'narrow' }), mm === m ? 'now' : ''); i.style.setProperty('--h', Math.round(v / tall * 44) + 'px'); i.title = monthName(mm, true) + ': ' + round(v); bars.append(i); } out.push(tile('Last 6 months', amt(short(six.reduce((s, x) => s + x[1], 0) / Math.max(1, six.filter(x => x[1]).length)), 'b'), el('p', 'a month on average'), bars)); }
+  if (six.some(x => x[1])) { const bars = el('div', null, 'months'); for (const [mm, v] of six) { const i = el('i', dayName(mm + '-15', { month: 'narrow' }), mm === m ? 'now' : ''); i.style.setProperty('--h', Math.round(v / tall * 44) + 'px'); i.title = monthName(mm, true) + ': ' + round(v); i.dataset.m = mm; bars.append(i); } out.push(tile('months', 'Last 6 months', amt(short(six.reduce((s, x) => s + x[1], 0) / Math.max(1, six.filter(x => x[1]).length)), 'b'), el('p', 'a month on average'), bars, e => { const mm = e.target.closest('i')?.dataset.m || m; month = mm; touched = true; draw(); toList(); })); }
   // A day's spending, against last month's.
   const now = sumOf(inMonth(m)) / day, then = sumOf(inMonth(prev)) / Number(later(m + '-01', -1).slice(8));
-  if (now) { const note = el('p'); if (then) { const pct = Math.round((now - then) / then * 100); note.append(el('span', (pct > 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(pct) + '%', pct > 0 ? 'down' : 'up'), ' vs ' + monthName(prev, true)); } else note.textContent = 'this month'; out.push(tile('Per day', amt(short(now), 'b'), note)); }
+  if (now) { const note = el('p'); if (then) { const pct = Math.round((now - then) / then * 100); note.append(el('span', (pct > 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(pct) + '%', pct > 0 ? 'down' : 'up'), ' vs ' + monthName(prev, true)); } else note.textContent = 'this month';
+    // A tap swaps the comparison for where the month ends up at this pace.
+    const days = Number(later(step(m, 1) + '-01', -1).slice(8)), pace = el('p', 'About ' + short(now * days) + ' by ' + days + ' ' + monthName(m, true).slice(0, 3) + ' at this pace');
+    out.push(tile('day', 'Per day', amt(short(now), 'b'), note, null, (e, t) => { const shown = t.querySelector('p'); shown.replaceWith(shown === note ? pace : note); })); }
   // What repeats every month without asking.
   const subs = recurring();
-  if (subs.length) { const fixed = subs.reduce((s, r) => s + r.paise, 0); out.push(tile('Every month', amt(short(fixed), 'b'), el('p', subs.length + (subs.length === 1 ? ' repeat payment' : ' repeat payments') + ', subscriptions and SIPs'))); }
+  if (subs.length) { const fixed = subs.reduce((s, r) => s + r.paise, 0); out.push(tile('every', 'Every month', amt(short(fixed), 'b'), el('p', subs.length + (subs.length === 1 ? ' repeat payment' : ' repeat payments') + ', subscriptions and SIPs'), null, () => { $('calcard').scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!$('calflip').classList.contains('turned')) calTurn(true); })); }
   // What the banks charged for themselves this month, in red.
   const fees = inMonth(m).filter(isFee);
-  if (fees.length) { const v = amt(short(sumOf(fees)), 'b'); v.classList.add('down'); const t = tile('Fees this month', v, el('p', [...new Set(fees.map(p => p.name))].slice(0, 2).join(', ') + (fees.length > 2 ? ' and more' : ''))); t.style.cursor = 'pointer'; t.onclick = () => detail(fees[0]); out.push(t); }
+  if (fees.length) { const v = amt(short(sumOf(fees)), 'b'); v.classList.add('down'); out.push(tile('fees', 'Fees this month', v, el('p', [...new Set(fees.map(p => p.name))].slice(0, 2).join(', ') + (fees.length > 2 ? ' and more' : '')), null, () => detail([...fees].sort((a, b) => b.paise - a.paise)[0]))); }
   // Credit score from the monthly mails, as a small line.
   const sc = (worth?.scores || []).filter(x => x.score);
   if (sc.length) {
@@ -1256,13 +1290,51 @@ function drawInsights() {
       spark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); spark.setAttribute('viewBox', `0 0 ${W} ${H}`); spark.setAttribute('class', 'spark'); spark.setAttribute('aria-hidden', 'true');
       spark.innerHTML = `<path d="M${pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}"/><circle r="3" cx="${pts[pts.length - 1][0].toFixed(1)}" cy="${pts[pts.length - 1][1].toFixed(1)}"/>`;
     }
-    out.push(tile('Credit score', el('b', String(last.score)), note, spark));
+    // Named for the bureau when the mail says which one (BankBazaar's say Experian; CheQ's don't say).
+    const hist = el('p', sc.slice(-6).map(x => monthName(x.day.slice(0, 7), true).slice(0, 3) + ' ' + x.score).join(' \u00b7 '));
+    out.push(tile('score', last.bureau ? last.bureau + ' score' : 'Credit score', el('b', String(last.score)), note, spark, (e, t) => { const shown = t.querySelector('p'); shown.replaceWith(shown === note ? hist : note); }));
   }
   // The single biggest spend this month.
   const big = inMonth(m).sort((a, b) => b.paise - a.paise)[0];
-  if (big) { const t = tile('Biggest this month', amt(short(big.paise), 'b'), el('p', big.name + ', ' + dayName(big.day, { day: 'numeric', month: 'short' }))); t.style.cursor = 'pointer'; t.onclick = () => detail(big); out.push(t); }
-  $('insights').replaceChildren(...out); $('insights').hidden = !out.length;
+  if (big) out.push(tile('big', 'Biggest this month', amt(short(big.paise), 'b'), el('p', big.name + ', ' + dayName(big.day, { day: 'numeric', month: 'short' })), null, () => detail(big)));
+  const order = JSON.parse(localStorage.getItem('tileOrder') || '[]'), rank = (t, i) => order.includes(t.dataset.key) ? order.indexOf(t.dataset.key) : 100 + i;
+  const ranked = out.map((t, i) => [rank(t, i), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  $('insights').replaceChildren(...ranked); $('insights').hidden = !out.length;
 }
+// Hold a tile for a moment, then slide it sideways; the others make room as it passes.
+let dragged = false;
+(() => {
+  const box = $('insights');
+  let timer = 0, tile = null, sx = 0, sy = 0;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  const move = (ref) => {   // the others glide to their new places
+    const before = new Map([...box.children].map(c => [c, c.getBoundingClientRect().left]));
+    box.insertBefore(tile, ref);
+    for (const c of box.children) { const dx = before.get(c) - c.getBoundingClientRect().left; if (!dx || c === tile) continue;
+      c.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); }
+  };
+  box.addEventListener('pointerdown', e => {
+    const t = e.target.closest('.ins'); if (!t || e.button > 0) return;
+    sx = e.clientX; sy = e.clientY; stop();
+    timer = setTimeout(() => { timer = 0; tile = t; dragged = true; t.classList.add('lift'); box.classList.add('sorting'); navigator.vibrate?.(10); try { box.setPointerCapture(e.pointerId); } catch {} }, 380);
+  });
+  box.addEventListener('pointermove', e => {
+    if (!tile) { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) stop(); return; }
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('ins') && x !== tile);
+    if (over) { const r = over.getBoundingClientRect(), ref = e.clientX < r.left + r.width / 2 ? over : over.nextSibling; if (ref !== tile.nextSibling && ref !== tile) move(ref); }
+    const b = box.getBoundingClientRect();
+    if (e.clientX < b.left + 36) box.scrollLeft -= 10; else if (e.clientX > b.right - 36) box.scrollLeft += 10;
+  });
+  const end = () => {
+    stop(); if (!tile) return;
+    tile.classList.remove('lift'); box.classList.remove('sorting'); tile = null;
+    localStorage.setItem('tileOrder', JSON.stringify([...box.children].map(c => c.dataset.key)));
+    setTimeout(() => { dragged = false; }, 60);   // the tap that ends a drag isn't a tap on the tile
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('touchmove', e => { if (tile) e.preventDefault(); }, { passive: false });   // no scrolling while one is held
+  box.addEventListener('contextmenu', e => { if (tile || timer) e.preventDefault(); });
+})();
 
 // ---------- Search and filters ----------
 const X = 'M6 6l12 12M18 6 6 18';
@@ -1412,12 +1484,63 @@ function settings(note, focus) {
   dark.append(el('span', 'Dark mode'), sw);
   $('accts').replaceChildren(...(user ? [row] : []), dark);
   if (!$('sdlg').open) $('sdlg').showModal();
+  drawRemind();
   if (user && !DEMO) vaultPart().then(() => { if (focus) $('pdfs').querySelector(`[data-name=${focus}]`)?.scrollIntoView({ block: 'center' }); });
 }
 $('settings').onclick = () => settings();
+
+// ---------- Reminders: a notification on the morning a card bill or subscription is due ----------
+// The phone's push address and the coming days go to the vault, which sends the notification at 9 AM.
+// On an iPhone this works only in the app added to the Home Screen.
+const pushable = () => 'PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window;
+const pushReg = () => navigator.serviceWorker.getRegistration();
+const u8 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), c => c.charCodeAt(0));
+function dueList() {
+  const now = today();
+  return events(later(now, 60)).filter(e => !e.done && e.day >= now).map(e => ({ day: e.day, name: e.name, paise: e.paise, kind: e.kind === 'bill' ? 'bill' : 'sub' }));
+}
+async function pushDue() {
+  if (DEMO || !pushable() || Notification.permission !== 'granted') return;
+  const sub = await (await pushReg())?.pushManager.getSubscription();
+  if (!sub) return;
+  const due = dueList(), sent = JSON.stringify(due);
+  if (sent === localStorage.getItem('dueSent')) return;
+  try { await vault('/push/save', { due }); localStorage.setItem('dueSent', sent); } catch { /* next refresh tries again */ }
+}
+async function drawRemind(say = '') {
+  const box = $('remind'), row = el('div', null, 'setrow');
+  if (!pushable()) {
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    box.replaceChildren(el('p', ios && !navigator.standalone ? 'To get a reminder on the morning a bill or subscription is due, add Expenses to your Home Screen (Share, then Add to Home Screen) and open it from there.' : 'This browser can\u2019t show reminders.', 'mute'));
+    return;
+  }
+  const sub = await (await pushReg())?.pushManager.getSubscription(), on = !!sub && Notification.permission === 'granted';
+  const sw = el('button', null, 'switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', 'Remind me on due days'); sw.setAttribute('aria-checked', String(on));
+  sw.onclick = () => remindTurn(!on);
+  row.append(el('span', 'Remind me on due days'), sw);
+  box.replaceChildren(row, el('p', say || (on ? 'At 9 AM on the day a card bill or subscription is due.' : 'A notification at 9 AM on the day a card bill or subscription is due.'), 'mute'));
+}
+async function remindTurn(on) {
+  try {
+    if (on) {
+      const perm = await Notification.requestPermission();   // first, while the tap still counts
+      if (perm !== 'granted') return drawRemind('Notifications are off for this app. Turn them on in the phone\u2019s Settings, then try again.');
+      const reg = await navigator.serviceWorker.ready, { key } = await vault('/push/key');
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(key) });
+      const due = dueList();
+      await vault('/push/save', { sub: sub.toJSON(), due }); localStorage.setItem('dueSent', JSON.stringify(due));
+      const t = await vault('/push/test', {});
+      return drawRemind(t.sent ? 'On. A test reminder is on its way.' : 'On, but the test reminder didn\u2019t go. Try turning it off and on.');
+    }
+    const sub = await (await pushReg())?.pushManager.getSubscription();
+    if (sub) { await vault('/push/save', { sub: sub.toJSON(), off: true }).catch(() => {}); await sub.unsubscribe(); }
+    localStorage.removeItem('dueSent');
+    drawRemind('Off.');
+  } catch (e) { drawRemind(sayAny(e)); }
+}
 async function signOut() {
   await auth.signOut().catch(() => {});
-  user = null; raw = []; rules = {}; checked = 0; worth = null;
+  user = null; raw = []; rules = {}; checked = 0; worth = null; synced = fullAt = 0;
   (await db()).close(); dbp = null;
   await new Promise(r => { const q = indexedDB.deleteDatabase('expenses-fb'); q.onsuccess = q.onerror = q.onblocked = r; });
 }
@@ -1458,7 +1581,7 @@ function demo() {
     funds: [{ isin: 'X1', name: 'Made-up Flexi Cap Fund - Direct Growth', units: 812.4, price: 92.1, value: 7482204, invested: 6500000 }, { isin: 'X2', name: 'Made-up Small Cap Fund - Direct Growth', units: 1520.2, price: 31.4, value: 4773428, invested: 5000000 }],
     shares: [{ isin: 'Y1', name: 'Made-up Industries', units: 20, price: 1450, value: 2900000 }],
     sgb: [{ name: 'Made-up gold bond', grams: 8, invested: 5000000, matures: '2031-06-01' }], goldGram: 9000, nps: { value: 3500000, month: 'Nov 2026' },
-    scores: [{ day: '2026-08-18', score: 748, via: 'CheQ' }, { day: '2026-09-18', score: 751, via: 'CheQ' }, { day: '2026-10-18', score: 750, via: 'CheQ' }, { day: '2026-11-18', score: 755, via: 'CheQ' }] };
+    scores: [{ day: '2026-08-18', score: 748, via: 'CheQ' }, { day: '2026-09-18', score: 751, via: 'CheQ' }, { day: '2026-10-18', score: 750, via: 'CheQ' }, { day: '2026-11-18', score: 755, via: 'BankBazaar', bureau: 'Experian' }] };
   checked = Date.now() - 42 * 6e4;
 }
 
@@ -1468,7 +1591,7 @@ function demo() {
   const why = await auth.getRedirectResult().then(() => '', e => e?.code === 'auth/network-request-failed' ? say('offline') : 'Google sign-in didn\u2019t finish. Try again.');
   const me = await new Promise(ok => { const stop = auth.onAuthStateChanged(u => { stop(); ok(u); }); });
   user = me ? { email: me.email, name: (me.displayName || '').split(' ')[0] } : null;
-  if (user && cache) ({ raw, rules, checked, worth = null } = cache);
+  if (user && cache) ({ raw, rules, checked, worth = null, synced = 0, fullAt = 0 } = cache);
   show(); status();
   $('wsay').textContent = why;
   if (user) refresh();
