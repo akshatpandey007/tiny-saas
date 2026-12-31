@@ -218,8 +218,7 @@ header{margin-bottom:18px}
 
 /* spends: a small ring that turns over to say what its colours are */
 #spendcard{padding:18px 20px}
-.flip{perspective:900px}
-.flip>.inner{display:grid}
+.flip{display:grid;perspective:900px}
 .face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .75s cubic-bezier(.3,.9,.3,1);min-height:116px}
 .front{display:grid;grid-template-columns:116px 1fr;gap:18px;align-items:center}
 .back{transform:rotateY(180deg);display:flex;align-items:center}
@@ -234,8 +233,9 @@ header{margin-bottom:18px}
 .ring circle.on{stroke-width:20}
 .sum{display:grid;gap:2px}
 .sum small{color:var(--mute);font-size:14px;font-weight:500}
-.sum b{font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.03em}
+.sum>b{font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.03em}
 .sum .insight{margin-top:6px;padding-top:0;border:0;font-size:13px;line-height:1.35;display:block}
+.sum .insight b{font-size:13px}
 .sum .insight svg{display:inline-block;vertical-align:-3px;margin-right:2px;width:14px;height:14px}
 .cats{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;width:100%}
 .cats button{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 6px;margin:0 -6px;border:0;border-radius:10px;background:none;font-size:14px;text-align:left}
@@ -248,7 +248,7 @@ header{margin-bottom:18px}
 #calcard .lab .i{color:var(--mute)}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:0;margin:8px -4px 0;text-align:center;touch-action:pan-y}
 .grid>small{color:var(--mute);font-size:10px;font-weight:600;opacity:.7;padding-bottom:4px}
-.grid button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;height:40px;padding:5px 0 0;border:0;border-radius:11px;background:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.grid button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;height:46px;padding:6px 0 0;border:0;border-radius:11px;background:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .grid .past{color:var(--mute);opacity:.5}
 .grid .today{color:var(--acc);font-weight:700}
 .grid .today::after{content:"";position:absolute;top:3px;left:50%;width:22px;height:20px;margin-left:-11px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--acc);opacity:.55}
