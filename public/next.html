@@ -358,6 +358,17 @@ header{margin-bottom:18px}
 .rows small .dot{width:7px;height:7px;margin-right:5px;vertical-align:1px}
 .mini{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1);overflow:hidden;flex:none;color:#111113;font-size:11px;font-weight:650}
 .mini svg{width:100%;height:100%}
+.cov{display:grid;gap:8px;margin:4px 0 6px}
+.covtop{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.covtop b{font-size:15px;font-weight:600}
+.covrow{display:grid;grid-template-columns:96px repeat(12,1fr);gap:4px;align-items:center;font-size:12px}
+.covrow>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.covrow i{aspect-ratio:1;border-radius:5px;background:var(--acc);font-style:normal;display:grid;place-items:center;font-size:9px;color:#fff;font-weight:600}
+.covrow i.gap{background:none;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bad) 70%,transparent)}
+.covrow i.later{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.covrow i.st{outline:2px solid var(--green);outline-offset:1px}
+.covrow i.lock{outline:2px dashed var(--bad);outline-offset:1px}
+.covrow.head{color:var(--mute);font-size:10px;text-align:center}
 .setrow{display:flex;align-items:center;justify-content:space-between;min-height:52px;border-bottom:1px solid var(--line)}
 .switch{width:52px;height:32px;border:0;border-radius:999px;background:var(--fill);position:relative;padding:0}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--card);box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .25s}
@@ -511,6 +522,8 @@ button.card:active{transform:scale(.99)}
   <p class="mute">Your bank mails are read at 7 AM and 7 PM, and when you tap the refresh button. Claude sorts the new ones once a day. Only your account can see them.</p>
   <h3 class="sec">Reminders</h3>
   <div id="remind"></div>
+  <h3 class="sec">Months covered</h3>
+  <div id="cover"></div>
   <h3 class="sec">Gmail inboxes</h3>
   <div id="inboxes"></div>
   <button class="wide" type="button" id="connect">Connect a Gmail inbox</button>
@@ -1486,10 +1499,41 @@ function settings(note, focus) {
   dark.append(el('span', 'Dark mode'), sw);
   $('accts').replaceChildren(...(user ? [row] : []), dark);
   if (!$('sdlg').open) $('sdlg').showModal();
-  drawRemind();
+  drawRemind(); drawCover();
   if (user && !DEMO) vaultPart().then(() => { if (focus) $('pdfs').querySelector(`[data-name=${focus}]`)?.scrollIntoView({ block: 'center' }); });
 }
 $('settings').onclick = () => settings();
+
+// ---------- Months covered: payments found for each card and account, month by month, and which statements came ----------
+// A hollow red square is a month with nothing from that card or account: either nothing was spent, or the mails for it
+// haven't been read yet. A green ring: that month's statement opened; a dashed red one: it came but didn't open.
+let covYear = Number(step(thisMonth(), -1).slice(0, 4));   // last full month's year: in January, the year just gone
+function drawCover() {
+  const box = $('cover'), now = thisMonth(), counts = new Map(), first = new Map();
+  for (const p of pays) { if (!counts.has(p.from)) counts.set(p.from, new Map()); const m = p.day.slice(0, 7), c = counts.get(p.from); c.set(m, (c.get(m) || 0) + 1); if (!first.has(p.from) || m < first.get(p.from)) first.set(p.from, m); }
+  const st = worth?.coverage?.statements || {}, back = worth?.coverage?.back || {};
+  const stateOf = (from, m) => { for (const [name, months] of Object.entries(st)) if (from.toLowerCase().startsWith(name.toLowerCase()) && months[m]) return months[m]; return ''; };
+  const top = el('div', null, 'covtop'), prev = el('button', null, 'i'), next = el('button', null, 'i');
+  for (const [b, d, label] of [[prev, -1, 'Year before'], [next, 1, 'Year after']]) { b.type = 'button'; b.setAttribute('aria-label', label); b.append(svgOf(d < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6')); b.onclick = () => { covYear += d; drawCover(); }; }
+  prev.disabled = covYear <= 2022; next.disabled = covYear >= Number(now.slice(0, 4));
+  top.append(prev, el('b', String(covYear)), next);
+  const grid = el('div', null, 'cov'), head = el('div', null, 'covrow head');
+  head.append(el('span', ''), ...Array.from({ length: 12 }, (_, i) => el('span', 'JFMAMJJASOND'[i])));
+  grid.append(head);
+  for (const from of [...counts.keys()].sort((a, b) => sourceName(a).localeCompare(sourceName(b)))) {
+    const row = el('div', null, 'covrow'); row.append(el('span', sourceName(from)));
+    for (let i = 1; i <= 12; i++) {
+      const m = covYear + '-' + two(i), n = counts.get(from).get(m) || 0, s2 = stateOf(from, m);
+      const c = el('i', n ? String(n) : '', m > now ? 'later' : n ? '' : 'gap');
+      if (s2) c.classList.add(s2 === 'read' ? 'st' : 'lock');
+      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 ? ', statement didn\u2019t open' : '');
+      row.append(c);
+    }
+    grid.append(row);
+  }
+  const reach = Object.entries(back).map(([e, t]) => (e.match(/(\d{3})@/)?.[1] || e.split('@')[0]) + ' inbox from ' + dayName(india(t).slice(0, 10), { month: 'short', year: 'numeric' })).join(' \u00b7 ');
+  box.replaceChildren(top, grid, el('p', 'Number: payments found. Hollow red: none found that month. Green ring: statement read. Dashed red: statement came but didn\u2019t open.' + (reach ? ' Mail read so far: ' + reach + '.' : ''), 'mute'));
+}
 
 // ---------- Reminders: a notification on the morning a card bill or subscription is due ----------
 // The phone's push address and the coming days go to the vault, which sends the notification at 9 AM.
@@ -1583,7 +1627,8 @@ function demo() {
     funds: [{ isin: 'X1', name: 'Made-up Flexi Cap Fund - Direct Growth', units: 812.4, price: 92.1, value: 7482204, invested: 6500000 }, { isin: 'X2', name: 'Made-up Small Cap Fund - Direct Growth', units: 1520.2, price: 31.4, value: 4773428, invested: 5000000 }],
     shares: [{ isin: 'Y1', name: 'Made-up Industries', units: 20, price: 1450, value: 2900000 }],
     sgb: [{ name: 'Made-up gold bond', grams: 8, invested: 5000000, matures: '2031-06-01' }], goldGram: 9000, nps: { value: 3500000, month: 'Nov 2026' },
-    scores: [{ day: '2026-08-18', score: 748, via: 'CheQ' }, { day: '2026-09-18', score: 751, via: 'CheQ' }, { day: '2026-10-18', score: 750, via: 'CheQ' }, { day: '2026-11-18', score: 755, via: 'BankBazaar', bureau: 'Experian' }] };
+    scores: [{ day: '2026-08-18', score: 748, via: 'CheQ' }, { day: '2026-09-18', score: 751, via: 'CheQ' }, { day: '2026-10-18', score: 750, via: 'CheQ' }, { day: '2026-11-18', score: 755, via: 'BankBazaar', bureau: 'Experian' }],
+    coverage: { statements: { 'HDFC card': { [step(thisMonth(), -1)]: 'read' }, 'HSBC card': { [step(thisMonth(), -1)]: 'locked' } }, back: { 'made.up639@example.com': Date.now() - 400 * 864e5 } } };
   checked = Date.now() - 42 * 6e4;
 }
 
