@@ -1205,17 +1205,18 @@ $('strip').addEventListener('scroll', () => { cancelAnimationFrame(headTick); he
 // Tapping the calendar anywhere but a day, a payment or an arrow turns it over to every repeat payment; any tap on the back turns it back.
 function drawSubs() {
   const seen = new Map();
-  for (const e of events(later(today(), 45))) if (e.kind !== 'bill' && daysTo(e.day) >= -3 && !seen.has(e.name + e.paise)) seen.set(e.name + e.paise, e);
+  // Subscriptions only: card bills have their own line, and mutual fund SIPs are savings, not subscriptions (Akshat, Jan 1).
+  for (const e of events(later(today(), 45))) if (e.kind === 'sub' && daysTo(e.day) >= -3 && !seen.has(e.name + e.paise)) seen.set(e.name + e.paise, e);
   const list = [...seen.values()].sort((a, b) => a.day.localeCompare(b.day)), total = list.reduce((s, e) => s + e.paise, 0);
   const head = el('div', null, 'subhead'), t = el('span'); t.append(el('small', 'Every month'), document.createElement('br'), amt(round(total), 'b'));
-  head.append(t, el('small', list.length + (list.length === 1 ? ' repeat payment' : ' repeat payments')));
+  head.append(t, el('small', list.length + (list.length === 1 ? ' subscription' : ' subscriptions')));
   const box = el('div', null, 'sublist');
   for (const e of list) {
     const r = el('div', null, 'subrow'), n = el('span', e.name);
-    n.append(el('small', (e.kind === 'sip' ? 'SIP' : 'Subscription') + ' \u00b7 monthly \u00b7 next ' + dayName(e.day, { day: 'numeric', month: 'short' })));
+    n.append(el('small', 'Monthly \u00b7 next ' + dayName(e.day, { day: 'numeric', month: 'short' })));
     r.append(markOf(e), n, amt(round(e.paise), 'b')); box.append(r);
   }
-  if (!list.length) box.append(el('p', 'No repeat payments found yet.', 'subrow'));
+  if (!list.length) box.append(el('p', 'No subscriptions found yet.', 'subrow'));
   $('calback').replaceChildren(head, box);
 }
 const calTurn = on => {
