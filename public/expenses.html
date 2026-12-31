@@ -1270,7 +1270,7 @@ for (const d of document.querySelectorAll('dialog')) {
 $('refresh').onclick = () => force();
 // Pull down from the top of the page to check for new payments, like any phone app.
 let pullY = null;
-addEventListener('touchstart', e => { pullY = scrollY <= 0 && !document.querySelector('dialog[open]') ? e.touches[0].clientY : null; }, { passive: true });
+addEventListener('touchstart', e => { pullY = scrollY <= 0 && !document.querySelector('dialog[open]') && !e.target.closest('.strip,.chipset,.grid,#dayev') ? e.touches[0].clientY : null; }, { passive: true });
 addEventListener('touchmove', e => { if (pullY == null) return; const d = Math.max(0, Math.min(110, e.touches[0].clientY - pullY)); $('pull').style.opacity = String(Math.min(1, d / 70)); $('pull').style.transform = `translateY(${d - 60}px) rotate(${d * 3}deg)`; }, { passive: true });
 addEventListener('touchend', e => {
   if (pullY == null) return;
