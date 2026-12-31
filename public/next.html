@@ -238,24 +238,35 @@ header{margin-bottom:18px}
 #spark i.now{background:var(--acc)}
 @keyframes rise{from{transform:scaleY(0)}}
 
-/* upcoming: two weeks in a thin strip, and what is due */
-.strip{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;margin:12px -6px 4px}
-.strip button{display:grid;justify-items:center;gap:3px;padding:6px 0 7px;border:0;border-radius:14px;background:none;font-variant-numeric:tabular-nums}
-.strip small{color:var(--mute);font-size:10px;font-weight:600;letter-spacing:.03em}
-.strip span{font-size:14px;font-weight:500;line-height:1.2}
-.strip .dots{display:flex;gap:2px;height:4px}
-.strip .dots i{width:4px;height:4px;border-radius:50%}
-.strip .today span{color:var(--acc);font-weight:700}
-.strip .wkend small{opacity:.6}
-.strip [aria-pressed=true]{background:var(--fill)}
-#dayev .line{border-top:0;padding:8px 0}
-#dayev .line:first-child{margin-top:6px}
-.line .kind{flex:none;width:8px;height:8px;border-radius:50%}
-.soon{font-size:13px;color:var(--mute);margin-left:auto;padding-right:2px;white-space:nowrap}
+/* calendar: a quiet month, and what is due next */
+.calt{display:grid;justify-items:center;line-height:1.25;color:var(--ink);font-weight:600}
+.calt small{color:var(--mute);font-size:12px;font-weight:500}
+#calcard .lab .i{color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;margin:12px -4px 2px;text-align:center;touch-action:pan-y}
+.grid>small{color:var(--mute);font-size:11px;font-weight:600;opacity:.7;padding-bottom:6px}
+.grid button{position:relative;height:38px;border:0;border-radius:12px;background:none;padding:0;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.grid .past{color:var(--mute);opacity:.55}
+.grid .today{color:var(--acc);font-weight:700}
+.grid .today::before{content:"";position:absolute;inset:3px 7px;border-radius:10px;border:1.5px solid var(--acc);opacity:.6}
+.grid [aria-pressed=true]{background:var(--fill)}
+.grid .dots{position:absolute;left:0;right:0;bottom:4px;display:flex;justify-content:center;gap:2px}
+.grid .dots i{width:4px;height:4px;border-radius:50%}
+.grid .has{font-weight:600}
+.grid.slide{animation:slide .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes slide{from{opacity:0;transform:translateX(var(--from,16px))}}
+.next{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+.next .line{border-top:0;padding:9px 0}
+.next h5{margin:8px 0 2px;font-size:12px;font-weight:600;color:var(--mute)}
+.ico{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%}
+.ico svg{width:16px;height:16px;stroke-width:2.2}
+.due{display:grid;justify-items:end;line-height:1.25}
+.due small{color:var(--mute);font-size:12px}
+.due .soon{color:var(--acc)}
 .done{opacity:.45}
-#calsum{font-size:13px}
 /* search and filters */
-.find{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:5;display:flex;gap:8px;margin:24px 0 10px}
+.bar{position:sticky;top:0;z-index:6;margin:20px -16px 4px;padding:max(10px,env(safe-area-inset-top)) 16px 8px;background:rgb(236 236 238/.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
+[data-theme=dark] .bar{background:rgb(11 11 12/.72)}
+.find{display:flex;gap:8px}
 .find label{flex:1;display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5)}
 .find label svg{flex:none;width:20px;height:20px;color:var(--mute)}
 .find input{flex:1;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none}
@@ -265,21 +276,22 @@ header{margin-bottom:18px}
 #filt{position:relative;width:52px;height:52px;-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5)}
 #filt[aria-expanded=true]{background:var(--ink);color:var(--card)}
 #filt b{position:absolute;top:2px;right:2px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--acc);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
-#panel{padding:16px;margin-bottom:12px;animation:drop .35s cubic-bezier(.2,.8,.2,1)}
-@keyframes drop{from{opacity:0;transform:translateY(-8px)}}
-#panel h4{margin:16px 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
-#panel h4:first-child{margin-top:0}
+#fbody h4{margin:18px 0 8px;font-size:13px;font-weight:600;color:var(--mute)}
 .mrow{display:flex;align-items:center;gap:6px}
 .mon{position:relative;flex:1;display:grid;place-items:center;min-height:44px;border-radius:999px;background:var(--fill);font-weight:600}
 .mon input{position:absolute;inset:0;opacity:0;margin:0;min-height:0;cursor:pointer}
-.chipset{display:flex;flex-wrap:wrap;gap:6px}
-.chipset button,.active button{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 13px;border:0;border-radius:999px;background:var(--fill);font-size:14px}
+.alltime{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--fill);font-size:15px}
+.alltime[aria-pressed=true]{background:var(--ink);color:var(--card);font-weight:600}
+.chipset{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.chipset::-webkit-scrollbar{display:none}
+.chipset button,.active button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 13px;border:0;border-radius:999px;background:var(--fill);font-size:14px;white-space:nowrap}
 .chipset [aria-pressed=true]{background:var(--ink);color:var(--card);font-weight:600}
 .chipset .mini,.active .mini{width:20px;height:20px}
-#dcats{grid-template-columns:repeat(auto-fill,minmax(122px,1fr))}
-#dcats button{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.wipe{display:block;margin:14px auto 0;border:0;background:none;color:var(--mute);font-size:14px;min-height:36px}
-.active{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:0 16px}
+.chipset svg.ci,.active svg.ci{width:15px;height:15px;stroke-width:2.2}
+.fbtns{display:flex;gap:10px;margin-top:22px}
+.fbtns .wide{flex:1}
+#fclear{flex:0 0 auto;width:auto;padding:0 22px}
+.active{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:8px -16px 0;padding:0 16px}
 .active::-webkit-scrollbar{display:none}
 .active button{flex:none;background:var(--pane);border:1px solid var(--rim)}
 .active button svg{width:14px;height:14px;opacity:.6}
@@ -304,7 +316,18 @@ header{margin-bottom:18px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:var(--card);box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .25s}
 .switch[aria-checked=true]{background:var(--green)}
 .switch[aria-checked=true]::after{transform:translateX(20px)}
-@media(prefers-reduced-motion:reduce){.seg i,.ring circle,#spark i,.more,#panel{transition:none;animation:none}}
+.insight{display:flex;align-items:center;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.insight b{color:var(--ink);font-weight:600}
+.insight svg{flex:none;width:16px;height:16px}
+.cats svg.ci{flex:none;width:16px;height:16px;stroke-width:2.2}
+.foot{text-align:center;color:var(--mute);font-size:13px;margin:26px 0 4px;opacity:.8}
+/* a small give under the finger */
+.card,.rows button,.cats button,.chipset button,.active button,.grid button,.tools .i,#filt,.wide{transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .2s}
+.rows button:active,.cats button:active,.chipset button:active,.active button:active,.grid button:active,.tools .i:active,#filt:active,.wide:active{transform:scale(.96)}
+.card:active{transform:scale(.99)}
+#refresh.done svg{animation:pop .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{50%{transform:scale(1.25) rotate(90deg)}}
+@media(prefers-reduced-motion:reduce){.seg i,.ring circle,#spark i,.more,.grid.slide{transition:none;animation:none}}
 </style>
 </head>
 <body>
@@ -325,30 +348,39 @@ header{margin-bottom:18px}
   </div>
 
   <div class="w card" id="spendcard">
-    <div class="lab"><span id="spendmonth"></span><span id="delta"></span></div>
+    <div class="lab"><span id="spendmonth"></span></div>
     <div class="spend">
       <div class="ring" id="ring"><svg viewBox="0 0 148 148" id="ringsvg"></svg><div class="mid"><b class="amt" id="spent"></b><small id="spentsub">spent</small></div></div>
       <div class="cats" id="legendcats" role="group" aria-label="Categories"></div>
     </div>
     <div id="spark" aria-hidden="true"></div>
+    <p class="insight" id="insight"></p>
   </div>
 
   <div class="w card" id="calcard">
-    <div class="lab"><span>Upcoming</span><span id="calsum"></span></div>
-    <div class="strip" id="strip" role="group" aria-label="Next two weeks"></div>
-    <div id="dayev"></div>
+    <div class="lab"><button class="i" type="button" id="calprev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="calt"><span id="calname"></span><small id="calsum"></small></span><button class="i" type="button" id="calnext" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="grid" id="grid"></div>
+    <div class="next" id="dayev"></div>
   </div>
 
+  <div class="bar" id="bar">
   <div class="find" id="find">
     <label class="w"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="Search name or amount" autocomplete="off" enterkeyhint="search" aria-label="Search payments"><button class="i" type="button" id="clearq" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></label>
-    <button class="i w" type="button" id="filt" aria-label="Filters" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
+    <button class="i w" type="button" id="filt" aria-label="Filters" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
   </div>
-  <div class="w" id="panel" hidden></div>
   <div class="active" id="active"></div>
+  </div>
   <p class="tally" id="tally"></p>
   <div id="days"></div>
+  <p class="foot" id="foot"></p>
 </section>
 </main>
+
+<dialog id="fdlg" aria-labelledby="ftitle">
+  <div class="top"><div><h2 id="ftitle">Filter</h2></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="fbody"></div>
+  <div class="fbtns"><button class="wide" type="button" id="fclear">Clear</button><button class="wide primary" type="button" id="fdone">Done</button></div>
+</dialog>
 
 <dialog id="ddlg" aria-labelledby="dname">
   <div class="top"><div><h2 id="dname"></h2><p id="dsip"></p><p id="dsum"></p><p class="mute" id="dinfo"></p><p class="mute" id="dref"></p></div><button class="i close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -578,6 +610,7 @@ async function force() {
   }
   checking = 0;
   await refresh();
+  $('refresh').classList.add('done'); setTimeout(() => $('refresh').classList.remove('done'), 600);
 }
 
 // ---------- Notifications ----------
@@ -697,6 +730,7 @@ const amt = (text, tag = 'span', cls = '') => el(tag, text, ('amt ' + cls).trim(
 const COLORS = { Food: '#ff6a1f', Groceries: '#7fd1a8', Travel: '#8fb8ff', Shopping: '#f49ac1', Bills: '#f5d06b', Health: '#f19999', Insurance: '#7dd3c8', Fun: '#b9a4ff', Home: '#d9b48f', Cash: '#bdb8b3', Other: '#9aa3b1', [UNSURE]: '#a3a3ad', [ASIDE]: '#6b7280' };
 const color = c => COLORS[c] || COLORS.Other;
 const dot = c => { const d = el('i', null, 'dot'); d.style.background = c; return d; };
+const catIcon = c => { const s = icon(c); s.classList.add('ci'); s.style.color = color(c); return s; };
 const counts = p => !p.out && p.cat !== ASIDE && p.cur === 'INR';
 const LONG = 200;
 
@@ -725,15 +759,20 @@ let pays = [], worth = null, open = null, most = LONG;
 let month = thisMonth(), touched = false, q = '', cats = new Set(), srcs = new Set();
 let calMonth = thisMonth(), calDay = null, firstPaint = true;
 
+// A greeting for the time of day, by Indian time like the rest of the app.
+function hello() {
+  const h = Number(india(Date.now()).slice(11, 13)), name = user?.name ? ', ' + user.name : '';
+  return (h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Up late') + name;
+}
 function status(text, bad) {
   if (!text && checking) text = 'Reading your bank mails\u2026';
-  if (!text && checked) {
-    const min = Math.round((Date.now() - checked) / 60000);
-    text = 'Checked ' + (min < 1 ? 'just now' : min < 60 ? min + ' min ago' : min < 1440 ? Math.round(min / 60) + ' h ago' : dayName(india(checked).slice(0, 10), { day: 'numeric', month: 'short' }));
-  }
-  $('hsub').textContent = text || dayName(today(), { weekday: 'long', day: 'numeric', month: 'long' });
+  $('hsub').textContent = text || hello();
   $('hsub').style.color = text && bad ? 'var(--bad)' : '';
   $('refresh').classList.toggle('busy', busy || !!checking);
+  if (checked) {
+    const min = Math.round((Date.now() - checked) / 60000);
+    $('foot').textContent = 'Bank mails read ' + (min < 1 ? 'just now' : min < 60 ? min + ' min ago' : min < 1440 ? Math.round(min / 60) + ' h ago' : 'on ' + dayName(india(checked).slice(0, 10), { day: 'numeric', month: 'short' }));
+  }
 }
 
 function show() {
@@ -752,6 +791,7 @@ function draw() {
   if (!user) return;
   drawWorth(); drawSpend(); drawCal(); drawFilters(); drawList();
   firstPaint = false;
+  status();
 }
 
 // Counts up to the figure the first time the app opens: a small welcome, then it stays put.
@@ -822,8 +862,16 @@ function drawSpend() {
   // The same days of the month before, to see the pace.
   const cut = m === thisMonth() ? today().slice(8) : '31', prev = step(m, -1);
   const before = pays.filter(p => p.day.startsWith(prev) && p.day.slice(8) <= cut && counts(p)).reduce((s, p) => s + p.paise, 0);
-  $('delta').replaceChildren();
-  if (before > 0 && total > 0) { const pct = Math.round((total - before) / before * 100), d = el('span', (pct > 0 ? '\u25b2 ' : pct < 0 ? '\u25bc ' : '') + Math.abs(pct) + '% vs ' + monthName(prev), 'delta ' + (pct > 0 ? 'down' : 'up')); $('delta').append(d); }
+  // One line on the pace: against the same days of last month, or what most of it went on.
+  const diff = total - before, by = m === thisMonth() ? 'by this day in ' : 'in ', line = [];
+  if (before > 0 && total > 0 && Math.abs(diff) >= Math.max(10000, before * 0.03)) {
+    const less = diff < 0, sv = svgOf(less ? 'M12 5v14M6 13l6 6 6-6' : 'M12 19V5M6 11l6-6 6 6');
+    sv.style.color = less ? 'var(--green)' : 'var(--bad)';
+    line.push(sv, amt(short(Math.abs(diff)), 'b'), ' ' + (less ? 'less' : 'more') + ' than ' + by + monthName(prev, true));
+  } else if (rank.length && total > 0) {
+    line.push(catIcon(rank[0][0]), el('b', rank[0][0]), ' is ' + Math.round(rank[0][1] / total * 100) + '% of ' + monthName(m, true));
+  }
+  $('insight').replaceChildren(...line); $('insight').hidden = !line.length;
   // The ring: one arc per category, a hair apart. Tapping one filters the list below.
   const ns = 'http://www.w3.org/2000/svg', svg = $('ringsvg'), r = 60, len = 2 * Math.PI * r, gap = rank.length > 1 ? 3 : 0;
   const track = document.createElementNS(ns, 'circle'); Object.entries({ cx: 74, cy: 74, r, class: 'track' }).forEach(([k, v]) => track.setAttribute(k, v));
@@ -839,10 +887,13 @@ function drawSpend() {
   }
   svg.replaceChildren(...arcs);
   $('ring').classList.toggle('picked', [...cats].some(c => sums.has(c)));
+  // One category picked: the centre shows its share.
+  const one = cats.size === 1 && sums.has([...cats][0]) ? [...cats][0] : null;
+  if (one) { $('spent').textContent = round(sums.get(one)); $('spentsub').textContent = one; } else $('spentsub').textContent = 'spent';
   const top = rank.slice(0, 5), rest = rank.slice(5);
   $('legendcats').replaceChildren(...top.map(([cat, v]) => {
     const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(cats.has(cat)));
-    b.append(dot(color(cat)), el('span', cat), amt(short(v), 'b')); b.onclick = () => pickCat(cat); return b;
+    b.append(catIcon(cat), el('span', cat), amt(short(v), 'b')); b.onclick = () => pickCat(cat); return b;
   }), ...(rest.length ? [el('p', `+${rest.length} more \u00b7 ${short(rest.reduce((s, x) => s + x[1], 0))}`, 'rest')] : []), ...(!rank.length ? [el('p', 'Nothing spent yet.', 'rest')] : []));
   // A bar per day of the month, today's in orange.
   const last = m === thisMonth() ? Number(today().slice(8)) : Number(later(step(m, 1) + '-01', -1).slice(8));
@@ -853,7 +904,7 @@ function pickCat(cat) {
   if (cats.size === 1 && cats.has(cat)) cats.clear(); else { cats.clear(); cats.add(cat); }
   if (!month) month = thisMonth();
   most = LONG; draw();
-  if (cats.size) $('find').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (cats.size) $('tally').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 // ---------- Calendar: bills, subscriptions and SIPs ----------
@@ -877,42 +928,63 @@ function recurring() {
   }
   return found;
 }
-const KIND = { bill: ['var(--acc)'], sub: ['#b9a4ff'], sip: ['#7fd1a8'] };
-function events() {
+const KIND = { bill: ['var(--acc)', KINDS.card], sub: ['#b9a4ff', 'M4 5h16v14H4zM10 9v6l5-3z'], sip: ['#7fd1a8', 'M4 18l5-6 4 3 7-9M15 6h5v5'] };
+// Everything due or paid up to a day: card bills from the statements, and each subscription and SIP, ahead month by month.
+function events(until) {
   const list = [], w = worth || {};
   for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card bill', paise: b.paise, from, done: paidBill(b) });
   for (const r of recurring()) {
+    const name = r.kind === 'sip' ? (r.p.sip || r.name) : r.name;
     for (const p of r.hits) list.push({ day: p.day, kind: r.kind, name: r.kind === 'sip' ? (p.sip || r.name) : r.name, paise: p.paise, from: r.from, done: true, p });
-    list.push({ day: r.next, kind: r.kind, name: r.kind === 'sip' ? (r.p.sip || r.name) : r.name, paise: r.paise, from: r.from, done: false });
+    for (let d = r.next, i = 0; d <= until && i < 6; d = months(d, 1), i++) list.push({ day: d, kind: r.kind, name, paise: r.paise, from: r.from, done: false });
   }
   return list;
 }
-function drawCal() {
-  const all = events(), start = today(), days = Array.from({ length: 14 }, (_, i) => later(start, i));
-  $('strip').replaceChildren(...days.map(day => {
-    const b = el('button'), mine = all.filter(e => e.day === day && !e.done), dots = el('span', null, 'dots'), wd = new Date(day + 'T12:00:00Z').getUTCDay();
+function drawCal(dir) {
+  const m = calMonth, len = Number(later(step(m, 1) + '-01', -1).slice(8)), lead = (new Date(m + '-01T12:00:00Z').getUTCDay() + 6) % 7;
+  const all = events(later(step(m, 1) + '-01', -1)), start = today();
+  const inMonth = all.filter(e => e.day.startsWith(m) && !e.done);
+  $('calname').textContent = monthName(m, true);
+  $('calsum').replaceChildren(...(inMonth.length ? [amt(short(inMonth.reduce((s, e) => s + e.paise, 0)) + ' due')] : [m < thisMonth() ? 'Past' : 'Nothing due']));
+  $('calnext').disabled = m >= step(thisMonth(), 3);
+  const cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => el('small', d));
+  for (let i = 0; i < lead; i++) cells.push(el('span'));
+  for (let d = 1; d <= len; d++) {
+    const day = `${m}-${two(d)}`, mine = all.filter(e => e.day === day), b = el('button', String(d));
     b.type = 'button'; b.setAttribute('aria-pressed', String(day === calDay));
-    if (day === start) b.classList.add('today'); if (wd === 0 || wd === 6) b.classList.add('wkend');
-    for (const k of [...new Set(mine.map(e => e.kind))]) { const i = el('i'); i.style.background = KIND[k][0]; dots.append(i); }
-    b.append(el('small', 'SMTWTFS'[wd]), el('span', String(Number(day.slice(8)))), dots);
-    b.setAttribute('aria-label', dayName(day, { weekday: 'long', day: 'numeric', month: 'long' }) + (mine.length ? ': ' + mine.map(e => e.name).join(', ') : ''));
+    if (day < start) b.classList.add('past'); if (day === start) b.classList.add('today');
+    if (mine.length) {
+      const dots = el('span', null, 'dots');
+      for (const k of [...new Set(mine.map(e => e.kind))]) { const i = el('i'); i.style.background = KIND[k][0]; if (mine.every(e => e.done)) i.style.opacity = '.5'; dots.append(i); }
+      b.append(dots); b.classList.add('has');
+      b.setAttribute('aria-label', dayName(day, { day: 'numeric', month: 'long' }) + ': ' + mine.map(e => e.name).join(', '));
+    }
     b.onclick = () => { calDay = calDay === day ? null : day; drawCal(); };
-    return b;
-  }));
-  // A day picked: what is on it. Otherwise the next few things due, soonest first.
-  const ahead = all.filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day));
-  const list = calDay ? all.filter(e => e.day === calDay) : ahead.slice(0, 3);
-  const in14 = ahead.filter(e => e.day <= days[13]).reduce((s, e) => s + e.paise, 0);
-  $('calsum').replaceChildren(...(in14 ? [amt(short(in14) + ' in 2 weeks')] : []));
-  $('dayev').replaceChildren(...(!list.length ? [el('p', calDay ? 'Nothing due that day.' : 'Nothing due soon.', 'mute')] : list.map(e => {
-    const l = el('div', null, 'line' + (e.done ? ' done' : '')), k = el('i', null, 'kind'), t = el('span', e.name, 't'), n = daysTo(e.day);
-    k.style.background = KIND[e.kind][0];
-    t.append(el('small', sourceName(e.from) + (e.done ? ' \u00b7 paid' : '')));
-    l.append(k, t, el('span', e.done ? '' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : dayName(e.day, { day: 'numeric', month: 'short' }), 'soon'), amt(round(e.paise), 'b'));
+    cells.push(b);
+  }
+  const grid = $('grid'); grid.replaceChildren(...cells);
+  if (dir) { grid.classList.remove('slide'); grid.style.setProperty('--from', dir * 24 + 'px'); void grid.offsetWidth; grid.classList.add('slide'); }
+  // Under the month: the day picked, or the next payments, soonest first.
+  const picked = calDay ? all.filter(e => e.day === calDay) : null;
+  const list = picked || all.filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day)).slice(0, 4);
+  const line = e => {
+    const l = el('div', null, 'line' + (e.done ? ' done' : '')), k = el('span', null, 'ico'), t = el('span', e.name, 't'), n = daysTo(e.day), due = el('span', null, 'due');
+    k.style.background = 'color-mix(in srgb, ' + KIND[e.kind][0] + ' 22%, transparent)'; k.style.color = KIND[e.kind][0]; k.append(svgOf(KIND[e.kind][1]));
+    t.append(el('small', sourceName(e.from)));
+    due.append(amt(round(e.paise), 'b'), el('small', e.done ? 'Paid' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 0 ? 'Overdue' : 'In ' + n + ' days', !e.done && n <= 3 ? 'soon' : ''));
+    l.append(k, t, due);
     if (e.p) { l.style.cursor = 'pointer'; l.onclick = () => detail(e.p); }
     return l;
-  })));
+  };
+  $('dayev').replaceChildren(el('h5', picked ? dayName(calDay, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Next payments'),
+    ...(list.length ? list.map(line) : [el('p', picked ? 'Nothing on this day.' : 'Nothing due soon.', 'mute')]));
 }
+$('calprev').onclick = () => { calMonth = step(calMonth, -1); calDay = null; drawCal(-1); };
+$('calnext').onclick = () => { if (calMonth < step(thisMonth(), 3)) { calMonth = step(calMonth, 1); calDay = null; drawCal(1); } };
+// A swipe across the month moves to the next or the one before.
+let swipeX = null;
+$('grid').addEventListener('touchstart', e => { swipeX = e.touches[0].clientX; }, { passive: true });
+$('grid').addEventListener('touchend', e => { if (swipeX == null) return; const dx = e.changedTouches[0].clientX - swipeX; swipeX = null; if (Math.abs(dx) > 50) (dx < 0 ? $('calnext') : $('calprev')).click(); });
 
 // ---------- Search and filters ----------
 const X = 'M6 6l12 12M18 6 6 18';
@@ -929,36 +1001,43 @@ function drawFilters() {
   // What's on, under the search bar, each with a cross to take it off.
   const chip = (lead, text, off) => { const b = el('button'); b.type = 'button'; if (lead) b.append(lead); b.append(text, svgOf(X)); b.setAttribute('aria-label', 'Remove ' + text); b.onclick = off; return b; };
   const on = [];
-  if (month !== thisMonth()) on.push(chip(null, month ? monthName(month, true) : 'All months', () => { month = thisMonth(); touched = false; draw(); }));
-  for (const c of cats) on.push(chip(dot(color(c)), c, () => { cats.delete(c); draw(); }));
+  if (month !== thisMonth()) on.push(chip(null, month ? monthName(month, true) : 'All time', () => { month = thisMonth(); touched = false; draw(); }));
+  for (const c of cats) on.push(chip(catIcon(c), c, () => { cats.delete(c); draw(); }));
   for (const s of srcs) on.push(chip(logo(parts(s).bank, 'mini'), sourceName(s), () => { srcs.delete(s); draw(); }));
   $('active').replaceChildren(...on);
-  $('active').hidden = !on.length || !$('panel').hidden;
-  if (!$('panel').hidden) drawPanel();
+  $('active').hidden = !on.length;
+  if ($('fdlg').open) drawSheet();
 }
-function drawPanel() {
-  const p = $('panel'), mrow = el('div', null, 'mrow'), prev = el('button', null, 'i'), next = el('button', null, 'i'), mon = el('label', null, 'mon'), pick = el('input'), every = el('button', 'All');
+// The filter sheet: a month, then one row of categories and one of cards, each scrolling sideways.
+function drawSheet() {
+  const mrow = el('div', null, 'mrow'), prev = el('button', null, 'i'), next = el('button', null, 'i'), mon = el('label', null, 'mon'), pick = el('input'), every = el('button', 'All time', 'alltime');
   prev.type = next.type = every.type = 'button'; prev.append(svgOf('M15 5l-7 7 7 7')); next.append(svgOf('M9 5l7 7-7 7'));
   prev.setAttribute('aria-label', 'Month before'); next.setAttribute('aria-label', 'Month after');
   const base = month || thisMonth();
   prev.onclick = () => { month = step(base, -1); touched = true; draw(); };
-  next.onclick = () => { month = step(base, 1); touched = true; draw(); }; next.disabled = base >= thisMonth();
+  next.onclick = () => { month = step(base, 1); touched = true; draw(); }; next.disabled = !!month && base >= thisMonth();
   Object.assign(pick, { type: 'month', value: base, max: thisMonth() }); pick.setAttribute('aria-label', 'Pick a month');
   pick.onchange = () => { if (pick.value) { month = pick.value; touched = true; draw(); } };
-  mon.append(month ? monthName(month, true) : 'All months', pick);
-  every.className = 'wide'; every.style.cssText = 'width:auto;min-height:44px;padding:0 16px' + (month ? '' : ';background:var(--ink);color:var(--card)');
+  mon.append(month ? monthName(month, true) : 'Every month', pick);
+  every.setAttribute('aria-pressed', String(!month));
   every.onclick = () => { month = month ? null : thisMonth(); touched = true; draw(); };
   mrow.append(prev, mon, next, every);
-  const set = (items, has, toggle, lead) => { const box = el('div', null, 'chipset'); box.append(...items.map(x => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(has(x))); b.append(lead(x), x.label ?? x); b.onclick = () => { toggle(x); most = LONG; draw(); }; return b; })); return box; };
+  const set = (items, has, toggle, lead, label) => { const box = el('div', null, 'chipset'); box.append(...items.map(x => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(has(x))); b.append(lead(x), label(x)); b.onclick = () => { toggle(x); most = LONG; draw(); }; return b; })); return box; };
   const present = new Set(pays.map(p => p.cat)), catList = [UNSURE, ...CATS].filter(c => present.has(c));
   const uses = new Map(); for (const x of pays) uses.set(x.from, (uses.get(x.from) || 0) + 1);
-  const srcList = [...uses].sort((a, b) => b[1] - a[1]).map(([from]) => ({ from, label: sourceName(from) }));
-  const wipe = el('button', 'Clear filters', 'wipe'); wipe.type = 'button'; wipe.hidden = !filterCount();
-  wipe.onclick = () => { month = thisMonth(); touched = false; cats.clear(); srcs.clear(); draw(); };
-  p.replaceChildren(el('h4', 'Month'), mrow, el('h4', 'Category'), set(catList, c => cats.has(c), c => cats.has(c) ? cats.delete(c) : cats.add(c), c => dot(color(c))),
-    el('h4', 'Card or account'), set(srcList, s => srcs.has(s.from), s => srcs.has(s.from) ? srcs.delete(s.from) : srcs.add(s.from), s => logo(parts(s.from).bank, 'mini')), wipe);
+  const srcList = [...uses].sort((a, b) => b[1] - a[1]).map(([from]) => from);
+  const at = [...$('fbody').querySelectorAll('.chipset')].map(c => c.scrollLeft);
+  $('fbody').replaceChildren(el('h4', 'Month'), mrow,
+    el('h4', 'Category'), set(catList, c => cats.has(c), c => cats.has(c) ? cats.delete(c) : cats.add(c), catIcon, c => c),
+    el('h4', 'Card or account'), set(srcList, s => srcs.has(s), s => srcs.has(s) ? srcs.delete(s) : srcs.add(s), s => logo(parts(s).bank, 'mini'), sourceName));
+  $('fbody').querySelectorAll('.chipset').forEach((c, i) => { c.scrollLeft = at[i] || 0; });
+  const n = filtered().length;
+  $('fdone').textContent = 'Show ' + n + (n === 1 ? ' payment' : ' payments');
+  $('fclear').disabled = !filterCount();
 }
-$('filt').onclick = () => { const p = $('panel'); p.hidden = !p.hidden; $('filt').setAttribute('aria-expanded', String(!p.hidden)); drawFilters(); };
+$('filt').onclick = () => { $('fdlg').showModal(); drawSheet(); };
+$('fdone').onclick = () => { $('fdlg').close(); $('tally').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('fclear').onclick = () => { month = thisMonth(); touched = false; cats.clear(); srcs.clear(); draw(); };
 $('q').oninput = () => {
   q = $('q').value; $('clearq').hidden = !q;
   // A search looks through every month, unless a month was picked on purpose.
@@ -1093,7 +1172,7 @@ function demo() {
   const cache = await load('cache');
   const why = await auth.getRedirectResult().then(() => '', e => e?.code === 'auth/network-request-failed' ? say('offline') : 'Google sign-in didn\u2019t finish. Try again.');
   const me = await new Promise(ok => { const stop = auth.onAuthStateChanged(u => { stop(); ok(u); }); });
-  user = me ? { email: me.email } : null;
+  user = me ? { email: me.email, name: (me.displayName || '').split(' ')[0] } : null;
   if (user && cache) ({ raw, rules, checked, worth = null } = cache);
   show(); status();
   $('wsay').textContent = why;
