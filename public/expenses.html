@@ -178,6 +178,8 @@ input{font:inherit;font-size:16px;width:100%;min-height:48px;margin-top:6px;padd
 .note small{display:block;color:var(--mute);font-size:13px;margin-bottom:4px}
 .note p{margin:2px 0;line-height:1.4}
 .note.failed small{color:var(--bad)}
+.acct small .ok{color:var(--green)}
+.acct small .bad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -472,10 +474,16 @@ const KEYS = [
   ['github_key', 'GitHub key', 'A GitHub key that can only start the reader in your expenses-reader repository. It lets Check for new payments start a check at once, instead of waiting for 7 AM or 7 PM.'],
 ];
 const savedOn = at => at ? 'Saved ' + dayName(india(at).slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not saved';
-function secretRow([name, label, how], at) {
+function secretRow([name, label, how], at, check) {
   const box = el('div'), row = el('div', null, 'acct'), words = el('div', label), info = el('button', null, 'info'), edit = el('button', at ? 'Change' : 'Add');
   const help = el('p', how, 'how'), put = el('div', null, 'put'), input = el('input'), save = el('button', 'Save', 'primary'), msg = el('p', '', 'mute');
-  words.append(el('small', savedOn(at)));
+  // After a check tries this password: a green tick if it opened the statement, a red cross if the bank refused it.
+  const tried = check && at && check.at >= at ? check : null, line = el('small', savedOn(at));
+  if (tried) {
+    const mark = el('span', tried.ok ? ' \u2713 Opened the ' + tried.month + ' statement' : ' \u2715 Didn\u2019t open the ' + tried.month + ' statement', tried.ok ? 'ok' : 'bad');
+    line.append(mark);
+  } else if (at && name.startsWith('pdf_')) line.append(' \u00b7 tried at the next check');
+  words.append(line);
   info.type = edit.type = save.type = 'button';
   info.setAttribute('aria-label', 'How the ' + label + ' password is made'); info.setAttribute('aria-expanded', 'false');
   if (name === 'google_client_secret' || name === 'github_key') info.setAttribute('aria-label', 'What the ' + label + ' is');
@@ -493,7 +501,7 @@ function secretRow([name, label, how], at) {
     try {
       await vault('/secret', { name, value });
       input.value = ''; put.hidden = true; edit.textContent = 'Change';
-      words.querySelector('small').textContent = savedOn(Date.now());
+      words.querySelector('small').textContent = savedOn(Date.now()) + (name.startsWith('pdf_') ? ' \u00b7 tried at the next check' : '');
       msg.hidden = false; msg.textContent = name.startsWith('pdf_') ? 'Saved. The next check opens the statements that were waiting for it.' : 'Saved.';
     } catch (e) { msg.hidden = false; msg.textContent = sayAny(e); }
     save.disabled = false;
@@ -506,7 +514,9 @@ async function vaultPart() {
   $('connect').disabled = true;
   let st;
   // If the vault can't be reached, the fields still show: saving can work a moment later.
+  let checks = {};
   try { st = await vault('/status'); } catch (e) { st = { gmail: [], secrets: {}, clientReady: true, problem: sayAny(e) }; }
+  try { checks = fields((await api('meta/pdfcheck'))?.fields); } catch {}
   $('inboxes').replaceChildren(...(st.gmail.length ? st.gmail.map(g => {
     const row = el('div', null, 'acct'), who = el('div', g.email);
     who.append(el('small', g.ok ? 'Connected ' + dayName(india(g.at).slice(0, 10), { day: 'numeric', month: 'short' }) : 'Needs connecting again', g.ok ? '' : 'bad'));
@@ -516,7 +526,7 @@ async function vaultPart() {
   const ready = st.clientReady && st.secrets.google_client_secret;
   $('connect').disabled = !ready;
   $('connect').title = ready ? '' : 'Save the Google sign-in secret first';
-  $('pdfs').replaceChildren(...PDFS.map(x => secretRow(x, st.secrets[x[0]])));
+  $('pdfs').replaceChildren(...PDFS.map(x => secretRow(x, st.secrets[x[0]], checks[x[0].slice(4)])));
   $('keys').replaceChildren(...KEYS.map(x => secretRow(x, st.secrets[x[0]])));
 }
 $('connect').onclick = async () => {
