@@ -192,11 +192,11 @@ header{margin-bottom:18px}
 .lab{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mute);font-size:14px;font-weight:500;min-height:28px}
 .lab .i{width:32px;height:32px;margin:-4px -6px -4px 0;color:var(--mute)}
 .lab .i svg{width:20px;height:20px}
-.big{display:block;font-size:40px;line-height:1.1;font-weight:650;letter-spacing:-.04em;margin:4px 0 16px}
+.big{display:block;font-size:42px;line-height:1.15;font-weight:650;letter-spacing:-.04em;margin:2px 0 18px}
 .amt{transition:filter .3s}
 .hush .amt{filter:blur(9px)}
-.seg{display:flex;gap:3px;height:12px}
-.seg i{display:block;height:100%;border-radius:6px;flex:0 0 0;transition:flex-grow 1s cubic-bezier(.2,.8,.2,1)}
+.seg{display:flex;gap:3px;height:6px}
+.seg i{display:block;height:100%;border-radius:3px;flex:0 0 0;transition:flex-grow 1s cubic-bezier(.2,.8,.2,1)}
 .legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px;font-size:14px;color:var(--mute)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend b{color:var(--ink);font-weight:600}
@@ -217,14 +217,14 @@ header{margin-bottom:18px}
 .open .chev{transform:rotate(180deg)}
 
 /* spends: a ring of categories */
-.spend{display:grid;grid-template-columns:148px 1fr;gap:18px;align-items:center;margin-top:8px}
-.ring{position:relative;width:148px;height:148px;border:0;padding:0;background:none;border-radius:50%}
+.spend{display:grid;grid-template-columns:136px 1fr;gap:18px;align-items:center;margin-top:8px}
+.ring{position:relative;width:136px;height:136px;border:0;padding:0;background:none;border-radius:50%}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
-.ring circle{fill:none;stroke-width:15;transition:stroke-dasharray 1s cubic-bezier(.2,.8,.2,1),stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),opacity .25s,stroke-width .25s;cursor:pointer}
+.ring circle{fill:none;stroke-width:11;transition:stroke-dasharray 1s cubic-bezier(.2,.8,.2,1),stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),opacity .25s,stroke-width .25s;cursor:pointer}
 .ring circle.track{stroke:var(--fill);cursor:default}
 .ring.picked circle:not(.on):not(.track){opacity:.25}
-.ring circle.on{stroke-width:19}
-.mid{position:absolute;inset:22px;border-radius:50%;display:grid;place-content:center;text-align:center;pointer-events:none}
+.ring circle.on{stroke-width:15}
+.mid{position:absolute;inset:18px;border-radius:50%;display:grid;place-content:center;text-align:center;pointer-events:none}
 .mid b{font-size:21px;line-height:1.2;font-weight:650;letter-spacing:-.03em}
 .mid small{color:var(--mute);font-size:12px}
 .cats{display:grid;gap:1px}
@@ -233,32 +233,27 @@ header{margin-bottom:18px}
 .cats button[aria-pressed=true]{background:var(--fill);font-weight:600}
 .cats .rest{color:var(--mute);font-size:14px}
 .delta{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--fill);font-size:13px;font-weight:600}
-#spark{display:flex;gap:3px;align-items:flex-end;height:34px;margin-top:16px}
-#spark i{flex:1;min-height:3px;border-radius:3px;background:var(--bar);transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+#spark{display:flex;gap:4px;align-items:flex-end;height:34px;margin-top:18px}
+#spark i{flex:1;max-width:14px;min-height:4px;border-radius:4px;background:var(--bar);transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
 #spark i.now{background:var(--acc)}
 @keyframes rise{from{transform:scaleY(0)}}
 
-/* calendar */
-.nextup{display:flex;align-items:center;gap:12px;margin:10px 0 12px;padding:10px 12px;border-radius:18px;background:var(--fill)}
-.nextup>div{flex:1;line-height:1.25}
-.nextup small{display:block;color:var(--mute);font-size:13px}
-.when{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--card);line-height:1;font-weight:650}
-.when small{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
-.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
-.grid>small{color:var(--mute);font-size:11px;font-weight:600;padding:2px 0 4px}
-.grid button{position:relative;height:42px;border:0;background:none;border-radius:13px;font-size:14px;padding:0;font-variant-numeric:tabular-nums}
-.grid button.past{color:var(--mute)}
-.grid button.today{box-shadow:inset 0 0 0 2px var(--acc);font-weight:650}
-.grid button[aria-pressed=true]{background:var(--ink);color:var(--card)}
-.grid .dots{position:absolute;left:0;right:0;bottom:4px;display:flex;justify-content:center;gap:2px}
-.grid .dots i{width:5px;height:5px;border-radius:50%}
-.today .dots~*{}
-.dayev{margin-top:8px}
-.dayev .line:first-child{border-top:0}
-.line .kind{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff}
-.line .kind svg{width:15px;height:15px;stroke-width:2.4}
-.done{opacity:.5}
-
+/* upcoming: two weeks in a thin strip, and what is due */
+.strip{display:grid;grid-template-columns:repeat(14,1fr);gap:2px;margin:12px -6px 4px}
+.strip button{display:grid;justify-items:center;gap:3px;padding:6px 0 7px;border:0;border-radius:14px;background:none;font-variant-numeric:tabular-nums}
+.strip small{color:var(--mute);font-size:10px;font-weight:600;letter-spacing:.03em}
+.strip span{font-size:14px;font-weight:500;line-height:1.2}
+.strip .dots{display:flex;gap:2px;height:4px}
+.strip .dots i{width:4px;height:4px;border-radius:50%}
+.strip .today span{color:var(--acc);font-weight:700}
+.strip .wkend small{opacity:.6}
+.strip [aria-pressed=true]{background:var(--fill)}
+#dayev .line{border-top:0;padding:8px 0}
+#dayev .line:first-child{margin-top:6px}
+.line .kind{flex:none;width:8px;height:8px;border-radius:50%}
+.soon{font-size:13px;color:var(--mute);margin-left:auto;padding-right:2px;white-space:nowrap}
+.done{opacity:.45}
+#calsum{font-size:13px}
 /* search and filters */
 .find{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:5;display:flex;gap:8px;margin:24px 0 10px}
 .find label{flex:1;display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5)}
@@ -289,16 +284,16 @@ header{margin-bottom:18px}
 .tally{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin:8px 4px 0}
 
 /* each payment: its bank, with a small mark for how it was paid */
-.rows button{grid-template-columns:40px 1fr auto}
-.who{position:relative;grid-row:1/3;width:40px;height:40px}
-.who>.logo{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1);overflow:hidden}
+.rows button{grid-template-columns:34px 1fr auto}
+.who{position:relative;grid-row:1/3;width:34px;height:34px}
+.who>.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#fff;overflow:hidden}
 .who>.logo svg{width:100%;height:100%}
 .who>.letter{color:#111113;font-size:15px;font-weight:650}
-.m{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;box-shadow:0 0 0 2.5px var(--card)}
-.m svg{width:11px;height:11px;stroke-width:2.6}
-.m-card{background:#f5b400;color:#3a2800}
-.m-upi{background:#7b4dff;color:#fff}
-.m-bank{background:#1a9b55;color:#fff}
+.m{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+.m svg{width:9px;height:9px;stroke-width:3}
+.m-card{background:#ffc21a;color:#2b1d00}
+.m-upi{background:#8f6bff;color:#fff}
+.m-bank{background:#2bb673;color:#fff}
 .rows small .dot{width:7px;height:7px;margin-right:5px;vertical-align:1px}
 .mini{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1);overflow:hidden;flex:none;color:#111113;font-size:11px;font-weight:650}
 .mini svg{width:100%;height:100%}
@@ -337,10 +332,9 @@ header{margin-bottom:18px}
   </div>
 
   <div class="w card" id="calcard">
-    <div class="lab"><button class="i" type="button" id="calprev" aria-label="Month before"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span id="calname"></span><button class="i" type="button" id="calnext" aria-label="Month after"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div id="nextup"></div>
-    <div class="grid" id="grid"></div>
-    <div class="dayev" id="dayev"></div>
+    <div class="lab"><span>Upcoming</span><span id="calsum"></span></div>
+    <div class="strip" id="strip" role="group" aria-label="Next two weeks"></div>
+    <div id="dayev"></div>
   </div>
 
   <div class="find" id="find">
@@ -698,7 +692,7 @@ const monthName = (m, long) => dayName(m + '-15', { month: long ? 'long' : 'shor
 const svgOf = (d, view = '0 0 24 24') => { const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'); s.setAttribute('viewBox', view); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
 const amt = (text, tag = 'span', cls = '') => el(tag, text, ('amt ' + cls).trim());
 
-const COLORS = { Food: '#ff7a1a', Groceries: '#2fb36d', Travel: '#2d8cff', Shopping: '#ff4f8b', Bills: '#f2b705', Health: '#e5484d', Insurance: '#14b8a6', Fun: '#8b5cf6', Home: '#b07d52', Cash: '#8a8580', Other: '#94a3b8', [UNSURE]: '#a3a3ad', [ASIDE]: '#6b7280' };
+const COLORS = { Food: '#ff6a1f', Groceries: '#3ccf8e', Travel: '#4c9dff', Shopping: '#ff5c9a', Bills: '#ffc21a', Health: '#ff6b6b', Insurance: '#2dd4bf', Fun: '#a78bfa', Home: '#d4a373', Cash: '#a8a29e', Other: '#94a3b8', [UNSURE]: '#a3a3ad', [ASIDE]: '#6b7280' };
 const color = c => COLORS[c] || COLORS.Other;
 const dot = c => { const d = el('i', null, 'dot'); d.style.background = c; return d; };
 const counts = p => !p.out && p.cat !== ASIDE && p.cur === 'INR';
@@ -791,9 +785,10 @@ function wealth() {
 function drawWorth() {
   const x = wealth(), box = $('worth');
   countTo($('net'), x.net);
-  const segs = [['Bank', x.bank, '#2d8cff'], ['Funds', x.mf, '#2fb36d'], ['Shares', x.eq, '#8b5cf6'], ['Cards', x.owe, 'var(--bad)']].filter(s => s[1] > 0);
+  const segs = [['Bank', x.bank, '#4c9dff'], ['Funds', x.mf, '#3ccf8e'], ['Shares', x.eq, '#a78bfa']].filter(s => s[1] > 0);
   $('seg').replaceChildren(...segs.map(([, v, c]) => { const i = el('i'); i.style.background = c; requestAnimationFrame(() => requestAnimationFrame(() => { i.style.flexGrow = v; })); return i; }));
-  const leg = segs.map(([name, v, c]) => { const s = el('span', null, name === 'Cards' ? 'owe' : ''); s.append(dot(c), name, amt((name === 'Cards' ? '\u2212' : '') + short(v), 'b')); return s; });
+  const leg = segs.map(([name, v, c]) => { const s = el('span'); s.append(dot(c), name, amt(short(v), 'b')); return s; });
+  if (x.owe > 0) { const s = el('span', null, 'owe'); s.append(dot('var(--bad)'), 'Cards', amt('\u2212' + short(x.owe), 'b')); leg.push(s); }
   // No CDSL statement yet: investments wait for its password. One tap goes there.
   if (!x.funds.length && !x.shares.length) { const s = el('span', null, 'lock'); s.append(dot('var(--dot)'), 'Funds & shares'); s.onclick = e => { e.stopPropagation(); settings(null, 'pdf_cdsl'); }; leg.push(s); }
   $('legend').replaceChildren(...leg);
@@ -802,9 +797,9 @@ function drawWorth() {
   for (const a of x.accounts.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(a.from).bank, 'mini'), sourceName(a.from), 'Statement of ' + dayName(a.asof, { day: 'numeric', month: 'short' }) + ', and payments since', round(a.paise)));
   for (const f of [...x.funds].sort((a, b) => b.value - a.value)) {
     const gain = f.invested ? (f.value - f.invested) / f.invested * 100 : null, g = gain == null ? null : el('em', (gain >= 0 ? '+' : '') + gain.toFixed(1) + '%', gain >= 0 ? 'up' : 'down');
-    lines.push(lineOf(dot('#2fb36d'), f.name.replace(/\s*-?\s*(direct|regular)\b.*$/i, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()), f.units.toFixed(3) + ' units', round(f.value), g));
+    lines.push(lineOf(dot('#3ccf8e'), f.name.replace(/\s*-?\s*(direct|regular)\b.*$/i, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()), f.units.toFixed(3) + ' units', round(f.value), g));
   }
-  for (const s of x.shares) lines.push(lineOf(dot('#8b5cf6'), s.name, s.units + ' shares', round(s.value)));
+  for (const s of x.shares) lines.push(lineOf(dot('#a78bfa'), s.name, s.units + ' shares', round(s.value)));
   for (const c of x.cards.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(c.from).bank, 'mini'), sourceName(c.from), c.bill ? 'Bill ' + round(c.bill) + (c.due ? ', due ' + dayName(c.due, { day: 'numeric', month: 'short' }) : '') : 'Spent since the last bill', '\u2212' + round(c.paise)));
   $('worthmore').replaceChildren(...lines);
 }
@@ -880,7 +875,7 @@ function recurring() {
   }
   return found;
 }
-const KIND = { bill: ['#ff5a0a', KINDS.card], sub: ['#8b5cf6', 'M4 5h16v14H4zM10 9v6l5-3z'], sip: ['#1a9b55', 'M4 18l5-6 4 3 7-9M15 6h5v5'] };
+const KIND = { bill: ['var(--acc)'], sub: ['#a78bfa'], sip: ['#3ccf8e'] };
 function events() {
   const list = [], w = worth || {};
   for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card bill', paise: b.paise, from, done: paidBill(b) });
@@ -891,44 +886,31 @@ function events() {
   return list;
 }
 function drawCal() {
-  const all = events(), m = calMonth, first = m + '-01', len = Number(later(step(m, 1) + '-01', -1).slice(8)), lead = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  $('calname').textContent = monthName(m, true);
-  $('calnext').disabled = m >= step(thisMonth(), 2);
-  const next = all.filter(e => !e.done && e.day >= today()).sort((a, b) => a.day.localeCompare(b.day))[0];
-  $('nextup').replaceChildren();
-  if (next) {
-    const box = el('div', null, 'nextup'), when = el('span', null, 'when'), n = daysTo(next.day), words = el('div', next.name);
-    when.append(el('small', dayName(next.day, { month: 'short' })), el('span', String(Number(next.day.slice(8)))));
-    words.append(el('small', n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'In ' + n + ' days'));
-    box.append(when, words, amt(round(next.paise), 'b'));
-    box.onclick = () => { calMonth = next.day.slice(0, 7); calDay = next.day; drawCal(); };
-    $('nextup').append(box);
-  }
-  const heads = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => el('small', d));
-  const cells = Array.from({ length: lead }, () => el('span'));
-  for (let d = 1; d <= len; d++) {
-    const day = `${m}-${two(d)}`, mine = all.filter(e => e.day === day), b = el('button', String(d));
-    b.type = 'button';
-    if (day < today()) b.classList.add('past');
-    if (day === today()) b.classList.add('today');
-    b.setAttribute('aria-pressed', String(day === calDay));
-    if (mine.length) { const dots = el('span', null, 'dots'); for (const k of [...new Set(mine.map(e => e.kind))]) { const i = el('i'); i.style.background = KIND[k][0]; dots.append(i); } b.append(dots); b.setAttribute('aria-label', `${d}: ${mine.map(e => e.name).join(', ')}`); }
+  const all = events(), start = today(), days = Array.from({ length: 14 }, (_, i) => later(start, i));
+  $('strip').replaceChildren(...days.map(day => {
+    const b = el('button'), mine = all.filter(e => e.day === day && !e.done), dots = el('span', null, 'dots'), wd = new Date(day + 'T12:00:00Z').getUTCDay();
+    b.type = 'button'; b.setAttribute('aria-pressed', String(day === calDay));
+    if (day === start) b.classList.add('today'); if (wd === 0 || wd === 6) b.classList.add('wkend');
+    for (const k of [...new Set(mine.map(e => e.kind))]) { const i = el('i'); i.style.background = KIND[k][0]; dots.append(i); }
+    b.append(el('small', 'SMTWTFS'[wd]), el('span', String(Number(day.slice(8)))), dots);
+    b.setAttribute('aria-label', dayName(day, { weekday: 'long', day: 'numeric', month: 'long' }) + (mine.length ? ': ' + mine.map(e => e.name).join(', ') : ''));
     b.onclick = () => { calDay = calDay === day ? null : day; drawCal(); };
-    cells.push(b);
-  }
-  $('grid').replaceChildren(...heads, ...cells);
-  const chosen = calDay ? all.filter(e => e.day === calDay) : [];
-  $('dayev').replaceChildren(...(calDay && !chosen.length ? [el('p', 'Nothing due on ' + dayName(calDay, { day: 'numeric', month: 'short' }) + '.', 'mute')] : []), ...chosen.map(e => {
-    const l = el('div', null, 'line' + (e.done ? ' done' : '')), k = el('i', null, 'kind'), t = el('span', e.name, 't');
-    k.style.background = KIND[e.kind][0]; k.append(svgOf(KIND[e.kind][1]));
-    t.append(el('small', sourceName(e.from) + (e.done ? (e.kind === 'bill' ? ' \u00b7 paid' : ' \u00b7 paid') : '')));
-    l.append(k, t, amt(round(e.paise), 'b'));
+    return b;
+  }));
+  // A day picked: what is on it. Otherwise the next few things due, soonest first.
+  const ahead = all.filter(e => !e.done && e.day >= start).sort((a, b) => a.day.localeCompare(b.day));
+  const list = calDay ? all.filter(e => e.day === calDay) : ahead.slice(0, 3);
+  const in14 = ahead.filter(e => e.day <= days[13]).reduce((s, e) => s + e.paise, 0);
+  $('calsum').replaceChildren(...(in14 ? [amt(short(in14) + ' in 2 weeks')] : []));
+  $('dayev').replaceChildren(...(!list.length ? [el('p', calDay ? 'Nothing due that day.' : 'Nothing due soon.', 'mute')] : list.map(e => {
+    const l = el('div', null, 'line' + (e.done ? ' done' : '')), k = el('i', null, 'kind'), t = el('span', e.name, 't'), n = daysTo(e.day);
+    k.style.background = KIND[e.kind][0];
+    t.append(el('small', sourceName(e.from) + (e.done ? ' \u00b7 paid' : '')));
+    l.append(k, t, el('span', e.done ? '' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : dayName(e.day, { day: 'numeric', month: 'short' }), 'soon'), amt(round(e.paise), 'b'));
     if (e.p) { l.style.cursor = 'pointer'; l.onclick = () => detail(e.p); }
     return l;
-  }));
+  })));
 }
-$('calprev').onclick = () => { calMonth = step(calMonth, -1); calDay = null; drawCal(); };
-$('calnext').onclick = () => { calMonth = step(calMonth, 1); calDay = null; drawCal(); };
 
 // ---------- Search and filters ----------
 const X = 'M6 6l12 12M18 6 6 18';
@@ -1083,6 +1065,7 @@ setInterval(() => { if (user) status(); }, 60000);
 
 // ---------- A look at the design with made-up payments, at ?demo ----------
 function demo() {
+  if (!new URLSearchParams(location.search).has('light')) document.documentElement.dataset.theme = 'dark';
   const shops = [['SWIGGY', 3, 320], ['ZOMATO', 4, 450], ['BLINKIT', 5, 610], ['UBER INDIA', 6, 240], ['AMAZON PAY', 8, 1499], ['NETFLIX.COM', 0, 649], ['SPOTIFY', 0, 119], ['APOLLO PHARMACY', 12, 380], ['AIRTEL', 0, 599], ['STARBUCKS', 7, 410], ['IRCTC', 20, 1210], ['RANDOM CAFE', 9, 260]];
   const froms = ['HDFC card 1111', 'HSBC card 2222', 'ICICI card 3333', 'SBI account 4444', 'IDFC account 5555'], list = [];
   let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
