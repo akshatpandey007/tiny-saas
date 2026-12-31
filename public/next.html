@@ -999,7 +999,7 @@ const STRIP_BACK = 14, STRIP_AHEAD = 92, CELL = 52;
 function drawCal() {
   const start = today(), first = later(start, -STRIP_BACK), last = later(start, STRIP_AHEAD);
   const all = events(last), spentOn = new Map();
-  for (const p of pays) if (p.day >= first && p.day < start && counts(p) && p.paise > 0) spentOn.set(p.day, (spentOn.get(p.day) || 0) + 1);
+  for (const p of pays) if (p.day >= first && p.day <= start && counts(p) && p.paise > 0) spentOn.set(p.day, (spentOn.get(p.day) || 0) + 1);
   const cells = [];
   for (let day = first; day <= last; day = later(day, 1)) {
     const mine = all.filter(e => e.day === day), b = el('button'), isFirst = day.endsWith('-01');
@@ -1027,7 +1027,7 @@ function drawCal() {
   calHead();
   // Under the days, on one line: the day you picked, or the next payments, soonest first.
   let list, empty = 'Nothing due soon.';
-  if (calDay && calDay < start) {
+  if (calDay && calDay <= start) {
     list = all.filter(e => e.day === calDay).concat(pays.filter(p => p.day === calDay && counts(p) && p.paise > 0).map(p => ({ day: p.day, name: p.name, paise: p.paise, cat: p.cat, spent: true, p })));
     empty = 'Nothing spent on ' + dayName(calDay, { day: 'numeric', month: 'short' }) + '.';
   } else if (calDay) {
