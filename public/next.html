@@ -697,7 +697,8 @@ async function fetchAll() {
   synced = started; raw = list; rules = fields(prefs?.fields).rules || {}; checked = fields(sync?.fields).checked || 0; worth = have ? fields(have.fields) : null; loaded = Date.now();
 }
 const keep = () => save('cache', { raw, rules, checked, worth, synced, fullAt });
-const say = e => e === 'offline' ? 'No connection. Try again.' : e === 'expired' ? 'Sign in again.' : e === 'denied' ? 'This Google account can\'t see the payments.' : 'Something went wrong (' + e + ').';
+// 429: Firebase's free plan has used up its reads for the day. What's saved on this phone still shows.
+const say = e => e === 'error 429' ? 'Showing saved payments. New ones load after 1:30 PM, when the day\u2019s free reads renew.' : e === 'offline' ? 'No connection. Try again.' : e === 'expired' ? 'Sign in again.' : e === 'denied' ? 'This Google account can\'t see the payments.' : 'Something went wrong (' + e + ').';
 async function refresh() {
   if (busy || !user || DEMO) return;
   busy = true; status('Loading');
