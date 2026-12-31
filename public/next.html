@@ -791,6 +791,8 @@ function show() {
 function draw() {
   $('welcome').hidden = !!user; $('app').hidden = !user;
   if (!user) return;
+  // The calendar opens on the month of the next payment, so the end of a month never shows an empty one.
+  if (firstPaint) { const n = events(later(today(), 40)).filter(e => !e.done && e.day >= today()).sort((a, b) => a.day.localeCompare(b.day))[0]; if (n && !events(later(step(thisMonth(), 1) + '-01', -1)).some(e => !e.done && e.day >= today() && e.day.startsWith(thisMonth()))) calMonth = n.day.slice(0, 7); }
   drawWorth(); drawSpend(); drawCal(); drawFilters(); drawList();
   firstPaint = false;
   status();
