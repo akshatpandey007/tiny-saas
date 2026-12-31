@@ -787,10 +787,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && us
   $('wsay').textContent = why;
   if (user) refresh();
   // Back from connecting a Gmail inbox.
-  const back = location.hash.match(/^#gmail=(\w+)$/)?.[1];
+  const back = location.hash.match(/^#gmail=([\w-]+)$/)?.[1];
   if (back && user) {
     history.replaceState(null, '', location.pathname);
-    settings({ connected: 'Gmail inbox connected. It\u2019s read from the next check.', cancelled: 'Gmail wasn\u2019t connected.', expired: 'That took too long. Try Connect a Gmail inbox again.' }[back] || 'Gmail couldn\u2019t be connected. Try again.');
+    settings({ connected: 'Gmail inbox connected. It\u2019s read from the next check.', cancelled: 'Gmail wasn\u2019t connected.', expired: 'That took too long. Try Connect a Gmail inbox again.',
+      noscope: 'Google didn\u2019t give Gmail access. On Google\u2019s page, tick the box to let Expenses read your email, then continue.',
+      norefresh: 'Google didn\u2019t give a lasting key. Try Connect a Gmail inbox again.',
+      'failed-invalid_client': 'Google says the Google sign-in secret doesn\u2019t match. Paste it again in Setup.',
+      'failed-unauthorized_client': 'Google says the Google sign-in secret doesn\u2019t match. Paste it again in Setup.' }[back]
+      || 'Gmail couldn\u2019t be connected (' + back + '). Try again.');
   }
 })();
 </script>
