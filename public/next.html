@@ -265,6 +265,8 @@ header{margin-bottom:18px}
 .logos>*+*{margin-left:-5px}
 .tiny{flex:none;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#fff;overflow:hidden;box-shadow:0 0 0 1.5px var(--card);color:#fff;font-size:9px;font-weight:700;font-style:normal;line-height:1}
 .tiny svg{width:100%;height:100%}
+.tiny img{position:absolute;inset:14%;width:72%;height:72%;object-fit:contain}
+.tiny:has(img){position:relative;color:transparent}
 .tiny.letter{color:#111113}
 .tiny.more{background:var(--fill);color:var(--mute);font-size:8px}
 .grid.slide{animation:slide .3s cubic-bezier(.2,.8,.2,1)}
@@ -1053,7 +1055,7 @@ const KIND = { bill: ['var(--acc)', KINDS.card], sub: ['#b9a4ff', 'M4 5h16v14H4z
 // Everything due or paid up to a day: card bills from the statements, and each subscription and SIP, ahead month by month.
 function events(until) {
   const list = [], w = worth || {};
-  for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card', paise: b.paise, from, done: paidBill(b) });
+  for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card bill', paise: b.paise, from, done: paidBill(b) });
   // Charges a mail named ahead of time (Apple's renewals, Airtel's bill). One that is also a repeat found in the payments
   // names it and fixes its day; any other goes on as it is.
   const coming = [...(w.upcoming || [])], subs = recurring();
@@ -1140,9 +1142,18 @@ $('calprev').onclick = () => $('strip').scrollBy({ left: -7 * CELL, behavior: 's
 $('calnext').onclick = () => $('strip').scrollBy({ left: 7 * CELL, behavior: 'smooth' });
 
 // The small mark for a payment due: the card's bank logo for a bill, the first letter in its category colour for a subscription.
+// Each brand's own icon, shipped with the app (logos/), so the calendar shows Apple as Apple. A first letter only when none is known.
+const BRANDS = [[/claude|anthropic/i, 'claude'], [/icloud/i, 'icloud'], [/apple music/i, 'applemusic'], [/apple/i, 'apple'], [/youtube/i, 'youtube'],
+  [/airtel/i, 'airtel'], [/\bjio\b/i, 'jio'], [/policy ?bazaar/i, 'policybazaar'], [/netflix/i, 'netflix'], [/spotify/i, 'spotify'], [/hotstar/i, 'hotstar'],
+  [/linkedin/i, 'linkedin'], [/chatgpt|openai/i, 'openai'], [/prime video/i, 'primevideo'], [/google/i, 'google'], [/amazon/i, 'amazon'], [/swiggy|instamart/i, 'swiggy'],
+  [/zomato/i, 'zomato'], [/uber/i, 'uber'], [/care health/i, 'care'], [/bajaj/i, 'bajajlife'], [/livpure/i, 'livpure'], [/playstation/i, 'playstation'],
+  [/^hdfc .*fund|hdfc (defence|small cap|flexi|mid)/i, 'hdfcmf'], [/parag parikh|ppfas/i, 'ppfas'], [/^quant /i, 'quant'], [/^sbi .*(fund|psu)/i, 'sbimf'], [/motilal/i, 'motilal']];
 function markOf(e) {
   if (e.kind === 'bill') return logo(parts(e.from).bank, 'tiny');
-  const m = el('i', (e.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase(), 'tiny'); m.style.background = color(e.cat || 'Other'); return m;
+  const key = BRANDS.find(b => b[0].test(e.name))?.[1] || (e.kind === 'sip' ? 'groww' : '');
+  const m = el('i', (e.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase(), 'tiny'); m.style.background = color(e.cat || 'Other');
+  if (key) { const img = new Image(); img.src = '/logos/' + key + '.png'; img.alt = ''; img.decoding = 'async'; img.onerror = () => img.remove(); m.style.background = '#fff'; m.append(img); }
+  return m;
 }
 
 // ---------- Insights: a few things worth knowing, one tile each ----------
