@@ -233,7 +233,7 @@ header{margin-bottom:18px}
 .cats button[aria-pressed=true]{background:var(--fill);font-weight:600}
 .cats .rest{color:var(--mute);font-size:14px}
 .delta{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--fill);font-size:13px;font-weight:600}
-#spark{display:flex;gap:4px;align-items:flex-end;height:34px;margin-top:18px}
+#spark{display:flex;gap:4px;align-items:flex-end;height:56px;margin-top:20px}
 #spark i{flex:1;max-width:14px;min-height:4px;border-radius:4px;background:var(--bar);transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
 #spark i.now{background:var(--acc)}
 @keyframes rise{from{transform:scaleY(0)}}
@@ -692,7 +692,7 @@ const monthName = (m, long) => dayName(m + '-15', { month: long ? 'long' : 'shor
 const svgOf = (d, view = '0 0 24 24') => { const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'); s.setAttribute('viewBox', view); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
 const amt = (text, tag = 'span', cls = '') => el(tag, text, ('amt ' + cls).trim());
 
-const COLORS = { Food: '#ff6a1f', Groceries: '#3ccf8e', Travel: '#4c9dff', Shopping: '#ff5c9a', Bills: '#ffc21a', Health: '#ff6b6b', Insurance: '#2dd4bf', Fun: '#a78bfa', Home: '#d4a373', Cash: '#a8a29e', Other: '#94a3b8', [UNSURE]: '#a3a3ad', [ASIDE]: '#6b7280' };
+const COLORS = { Food: '#ff6a1f', Groceries: '#7fd1a8', Travel: '#8fb8ff', Shopping: '#f49ac1', Bills: '#f5d06b', Health: '#f19999', Insurance: '#7dd3c8', Fun: '#b9a4ff', Home: '#d9b48f', Cash: '#bdb8b3', Other: '#9aa3b1', [UNSURE]: '#a3a3ad', [ASIDE]: '#6b7280' };
 const color = c => COLORS[c] || COLORS.Other;
 const dot = c => { const d = el('i', null, 'dot'); d.style.background = c; return d; };
 const counts = p => !p.out && p.cat !== ASIDE && p.cur === 'INR';
@@ -785,7 +785,7 @@ function wealth() {
 function drawWorth() {
   const x = wealth(), box = $('worth');
   countTo($('net'), x.net);
-  const segs = [['Bank', x.bank, '#4c9dff'], ['Funds', x.mf, '#3ccf8e'], ['Shares', x.eq, '#a78bfa']].filter(s => s[1] > 0);
+  const segs = [['Bank', x.bank, '#8fb8ff'], ['Funds', x.mf, '#7fd1a8'], ['Shares', x.eq, '#b9a4ff']].filter(s => s[1] > 0);
   $('seg').replaceChildren(...segs.map(([, v, c]) => { const i = el('i'); i.style.background = c; requestAnimationFrame(() => requestAnimationFrame(() => { i.style.flexGrow = v; })); return i; }));
   const leg = segs.map(([name, v, c]) => { const s = el('span'); s.append(dot(c), name, amt(short(v), 'b')); return s; });
   if (x.owe > 0) { const s = el('span', null, 'owe'); s.append(dot('var(--bad)'), 'Cards', amt('\u2212' + short(x.owe), 'b')); leg.push(s); }
@@ -797,9 +797,9 @@ function drawWorth() {
   for (const a of x.accounts.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(a.from).bank, 'mini'), sourceName(a.from), 'Statement of ' + dayName(a.asof, { day: 'numeric', month: 'short' }) + ', and payments since', round(a.paise)));
   for (const f of [...x.funds].sort((a, b) => b.value - a.value)) {
     const gain = f.invested ? (f.value - f.invested) / f.invested * 100 : null, g = gain == null ? null : el('em', (gain >= 0 ? '+' : '') + gain.toFixed(1) + '%', gain >= 0 ? 'up' : 'down');
-    lines.push(lineOf(dot('#3ccf8e'), f.name.replace(/\s*-?\s*(direct|regular)\b.*$/i, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()), f.units.toFixed(3) + ' units', round(f.value), g));
+    lines.push(lineOf(dot('#7fd1a8'), f.name.replace(/\s*-?\s*(direct|regular)\b.*$/i, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()), f.units.toFixed(3) + ' units', round(f.value), g));
   }
-  for (const s of x.shares) lines.push(lineOf(dot('#a78bfa'), s.name, s.units + ' shares', round(s.value)));
+  for (const s of x.shares) lines.push(lineOf(dot('#b9a4ff'), s.name, s.units + ' shares', round(s.value)));
   for (const c of x.cards.sort((a, b) => b.paise - a.paise)) lines.push(lineOf(logo(parts(c.from).bank, 'mini'), sourceName(c.from), c.bill ? 'Bill ' + round(c.bill) + (c.due ? ', due ' + dayName(c.due, { day: 'numeric', month: 'short' }) : '') : 'Spent since the last bill', '\u2212' + round(c.paise)));
   $('worthmore').replaceChildren(...lines);
 }
@@ -845,7 +845,7 @@ function drawSpend() {
   // A bar per day of the month, today's in orange.
   const last = m === thisMonth() ? Number(today().slice(8)) : Number(later(step(m, 1) + '-01', -1).slice(8));
   const vals = Array.from({ length: last }, (_, i) => perDay.get(`${m}-${two(i + 1)}`) || 0), tall = Math.max(1, ...vals);
-  $('spark').replaceChildren(...vals.map((v, i) => { const b = el('i', null, m === thisMonth() && i === last - 1 ? 'now' : ''); b.style.height = Math.max(3, v / tall * 34) + 'px'; b.style.animationDelay = firstPaint ? i * 12 + 'ms' : '0ms'; if (!firstPaint) b.style.animation = 'none'; return b; }));
+  $('spark').replaceChildren(...vals.map((v, i) => { const b = el('i', null, m === thisMonth() && i === last - 1 ? 'now' : ''); b.style.height = Math.max(4, v / tall * 56) + 'px'; b.style.animationDelay = firstPaint ? i * 12 + 'ms' : '0ms'; if (!firstPaint) b.style.animation = 'none'; return b; }));
 }
 function pickCat(cat) {
   if (cats.size === 1 && cats.has(cat)) cats.clear(); else { cats.clear(); cats.add(cat); }
@@ -875,7 +875,7 @@ function recurring() {
   }
   return found;
 }
-const KIND = { bill: ['var(--acc)'], sub: ['#a78bfa'], sip: ['#3ccf8e'] };
+const KIND = { bill: ['var(--acc)'], sub: ['#b9a4ff'], sip: ['#7fd1a8'] };
 function events() {
   const list = [], w = worth || {};
   for (const [from, b] of Object.entries(w.bills || {})) if (b.due) list.push({ day: b.due, kind: 'bill', name: parts(from).bank + ' card bill', paise: b.paise, from, done: paidBill(b) });
@@ -1073,7 +1073,7 @@ function demo() {
     const [name, every, base] = shops[Math.floor(rnd() * shops.length)];
     if (!every) continue;
     const day = later(today(), -Math.floor(rnd() * 62)), from = froms[Math.floor(rnd() * froms.length)];
-    list.push({ id: 'd' + i, day, time: two(8 + Math.floor(rnd() * 13)) + ':' + two(Math.floor(rnd() * 60)), paise: Math.round(base * (0.6 + rnd()) * 100), cur: 'INR', raw: (from.includes('account') ? 'UPI/DR/' : '') + name, from, exact: true, got: Date.parse(day) });
+    list.push({ id: 'd' + i, day, time: two(8 + Math.floor(rnd() * 13)) + ':' + two(Math.floor(rnd() * 60)), paise: Math.round(base * (0.6 + rnd()) * 100), cur: 'INR', raw: (from.includes('account') ? 'UPI/DR/' + (100000000000 + i) + '/' : '') + name, from, exact: true, got: Date.parse(day) });
   }
   for (const [name, dom, base, from] of [['NETFLIX.COM', '05', 649, 'HDFC card 1111'], ['SPOTIFY', '12', 119, 'HSBC card 2222'], ['AIRTEL', '20', 599, 'ICICI card 3333']])
     for (const m of [step(thisMonth(), -2), step(thisMonth(), -1), thisMonth()]) { const day = m + '-' + dom; if (day <= today()) list.push({ id: name + m, day, time: '', paise: base * 100, cur: 'INR', raw: name, from, exact: true, got: Date.parse(day) }); }
