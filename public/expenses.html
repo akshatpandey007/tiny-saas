@@ -505,13 +505,14 @@ async function vaultPart() {
   for (const id of ['inboxes', 'pdfs', 'keys']) $(id).replaceChildren(el('p', 'Loading', 'mute'));
   $('connect').disabled = true;
   let st;
-  try { st = await vault('/status'); } catch (e) { for (const id of ['inboxes', 'pdfs', 'keys']) $(id).replaceChildren(); $('inboxes').append(el('p', sayAny(e), 'mute bad')); return; }
+  // If the vault can't be reached, the fields still show: saving can work a moment later.
+  try { st = await vault('/status'); } catch (e) { st = { gmail: [], secrets: {}, clientReady: true, problem: sayAny(e) }; }
   $('inboxes').replaceChildren(...(st.gmail.length ? st.gmail.map(g => {
     const row = el('div', null, 'acct'), who = el('div', g.email);
     who.append(el('small', g.ok ? 'Connected ' + dayName(india(g.at).slice(0, 10), { day: 'numeric', month: 'short' }) : 'Needs connecting again', g.ok ? '' : 'bad'));
     row.append(who);
     return row;
-  }) : [el('p', 'None yet.', 'mute')]));
+  }) : [el('p', st.problem ? 'Couldn\u2019t check the inboxes: ' + st.problem : 'None yet.', st.problem ? 'mute bad' : 'mute')]));
   const ready = st.clientReady && st.secrets.google_client_secret;
   $('connect').disabled = !ready;
   $('connect').title = ready ? '' : 'Save the Google sign-in secret first';
