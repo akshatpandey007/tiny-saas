@@ -54,3 +54,18 @@ self.addEventListener('fetch', e => {
     return Promise.race([fresh.then(r => r.ok ? r : hit), new Promise(r => setTimeout(r, PATIENCE, hit))]).catch(() => hit);
   })());
 });
+
+// Expenses: its vault sends a reminder on the morning a card bill or subscription is due. A tap opens Expenses.
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* not ours */ }
+  e.waitUntil(self.registration.showNotification(String(m.title || 'Expenses').slice(0, 80), { body: String(m.body || '').slice(0, 300), icon: ROOT + 'icon-192.png', tag: 'expenses-due' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const page = ROOT + 'expenses';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => new URL(c.url).pathname.startsWith(page));
+    return open ? open.focus() : self.clients.openWindow(page);
+  }));
+});

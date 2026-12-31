@@ -8,10 +8,10 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/owners/$(request.auth.token.email));
     }
-    // The owner may sort a payment, note it or leave it out, and change nothing else.
+    // The owner may sort a payment, note it or leave it out, and change nothing else ('at' is when, for other devices).
     match /pays/{id} {
       allow read: if owner();
-      allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['one', 'note', 'out']);
+      allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['one', 'note', 'out', 'at']);
     }
     // Each card's latest bill. Not shown in the app yet.
     match /cards/{id} {
