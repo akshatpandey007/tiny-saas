@@ -368,6 +368,7 @@ header{margin-bottom:18px}
 .covrow i.later{background:none;box-shadow:inset 0 0 0 1px var(--line)}
 .covrow i.st{outline:2px solid var(--green);outline-offset:1px}
 .covrow i.lock{outline:2px dashed var(--bad);outline-offset:1px}
+.covrow i.skip{background:none;box-shadow:inset 0 0 0 1px var(--line);opacity:.45}
 .covrow.head{color:var(--mute);font-size:10px;text-align:center}
 .setrow{display:flex;align-items:center;justify-content:space-between;min-height:52px;border-bottom:1px solid var(--line)}
 .switch{width:52px;height:32px;border:0;border-radius:999px;background:var(--fill);position:relative;padding:0}
@@ -545,7 +546,7 @@ const two = n => String(n).padStart(2, '0');
 // Banks write Indian time. Kept as text, so it doesn't shift when the phone is in another country.
 const india = ms => new Date(ms + 5.5 * 36e5).toISOString().slice(0, 19);
 // The bank only says "NACH" for an automatic debit, such as a SIP.
-const isAuto = p => /^(NACH|ACH|ECS)$|^(NACH|ACH|ECS) ?DR\b|^ACHDR\b/i.test(p.raw) && !p.income;
+const isAuto = p => (/^(NACH|ACH|ECS)$|^(NACH|ACH|ECS) ?DR\b|^ACHDR\b/i.test(p.raw) || /indian clearin/i.test(p.raw)) && !p.income;   // SBI writes a fund's mandate as "YESB0000001 Indian Clearing"
 
 // ---------- Shops and categories ----------
 const ASIDE = 'Not spending', UNSURE = 'To sort';
@@ -558,7 +559,7 @@ const SHOPS = [ // what the bank writes, a readable name (or none, to keep the b
   [/amazon/i, 'Amazon', 'Shopping'], [/duty free/i, '', 'Shopping'], [/flipkart/i, 'Flipkart', 'Shopping'], [/myntra/i, 'Myntra', 'Shopping'], [/ajio/i, 'AJIO', 'Shopping'],
   [/youtube/i, 'YouTube', 'Fun'], [/netflix/i, 'Netflix', 'Fun'], [/spotify/i, 'Spotify', 'Fun'], [/hotstar/i, 'Hotstar', 'Fun'], [/bookmyshow/i, 'BookMyShow', 'Fun'], [/pvr|inox/i, 'PVR INOX', 'Fun'],
   [/airtel/i, 'Airtel', 'Bills'], [/\bjio\b|reliance jio/i, 'Jio', 'Bills'], [/\bapple ?(services|\.com)|applese|applein|appleservices|itunes/i, 'Apple', 'Bills'], [/electric|broadband|recharge|google/i, '', 'Bills'],
-  [/groww/i, 'Groww SIP', ASIDE], [/policy ?bazaar/i, 'Policybazaar', 'Insurance'], [/insuran|\blic\b/i, '', 'Insurance'],
+  [/groww/i, 'Groww SIP', ASIDE], [/^mutual fund$/i, 'Mutual fund', ASIDE], [/policy ?bazaar/i, 'Policybazaar', 'Insurance'], [/insuran|\blic\b/i, '', 'Insurance'],
   [/apollo/i, 'Apollo Pharmacy', 'Health'], [/\b1 ?mg\b/i, 'Tata 1mg', 'Health'], [/pharm|hospital|clinic|medical|diagnost/i, '', 'Health'], [/urban ?(clap|company)/i, 'Urban Company', 'Home'],
   [/restaurant|\bcafe\b|coffee|kitche|bakery|pizza|burger|starbucks|food/i, '', 'Food'], [/\batm\b|cash w/i, 'Cash', 'Cash'],
 ];
@@ -606,21 +607,59 @@ function badge(from, app) {
   box.append(logo(bank), draw('-6 -6 36 36', 'kind', [[null, KINDS[kind]]]), ...(app ? [logo(app)] : []), digits, el('span', from + (app ? ', ' + app : ''), 'sr'));
   return box;
 }
+// A bank account's line, as the name of who was paid. SBI and IDFC write "UPI/DR/<reference>/<who>/<their bank>/<their UPI id>/<note>",
+// with the name cut to a few letters and sometimes broken across two lines; NEFT and IMPS lines carry the other side's name at the end.
+const BY_UPI_ID = [[/cred\.?club|credclub|credpay/i, 'CRED'], [/amazon/i, 'Amazon'], [/oyorooms/i, 'OYO'], [/meesho/i, 'Meesho'], [/swiggy/i, 'Swiggy'], [/zomato/i, 'Zomato'],
+  [/zepto/i, 'Zepto'], [/blinkit|grofers/i, 'Blinkit'], [/bigbasket/i, 'BigBasket'], [/uber/i, 'Uber'], [/olacabs|^ola\b/i, 'Ola'], [/rapido/i, 'Rapido'], [/irctc/i, 'IRCTC'],
+  [/applese|apple/i, 'Apple'], [/netflix/i, 'Netflix'], [/spotify/i, 'Spotify'], [/jio/i, 'Jio'], [/airtel/i, 'Airtel'], [/groww/i, 'Groww'], [/zerodha/i, 'Zerodha'],
+  [/dcbniyo/i, 'DCB Bank'], [/bsestarmf|nbt\.elemen|^indian ?cl/i, 'Mutual fund'], [/razorpay|rpy\./i, 'Razorpay payment'], [/hungerbo/i, 'HungerBox'], [/nsdl/i, 'NSDL'], [/magicpin/i, 'Magicpin'], [/myntra/i, 'Myntra'], [/flipkart/i, 'Flipkart'], [/actcorp/i, 'ACT Fibernet'], [/add-?money/i, 'Paytm wallet']];
+const LINES = [[/indian clearin/i, 'SIP'], [/sgbs|sovereign gold/i, 'Sovereign Gold Bond'], [/atm ?card amc|debit card.*(amc|fee)/i, 'Debit card fee'],
+  [/fail insuf bal/i, 'Bounce charge, low balance'], [/ecs\/ach ret/i, 'Bounce charge, auto-debit'], [/amb_?charge/i, 'Minimum balance charge'],
+  [/\b[csi]gst\b.*charge/i, 'GST on a bank charge'], [/cbdt/i, 'Income tax'], [/itdtax refund/i, 'Income tax refund'], [/interest credit|savings ?interest/i, 'Interest'], [/^cr int db/i, 'Interest taken back'], [/^UPI\/DR\/\d+\/\s*Bank Acc\//i, 'Bank transfer']];
+const tidy = w => w.trim().replace(/\s+/g, ' ').replace(/\s+(pvt|private|pri|ltd|limited|l)\.?$/i, '').toLowerCase()
+  .replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).replace(/\b[a-z]+\b/gi, x => ACRONYMS.has(x.toUpperCase()) ? x.toUpperCase() : x).replace(/\bFu(nd?)?$/, 'Fund');
+function bankLine(raw) {
+  const line = LINES.find(l => l[0].test(raw));
+  if (line) return line[1];
+  const s = raw.replace(/\s+(WDL|DEP) TFR\b.*$|\s+AT \d{5}\b.*$|\s+Page no\..*$/i, '').trim();
+  const u = s.match(/^UPI\/(DR|CR|MOB)\/\d+\/\s*([^/]*)(?:\/\s*([^/]*))?(?:\/\s*([^/]*))?/i);
+  if (u) {
+    const [, how, who, , id = ''] = u;
+    if (how.toUpperCase() === 'MOB') // IDFC's own app: the line holds only the note, not who was paid
+      return /cred/i.test(who) ? 'CRED' : /phonepe/i.test(who) ? 'PhonePe payment' : /razorpay/i.test(who) ? 'Razorpay payment' : /addmoney|self/i.test(who) ? 'Own account' : 'UPI payment';
+    const hit = BY_UPI_ID.find(v => v[0].test(id) || v[0].test(who.replace(/\s/g, '')));
+    if (hit) return hit[1];
+    // SBI breaks a line after the name's 7th letter: "CHERKUP A" was CHERKUPA.
+    return tidy(who.trim().replace(/^(\S{7}) (\S{1,2})$/, '$1$2')) || 'UPI payment';
+  }
+  if (/^NEFT\*/i.test(s)) return tidy(s.split('*').pop()) || 'NEFT';
+  if (/^IMPS/i.test(s)) {
+    if (/pytm/i.test(s)) return 'Paytm transfer';
+    const part = s.split('/').map(x => x.trim()).filter(x => /[a-z]{3}/i.test(x) && !/^(imps|p2a|fund trf|mob|inet)/i.test(x) && !/^X+/.test(x));
+    return part.length ? tidy(part[0].replace(/^XX\d+\//, '')) : 'IMPS transfer';
+  }
+  return '';
+}
+// The name the app used before bankLine: the owner's categories saved under it still count.
+function oldName(raw) {
+  const upi = raw.match(/^UPI\/(?:DR|CR)\/\d+\/([^/]+)/i)?.[1]?.trim();
+  return (upi && upi.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) || raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|PTM|PHP|UPI)[* -]/, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
+    .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim();
+}
 function shopOf(t) {
   if (t.income) return { name: 'Money in', key: 'money in', cat: ASIDE };
   // Paying a card's bill is not spending: what was bought with the card is counted already.
   if (t.bill) return { name: 'Card bill paid', key: 'card bill paid', cat: ASIDE };
   // The owner's automatic debits are SIPs. One that Groww's email confirms is money moved, not spent. Any other could
   // still be something else, so each amount is sorted once by hand.
-  if (isAuto(t)) return { name: 'SIP', key: `auto ${t.from} ${t.paise}`, cat: t.sip ? ASIDE : UNSURE };
+  if (isAuto(t)) return { name: 'SIP', key: `auto ${t.from} ${t.paise}`, old: oldName(t.raw).toLowerCase(), cat: t.sip ? ASIDE : UNSURE };
   // Statement rows can start with their date ("15 Oct 26 ..."): it isn't part of the name.
   const raw = t.raw.replace(/^\d{1,2} [A-Za-z]{3} \d{2,4} +/, '');
   const known = SHOPS.find(s => s[0].test(raw));
-  // A bank account's UPI line: "UPI/DR/<reference>/<who>/<their bank>/...". The name is who was paid.
-  const upi = raw.match(/^UPI\/(?:DR|CR)\/\d+\/([^/]+)/i)?.[1]?.trim();
-  const name = known?.[1] || (upi && upi.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase())) || raw.replace(/^(RSP|RAZ|CAS|PAY|PYU|PTM|PHP|UPI)[* -]/, '').replace(/^www\./i, '').replace(/\s+(pvt|private|ltd|limited)\b.*$/i, '')
-    .toLowerCase().replace(/(^|[\s&-])[a-z]/g, c => c.toUpperCase()).trim() || t.raw;
-  return { name, key: name.toLowerCase(), cat: known?.[2] || UNSURE };
+  const account = / account /.test(t.from || '');
+  const name = known?.[1] || (account && bankLine(raw)) || oldName(raw) || t.raw;
+  const old = oldName(raw).toLowerCase(), cat = known?.[2] || SHOPS.find(s => s[0].test(name))?.[2] || UNSURE;
+  return { name, key: name.toLowerCase(), old: old !== name.toLowerCase() ? old : '', cat };
 }
 
 // ---------- Storage, on this device ----------
@@ -940,7 +979,7 @@ function status(text, bad) {
 }
 
 function show() {
-  pays = raw.map(p => { const s = shopOf(p); const mine = p.one || rules[s.key]; return { ...p, name: s.name, key: s.key, cat: mine || p.cat || s.cat, unknown: s.cat === UNSURE && !rules[s.key], byClaude: !mine && !!p.cat, note: p.note ?? '' }; })
+  pays = raw.map(p => { const s = shopOf(p); const mine = p.one || rules[s.key] || (s.old && rules[s.old]); return { ...p, name: s.name, key: s.key, cat: mine || p.cat || s.cat, unknown: s.cat === UNSURE && !mine, byClaude: !mine && !!p.cat, note: p.note ?? '' }; })
     .sort((a, b) => a.day === b.day ? (b.time || '').localeCompare(a.time || '') : b.day.localeCompare(a.day));
   const near = new Map();
   for (const p of pays) if (!p.exact && !p.out) {
@@ -1512,6 +1551,7 @@ function drawCover() {
   const box = $('cover'), now = thisMonth(), counts = new Map(), first = new Map();
   for (const p of pays) { if (!counts.has(p.from)) counts.set(p.from, new Map()); const m = p.day.slice(0, 7), c = counts.get(p.from); c.set(m, (c.get(m) || 0) + 1); if (!first.has(p.from) || m < first.get(p.from)) first.set(p.from, m); }
   const st = worth?.coverage?.statements || {}, back = worth?.coverage?.back || {};
+  const since = worth?.coverage?.since || {}, startOf = from => { const k = Object.keys(since).find(n => from.toLowerCase().startsWith(n.toLowerCase())); return k && since[k] < first.get(from) ? since[k] : first.get(from); };
   const stateOf = (from, m) => { for (const [name, months] of Object.entries(st)) if (from.toLowerCase().startsWith(name.toLowerCase()) && months[m]) return months[m]; return ''; };
   const top = el('div', null, 'covtop'), prev = el('button', null, 'i'), next = el('button', null, 'i');
   for (const [b, d, label] of [[prev, -1, 'Year before'], [next, 1, 'Year after']]) { b.type = 'button'; b.setAttribute('aria-label', label); b.append(svgOf(d < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6')); b.onclick = () => { covYear += d; drawCover(); }; }
@@ -1524,15 +1564,16 @@ function drawCover() {
     const row = el('div', null, 'covrow'); row.append(el('span', sourceName(from)));
     for (let i = 1; i <= 12; i++) {
       const m = covYear + '-' + two(i), n = counts.get(from).get(m) || 0, s2 = stateOf(from, m);
-      const c = el('i', n ? String(n) : '', m > now ? 'later' : n ? '' : 'gap');
-      if (s2) c.classList.add(s2 === 'read' ? 'st' : 'lock');
-      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 ? ', statement didn\u2019t open' : '');
+      // Before a card or account's first payment it didn't exist yet: blank, not missing.
+      const c = el('i', n ? String(n) : '', m > now || m < startOf(from) ? 'later' : n ? '' : 'gap');
+      if (s2 === 'none') c.classList.replace('gap', 'skip'); else if (s2) c.classList.add(s2 === 'read' ? 'st' : 'lock');
+      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : m < startOf(from) ? 'before the card or account was opened' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 === 'none' ? ', no statement that month' : s2 ? ', statement didn\u2019t open' : '');
       row.append(c);
     }
     grid.append(row);
   }
   const reach = Object.entries(back).map(([e, t]) => (e.match(/(\d{3})@/)?.[1] || e.split('@')[0]) + ' inbox from ' + dayName(india(t).slice(0, 10), { month: 'short', year: 'numeric' })).join(' \u00b7 ');
-  box.replaceChildren(top, grid, el('p', 'Number: payments found. Hollow red: none found that month. Green ring: statement read. Dashed red: statement came but didn\u2019t open.' + (reach ? ' Mail read so far: ' + reach + '.' : ''), 'mute'));
+  box.replaceChildren(top, grid, el('p', 'Number: payments found. Hollow red: none found that month. Green ring: statement read. Dashed red: statement came but didn\u2019t open. Faint: no statement that month.' + (reach ? ' Mail read so far: ' + reach + '.' : ''), 'mute'));
 }
 
 // ---------- Reminders: a notification on the morning a card bill or subscription is due ----------
@@ -1619,6 +1660,8 @@ function demo() {
   }
   for (const [name, dom, base, from] of [['NETFLIX.COM', '05', 649, 'HDFC card 1111'], ['SPOTIFY', '12', 119, 'HSBC card 2222'], ['AIRTEL', '20', 599, 'ICICI card 3333']])
     for (const m of [step(thisMonth(), -2), step(thisMonth(), -1), thisMonth()]) { const day = m + '-' + dom; if (day <= today()) list.push({ id: name + m, day, time: '', paise: base * 100, cur: 'INR', raw: name, from, exact: true, got: Date.parse(day) }); }
+  for (const [i, r, rs] of [[1, 'UPI/DR/100000000901/MOONBEA M/YESB/paytmqr1/Paym', 240], [2, 'UPI/DR/100000000902/Axis/UTIB/ credpay.sw/payment', 860], [3, 'UPI/DR/100000000903/Bank Acc/IDFB/100000000/Paym', 2500]])
+    list.push({ id: 'bl' + i, day: later(today(), -i - 1), time: '', paise: rs * 100, cur: 'INR', raw: r, from: 'SBI account 4444', exact: false, got: Date.now() - i * 864e5 });
   list.push({ id: 'fee1', day: later(today(), -3), time: '', paise: 120000, cur: 'INR', raw: 'LATE PAYMENT FEE', from: 'HDFC card 1111', exact: true, got: Date.now() - 3 * 864e5 });
   for (const m of [step(thisMonth(), -2), step(thisMonth(), -1)]) list.push({ id: 'sip' + m, day: m + '-10', time: '', paise: 500000, cur: 'INR', raw: 'NACH', from: 'SBI account 4444', exact: true, sip: 'Made-up Flexi Cap Fund', got: Date.parse(m + '-10') });
   raw = list;
