@@ -146,7 +146,7 @@ input::-webkit-search-cancel-button{-webkit-appearance:none}
 .up em{display:block;font-style:normal;color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prog{display:block;height:4px;margin-top:9px;border-radius:2px;background:var(--fill);overflow:hidden}
 .prog i{display:block;height:100%;border-radius:2px;background:var(--mute);transition:width .4s}
-.plus{flex:none;width:52px;height:52px;border:0;border-radius:50%;background:#ff4f00;color:#111113;font-weight:700;font-size:16px}
+
 .card{padding:20px;border-radius:28px;margin-bottom:20px;display:grid;gap:14px}
 .sec{margin:20px 0 10px;font-size:14px;font-weight:600;color:var(--mute)}
 .none{text-align:center;color:var(--mute);padding:44px 16px}
@@ -170,12 +170,12 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .im small{font-size:13px;font-weight:500;color:var(--mute)}
 .im svg{width:15px;height:15px}
 .acts{display:flex;gap:8px;margin:14px 0 0}
-.acts button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 12px;border:0;border-radius:999px;background:var(--fill);font-weight:600;font-size:15px}
+.acts button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 12px;border:0;border-radius:999px;background:var(--fill);font-weight:600;font-size:15px}
 .acts svg{flex:none;width:18px;height:18px}
 .acts [aria-pressed=true]{background:var(--ink);color:var(--card)}
-.acts .do{background:#ff4f00;color:#111113}
-.acts .like,.acts .less{flex:0 0 50px;padding:0}
-@media(max-width:459px){.acts .save:has(~.less){flex:0 0 50px;padding:0}.acts .save:has(~.less) span{display:none}}
+
+.acts .like{flex:0 0 50px;padding:0}
+
 .acts .like svg{width:22px;height:22px}
 .acts .like[aria-pressed=true]{background:var(--fill);color:var(--icon)}
 .acts .like[aria-pressed=true] svg{fill:currentColor}
@@ -188,7 +188,8 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
 .eps button{height:44px;padding:0;border:0;border-radius:12px;background:var(--fill);font-size:15px;font-weight:600}
 .eps .on{background:var(--ink);color:var(--card)}
-.fin{margin:4px 0 14px}.fin button{min-height:44px;font-size:14px;white-space:nowrap}
+.fin{margin:4px 0 14px}@media(max-width:374px){.acts button{padding:0 8px}}
+.fin button{flex:1;min-height:44px;font-size:14px;white-space:nowrap}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 4px;min-height:44px;font-size:14px;font-weight:600;color:var(--mute)}
 .sechead button{min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink);font-size:14px;font-weight:600}
 #detail .chips{margin-bottom:8px}
@@ -204,8 +205,8 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .toast:not(.on){display:none}
 .toast button{min-height:44px;margin-right:-10px;padding:0 10px;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.grid button,.rail button,.plus,.chips button,.wrap button,.acts button,.eps button,.rate button,.wide,.i{transition:transform .15s,background-color .15s}
-.grid button:active,.rail button:active,.plus:active,.chips button:active,.wrap button:active,.acts button:active,.eps button:active,.rate button:active,.wide:active,.i:active{transform:scale(.96)}
+.grid button,.rail button,.chips button,.wrap button,.acts button,.eps button,.rate button,.wide,.i{transition:transform .15s,background-color .15s}
+.grid button:active,.rail button:active,.chips button:active,.wrap button:active,.acts button:active,.eps button:active,.rate button:active,.wide:active,.i:active{transform:scale(.96)}
 @media(prefers-reduced-motion:reduce){*,dialog[open]{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -818,11 +819,6 @@ function setAni(k, want, done) {
 }
 const backTo = (k, was) => ['Undo', () => setAni(k, was ? { s: was.s, n: was.n, r: was.r, l: was.l } : { s: '', n: 0, r: 0, l: [] })];
 
-// For a +1 by mistake. The last one taken off puts it back on the watchlist.
-function minusOne(k) {
-  const e = entryOf(k), n = e.n - 1;
-  return setAni(k, { n, s: !n && e.s !== 'PAUSED' && e.s !== 'DROPPED' ? 'PLANNING' : e.s === 'COMPLETED' ? 'CURRENT' : e.s }, ['Removed episode ' + e.n, ...backTo(k, { ...e })]);
-}
 function toggleWatch(k) {
   if (needs(tabOf(k)) || k[0] !== 'a' && started(k)) return;
   const on = !inWatch(k);
@@ -868,8 +864,11 @@ async function loadShow(k) {
   return p;
 }
 const busy = new Set();
+// Watching anything takes a show off the watchlist. If that is all taken back, it returns there.
+const offWatch = new Set();
 async function episodes(k, list, on, done) {   // list: [{s, e, at}]
   if (needs('t') || busy.has(k)) return;
+  if (on && lib.t.watch.includes(k)) offWatch.add(k);
   busy.add(k);
   const seasons = [...new Set(list.map(x => x.s))].map(s => ({ number: s, episodes: list.filter(x => x.s === s).map(x => ({ number: x.e, ...(on && { watched_at: x.at || new Date().toISOString() }) })) }));
   const ok = await change('t', t => {
@@ -888,24 +887,8 @@ async function episodes(k, list, on, done) {   // list: [{s, e, at}]
   busy.delete(k);
   if (!ok) shows.delete(k);
   redraw();
+  if (ok && !on && !shows.get(k)?.completed && offWatch.delete(k) && !inWatch(k)) await toggleWatch(k);
   if (ok && done) toast(...(on && !(upOf(k) && isOut(upOf(k))) ? [all.get(k).t + ': all caught up', ...done.slice(1)] : done));
-}
-// Watching anything takes a show off the watchlist, so Undo puts it back there too.
-function undoEps(k, list) {
-  const listed = lib.t.watch.includes(k);
-  return async () => { await episodes(k, list, false); if (listed && !lib.t.watch.includes(k)) toggleWatch(k); };
-}
-function plusOne(k) {
-  if (needs(tabOf(k))) return;
-  if (k[0] === 'a') {
-    const e = entryOf(k), was = e && { ...e }, it = all.get(k), n = (e?.n || 0) + 1, last = it.eps && n >= it.eps;
-    if (n > aired(it)) return;
-    return setAni(k, { n, s: last ? 'COMPLETED' : 'CURRENT' }, [last ? 'Finished ' + it.t : 'Watched episode ' + n, ...backTo(k, was)]);
-  }
-  const up = comingOf(k);
-  if (!up || !isOut(up)) return redraw();
-  const ep = { s: up.s, e: up.e };
-  return episodes(k, [ep], true, ['Watched S' + ep.s + ' E' + ep.e, 'Undo', undoEps(k, [ep])]);
 }
 
 // The heart: Favourites in Trakt and AniList themselves, so it isn't one of your own lists.
@@ -1151,8 +1134,7 @@ function upCard(k) {
   const ready = a ? e.n < aired(it) : isOut(e);
   const text = a ? (ready ? 'Episode ' + (e.n + 1) + (of ? ' of ' + of : '') : it.next ? 'Episode ' + it.next.e + ' ' + when(it.next.at) : 'All caught up') : ready ? 'S' + e.s + ' E' + e.e + (e.t ? ' \u00b7 ' + e.t : '') : e.at ? 'S' + e.s + ' E' + e.e + ' ' + when(e.at) : 'All caught up';
   return h('div', { class: 'up w' },
-    h('button', { class: 'go', onclick: () => openTitle(k) }, poster(it), h('span', {}, h('b', {}, it.t), h('em', {}, text), of ? h('span', { class: 'prog' }, h('i', { 'data-w': Math.min(100, done / of * 100) })) : '')),
-    ready && h('button', { class: 'plus', disabled: busy.has(k), 'aria-label': 'Watched ' + text + ' of ' + it.t, onclick: () => plusOne(k) }, '+1'));
+    h('button', { class: 'go', onclick: () => openTitle(k) }, poster(it), h('span', {}, h('b', {}, it.t), h('em', {}, text), of ? h('span', { class: 'prog' }, h('i', { 'data-w': Math.min(100, done / of * 100) })) : '')));
 }
 /* The order of a list, remembered for each tab. */
 const ORDERS = { new: 'Recent first', name: 'A to Z', year: 'Newest release', rate: 'Highest rated', own: 'Your rating' };
@@ -1255,14 +1237,13 @@ function drawDetail() {
   box.scrollTop = at;
 }
 function actions(k, it, movie) {
-  const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { class: 'save', 'aria-label': 'Watchlist', 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
+  const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
   if (movie) out.push(h('button', { 'aria-pressed': String(seen), onclick: () => toggleSeen(k) }, icon('check'), h('span', {}, 'Watched')));
   else {
-    const e = entryOf(k), back = k[0] === 'a' && e?.n > 0;
-    if (back) out.push(h('button', { class: 'less', 'aria-label': 'Remove episode ' + e.n, onclick: () => minusOne(k) }, '\u22121'));
-    const up = k[0] === 'a' ? !seen && (e?.n || 0) < aired(it) && { text: 'Episode ' + ((e?.n || 0) + 1), short: back && 'Ep ' + (e.n + 1) } : (() => { const n = comingOf(k); return n && { text: 'S' + n.s + ' E' + n.e, wait: !isOut(n) && (n.at ? ' ' + when(n.at) : ' not out yet') }; })();
-    if (up?.wait) out.push(h('button', { disabled: true }, h('span', {}, up.text + up.wait)));
-    else if (up) out.push(h('button', { class: 'do', disabled: busy.has(k), 'aria-label': 'Watched ' + up.text, onclick: () => plusOne(k) }, h('span', {}, '+1 \u00b7 ' + (up.short || up.text))));
+    // What comes next. Episodes are marked by tapping them, further down.
+    const e = entryOf(k), n = k[0] !== 'a' && comingOf(k);
+    const text = n ? 'S' + n.s + ' E' + n.e : started(k) && !seen && e.n < aired(it) && 'Ep ' + (e.n + 1);
+    if (text) out.push(h('button', { disabled: true }, h('span', {}, !n || isOut(n) ? 'Next: ' + text : text + (n.at ? ' ' + when(n.at) : ' not out yet'))));
     else if (seen) out.push(h('button', { 'aria-pressed': 'true', disabled: true }, icon('check'), h('span', {}, 'Watched')));
   }
   out.push(h('button', { class: 'like', 'aria-pressed': String(liked(k)), 'aria-label': 'Favourite', onclick: () => toggleLike(k) }, icon('heart')));
@@ -1277,14 +1258,14 @@ function rater(k) {
 }
 function episodeList(k, it) {
   if (k[0] === 'a') {
-    const e = entryOf(k), n = e?.n || 0, last = Number.isFinite(aired(it)) ? aired(it) : 0;
+    const e = entryOf(k), n = e?.n || 0, known = Number.isFinite(aired(it)), last = known ? aired(it) : n + 12;   // AniList may not know how many: then the next dozen
     if (!last || !auth.ani) return '';
     const was = e && { ...e };
     const set = x => setAni(k, { n: x, s: it.eps && x >= it.eps ? 'COMPLETED' : x ? 'CURRENT' : 'PLANNING' }, [x ? 'Watched up to episode ' + x : 'No episodes watched', ...backTo(k, was)]);
     // Long ones show the hundred around where you are.
     const from = last > 100 ? Math.max(1, Math.min(n - 20, last - 99)) : 1, to = Math.min(last, from + 99);
-    return [h('div', { class: 'sechead' }, 'Episodes' + (n ? ' \u00b7 ' + n + ' of ' + (it.eps || last) : '')),
-      n < last && h('div', { class: 'acts fin' }, h('button', { onclick: () => set(last) }, 'Finished')),
+    return [h('div', { class: 'sechead' }, 'Episodes' + (n ? ' \u00b7 ' + n + (known ? ' of ' + (it.eps || last) : '') : '')),
+      known && n < last && h('div', { class: 'acts fin' }, h('button', { onclick: () => set(last) }, it.f === 'MOVIE' ? 'Watched' : 'Watched season')),
       h('div', { class: 'eps' }, Array.from({ length: to - from + 1 }, (_, i) => from + i).map(x => h('button', { class: x <= n ? 'on' : '', 'aria-pressed': String(x <= n), 'aria-label': 'Episode ' + x, onclick: () => set(x === n ? x - 1 : x) }, String(x))))];
   }
   const p = shows.get(k);
@@ -1296,9 +1277,9 @@ function episodeList(k, it) {
   const one = e => ({ s: cur.number, e: e.number });
   // Only what is missing: Trakt would count the others twice.
   const every = p.seasons.flatMap(s => s.episodes.filter(e => !e.completed).map(e => ({ s: s.number, e: e.number }))), more = p.seasons.length > 1;
-  const finish = (name, list, done) => h('button', { disabled: busy.has(k) || !list.length, onclick: () => episodes(k, list, true, [done, 'Undo', undoEps(k, list)]) }, name);
+  const finish = (name, list, done) => h('button', { disabled: busy.has(k) || !list.length, onclick: () => episodes(k, list, true, [done, 'Undo', () => episodes(k, list, false)]) }, name);
   return [h('div', { class: 'sechead' }, 'Episodes \u00b7 ' + p.completed + ' of ' + Math.max(p.aired, p.completed)), chips || '',
-    every.length > 0 && h('div', { class: 'acts fin' }, more && finish('Finished season', left, 'Season ' + cur.number + ' watched'), finish('Finished show', every, 'Finished ' + it.t)),
+    every.length > 0 && h('div', { class: 'acts fin' }, more && finish('Watched season', left, 'Season ' + cur.number + ' watched'), finish('Watched show', every, 'Finished ' + it.t)),
     h('div', { class: 'eps' }, cur.episodes.map(e => h('button', {
       class: e.completed ? 'on' : '', disabled: busy.has(k), 'aria-pressed': String(!!e.completed), 'aria-label': 'Season ' + cur.number + ' episode ' + e.number,
       onclick: () => { const on = !e.completed, x = one(e), at = e.last_watched_at; episodes(k, [x], on, [(on ? 'Watched S' : 'Removed S') + x.s + ' E' + x.e, 'Undo', () => episodes(k, [{ ...x, at }], !on)]); },
