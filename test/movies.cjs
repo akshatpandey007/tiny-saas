@@ -708,6 +708,32 @@ const checks = {
     await friend.ctx.close();
     await t.ctx.close();
   },
+  async 'an anime episode added by mistake'(browser) {
+    const world = services(); world.ani[104] = { status: 'PLANNING', progress: 0, score: 0, l: [], hidden: false };
+    const t = await start(browser, { world }), { page, tap, shot } = t;
+    await page.goto(BASE + '/movies'); await signInAni(t);
+    await page.getByRole('button', { name: /^Watchlist/ }).click(); await page.getByText('Mirai Express').click();
+    assert.equal(await page.getByRole('button', { name: /^Remove episode/ }).count(), 0);   // nothing to remove yet
+    await tap('Watched Episode 1'); await until(() => world.ani[104].progress === 1, 'plus one');
+    // Put back on the watchlist by hand, it still has its episode. Now that can go too.
+    await page.locator('#detail').getByRole('button', { name: 'Watchlist' }).click(); await until(() => world.ani[104].status === 'PLANNING', 'back on the watchlist');
+    await page.waitForTimeout(200); await shot('minus');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.acts span')].some(s => s.offsetParent && s.scrollWidth > s.clientWidth)), false);
+    await tap('Remove episode 1'); await until(() => world.ani[104].progress === 0, 'minus one');
+    assert.equal(world.ani[104].status, 'PLANNING');
+    assert.equal(await page.getByRole('button', { name: /^Remove episode/ }).count(), 0);
+    await tap('Undo'); await until(() => world.ani[104].progress === 1, 'undo');
+    await tap('Close');
+    // From Watching: one less, and it stays there. From finished: back to Watching.
+    await page.getByRole('button', { name: /^Watching/ }).click(); await page.getByText('Hoshi no Michi').click();
+    await tap('Remove episode 3'); await until(() => world.ani[101].progress === 2, 'two left'); assert.equal(world.ani[101].status, 'CURRENT');
+    await tap('Episode 12', { exact: true }); await until(() => world.ani[101].status === 'COMPLETED', 'finished');
+    await tap('Remove episode 12'); await until(() => world.ani[101].progress === 11, 'eleven'); assert.equal(world.ani[101].status, 'CURRENT');
+    await page.setViewportSize({ width: 320, height: 568 }); await page.waitForTimeout(200); await shot('minus-small');
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.acts span')].filter(s => s.offsetParent && s.scrollWidth > s.clientWidth).map(s => s.textContent));
+    assert.deepEqual(cut, []);
+    await t.ctx.close();
+  },
   async 'kept on the phone, and kept up to date'(browser) {
     const t = await start(browser), { page, world } = t;
     await signIn(t);
@@ -749,6 +775,24 @@ const checks = {
     await page.getByText('Breaking Tide').click(); await page.getByText('Episodes · 2 of 6').waitFor(); await shot('show');
     await page.getByRole('button', { name: 'Close' }).click();
     await page.fill('#q', 'har'); await page.waitForTimeout(700); await shot('search');
+    await t.ctx.close();
+  },
+  async 'the page never slides sideways'(browser) {
+    const t = await start(browser), { page, tap } = t;
+    const slides = async where => {
+      // Real rows are long; the pretend ones are not. Make them so.
+      await page.evaluate(() => document.querySelectorAll('#home .rail').forEach(r => { while (r.children.length && r.children.length < 12) r.append(r.firstElementChild.cloneNode(true)); }));
+      await page.waitForTimeout(700);   // ratings come last, and they were what stuck out
+      assert.equal(await page.evaluate(() => { scrollTo(300, scrollY); const x = scrollX; scrollTo(0, scrollY); return x || document.documentElement.scrollWidth - innerWidth; }), 0, where);
+    };
+    await page.goto(BASE + '/movies'); await page.locator('#home .rail .star svg').first().waitFor(); await slides('signed out');
+    await signIn(t); await signInAni(t);
+    for (const tab of ['Anime', 'Movies & Shows']) {
+      await page.getByRole('tab', { name: tab }).click();
+      for (const s of ['Home', 'Watching', 'Watchlist', 'Watched', 'Favourites']) { await page.locator('#home .chips [data-s]', { hasText: s }).first().click(); await slides(tab + ', ' + s); }
+    }
+    await tap('Filters'); await page.locator('#sheet').getByRole('button', { name: 'Horror' }).click(); await tap('Show results'); await slides('filters');
+    await page.fill('#q', 'a'); await slides('search');
     await t.ctx.close();
   },
   async 'fits small phones'(browser) {

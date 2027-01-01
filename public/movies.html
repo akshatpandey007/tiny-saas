@@ -42,7 +42,7 @@
 [data-theme=dark]{color-scheme:dark;--bg:#0b0b0c;--card:#1b1b1d;--ink:#fff;--mute:#b4b4b8;--line:rgb(255 255 255/.1);--fill:rgb(255 255 255/.09);--acc:#ff6a1f;--icon:#ff6a1f;--green:#4cd283;--bad:#ff8a80;--pane:linear-gradient(150deg,rgb(255 255 255/.13),rgb(255 255 255/.05) 60%);--dot:#4a4a4e;--rim:rgb(255 255 255/.14);--edge:inset 0 1px 0 rgb(255 255 255/.2),0 10px 24px rgb(0 0 0/.25);--glow:rgb(255 255 255/.24);--bar:rgb(255 255 255/.24)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{overscroll-behavior-y:none}
+html,body{overscroll-behavior-y:none;overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Geist,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;padding:max(16px,env(safe-area-inset-top)) 16px max(40px,env(safe-area-inset-bottom));-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 header,main{max-width:560px;margin:auto}
 svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -112,8 +112,8 @@ input::-webkit-search-cancel-button{-webkit-appearance:none}
 .order option{color:#111113;background:#fff}
 .order svg{width:16px;height:16px;margin:14px 0 0 -22px;pointer-events:none}
 .i.open{color:var(--icon)}
-/* Rows to swipe sideways on Home. */
-.rail{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+/* Rows to swipe sideways on Home. Positioned, or the hidden words for screen readers stick out and the whole page slides. */
+.rail{position:relative;display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .rail::-webkit-scrollbar{display:none}
 .rail>*{flex:0 0 116px}
 /* Posters: the title shows at once on the poster's own colour, the picture fades in over it. */
@@ -174,7 +174,8 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .acts svg{flex:none;width:18px;height:18px}
 .acts [aria-pressed=true]{background:var(--ink);color:var(--card)}
 .acts .do{background:#ff4f00;color:#111113}
-.acts .like{flex:0 0 50px;padding:0}
+.acts .like,.acts .less{flex:0 0 50px;padding:0}
+@media(max-width:459px){.acts .save:has(~.less){flex:0 0 50px;padding:0}.acts .save:has(~.less) span{display:none}}
 .acts .like svg{width:22px;height:22px}
 .acts .like[aria-pressed=true]{background:var(--fill);color:var(--icon)}
 .acts .like[aria-pressed=true] svg{fill:currentColor}
@@ -813,6 +814,11 @@ function setAni(k, want, done) {
 }
 const backTo = (k, was) => ['Undo', () => setAni(k, was ? { s: was.s, n: was.n, r: was.r, l: was.l } : { s: '', n: 0, r: 0, l: [] })];
 
+// For a +1 by mistake. The last one taken off puts it back on the watchlist.
+function minusOne(k) {
+  const e = entryOf(k), n = e.n - 1;
+  return setAni(k, { n, s: !n && e.s !== 'PAUSED' && e.s !== 'DROPPED' ? 'PLANNING' : e.s === 'COMPLETED' ? 'CURRENT' : e.s }, ['Removed episode ' + e.n, ...backTo(k, { ...e })]);
+}
 function toggleWatch(k) {
   if (needs(tabOf(k)) || k[0] !== 'a' && started(k)) return;
   const on = !inWatch(k);
@@ -1232,11 +1238,13 @@ function drawDetail() {
   box.scrollTop = at;
 }
 function actions(k, it, movie) {
-  const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
+  const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { class: 'save', 'aria-label': 'Watchlist', 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
   if (movie) out.push(h('button', { 'aria-pressed': String(seen), onclick: () => toggleSeen(k) }, icon('check'), h('span', {}, 'Watched')));
   else {
-    const e = entryOf(k), up = k[0] === 'a' ? !seen && (e?.n || 0) < aired(it) && { text: 'Episode ' + ((e?.n || 0) + 1) } : (() => { const n = upOf(k) || nextUp(shows.get(k)?.next_episode); return n && { text: 'S' + n.s + ' E' + n.e }; })();
-    if (up) out.push(h('button', { class: 'do', disabled: busy.has(k), 'aria-label': 'Watched ' + up.text, onclick: () => plusOne(k) }, h('span', {}, '+1 \u00b7 ' + up.text)));
+    const e = entryOf(k), back = k[0] === 'a' && e?.n > 0;
+    if (back) out.push(h('button', { class: 'less', 'aria-label': 'Remove episode ' + e.n, onclick: () => minusOne(k) }, '\u22121'));
+    const up = k[0] === 'a' ? !seen && (e?.n || 0) < aired(it) && { text: 'Episode ' + ((e?.n || 0) + 1), short: back && 'Ep ' + (e.n + 1) } : (() => { const n = upOf(k) || nextUp(shows.get(k)?.next_episode); return n && { text: 'S' + n.s + ' E' + n.e }; })();
+    if (up) out.push(h('button', { class: 'do', disabled: busy.has(k), 'aria-label': 'Watched ' + up.text, onclick: () => plusOne(k) }, h('span', {}, '+1 \u00b7 ' + (up.short || up.text))));
     else if (seen) out.push(h('button', { 'aria-pressed': 'true', disabled: true }, icon('check'), h('span', {}, 'Watched')));
   }
   out.push(h('button', { class: 'like', 'aria-pressed': String(liked(k)), 'aria-label': 'Favourite', onclick: () => toggleLike(k) }, icon('heart')));
