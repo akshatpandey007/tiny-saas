@@ -439,7 +439,7 @@ const save = tab => {
 const signedIn = tab => !!(tab === 'a' ? auth.ani : auth.trakt);
 
 const entry = x => ({ k: fromTrakt(x.type || (x.movie ? 'movie' : 'show'), x.movie || x.show).k, x });
-const nextUp = e => e ? { s: e.season, e: e.number, t: e.title, id: e.ids.trakt } : null;
+const nextUp = e => e ? { s: e.season, e: e.number, t: e.title, id: e.ids.trakt, at: Date.parse(e.first_aired) || 0 } : null;
 async function syncTrakt(force) {
   const was = lib.t, act = await trakt('/sync/last_activities'), now = Date.now(), start = changes;
   const daily = force || now - was.at > DAY, old = was.act;
@@ -757,6 +757,9 @@ const watchStar = (row, el) => { if (el.show) { const spot = h('i'); spot.show =
 /* ---------- where a title stands ---------- */
 const entryOf = k => lib.a.e[k];
 const upOf = k => lib.t.next.find(n => n.k === k);
+// Trakt's next episode may not be out yet. Without a date, go by how many are.
+const isOut = n => n.at ? n.at <= Date.now() : n.done < n.of;
+const comingOf = k => { const p = shows.get(k), n = nextUp(p?.next_episode); return upOf(k) || n && { ...n, done: p.completed, of: p.aired }; };
 // A title is in one place only: Watchlist, Watching or Watched. Trakt itself allows several, so the furthest along wins.
 const started = k => k[0] === 'a' ? ['CURRENT', 'REPEATING', 'COMPLETED'].includes(entryOf(k)?.s) : !!lib.t.seen[k] || !!upOf(k);
 const inWatch = k => k[0] === 'a' ? entryOf(k)?.s === 'PLANNING' : lib.t.watch.includes(k) && !started(k);
@@ -850,7 +853,14 @@ function toggleSeen(k) {
 // Shows on Trakt: which episodes are watched, and what comes next.
 const shows = new Map();
 async function loadShow(k) {
-  const p = await trakt('/shows/' + num(k) + '/progress/watched');
+  const p = await trakt('/shows/' + num(k) + '/progress/watched?extended=full');
+  // It lists only what is out. One marked too early has to be there as well, or it can't be taken off.
+  const l = p.completed && p.last_episode;
+  if (l) {
+    let s = p.seasons.find(s => s.number === l.season);
+    if (!s) p.seasons.push(s = { number: l.season, episodes: [] });
+    if (!s.episodes.some(e => e.number === l.number)) s.episodes.push({ number: l.number, completed: true });
+  }
   shows.set(k, p);
   const n = nextUp(p.next_episode), up = upOf(k);
   if (p.completed && n) { const v = { k, ...n, done: p.completed, of: p.aired }; if (up) Object.assign(up, v); else lib.t.next.unshift(v); } else if (up) drop(lib.t.next, up);
@@ -877,16 +887,17 @@ async function episodes(k, list, on, done) {   // list: [{s, e, at}]
   busy.delete(k);
   if (!ok) shows.delete(k);
   redraw();
-  if (ok && done) toast(...(!upOf(k) && on ? [all.get(k).t + ': all caught up', ...done.slice(1)] : done));
+  if (ok && done) toast(...(on && !(upOf(k) && isOut(upOf(k))) ? [all.get(k).t + ': all caught up', ...done.slice(1)] : done));
 }
 function plusOne(k) {
   if (needs(tabOf(k))) return;
   if (k[0] === 'a') {
     const e = entryOf(k), was = e && { ...e }, it = all.get(k), n = (e?.n || 0) + 1, last = it.eps && n >= it.eps;
+    if (n > aired(it)) return;
     return setAni(k, { n, s: last ? 'COMPLETED' : 'CURRENT' }, [last ? 'Finished ' + it.t : 'Watched episode ' + n, ...backTo(k, was)]);
   }
-  const up = upOf(k) || nextUp(shows.get(k)?.next_episode);
-  if (!up) return;
+  const up = comingOf(k);
+  if (!up || !isOut(up)) return redraw();
   const ep = { s: up.s, e: up.e };
   return episodes(k, [ep], true, ['Watched S' + ep.s + ' E' + ep.e, 'Undo', () => episodes(k, [ep], false)]);
 }
@@ -1131,8 +1142,8 @@ function when(t) {
 }
 function upCard(k) {
   const it = all.get(k), a = k[0] === 'a', e = a ? entryOf(k) : upOf(k), done = a ? e.n : e.done, of = a ? it.eps : e.of;
-  const ready = !a || e.n < aired(it);
-  const text = a ? (ready ? 'Episode ' + (e.n + 1) + (of ? ' of ' + of : '') : it.next ? 'Episode ' + it.next.e + ' ' + when(it.next.at) : 'All caught up') : 'S' + e.s + ' E' + e.e + (e.t ? ' \u00b7 ' + e.t : '');
+  const ready = a ? e.n < aired(it) : isOut(e);
+  const text = a ? (ready ? 'Episode ' + (e.n + 1) + (of ? ' of ' + of : '') : it.next ? 'Episode ' + it.next.e + ' ' + when(it.next.at) : 'All caught up') : ready ? 'S' + e.s + ' E' + e.e + (e.t ? ' \u00b7 ' + e.t : '') : e.at ? 'S' + e.s + ' E' + e.e + ' ' + when(e.at) : 'All caught up';
   return h('div', { class: 'up w' },
     h('button', { class: 'go', onclick: () => openTitle(k) }, poster(it), h('span', {}, h('b', {}, it.t), h('em', {}, text), of ? h('span', { class: 'prog' }, h('i', { 'data-w': Math.min(100, done / of * 100) })) : '')),
     ready && h('button', { class: 'plus', disabled: busy.has(k), 'aria-label': 'Watched ' + text + ' of ' + it.t, onclick: () => plusOne(k) }, '+1'));
@@ -1243,8 +1254,9 @@ function actions(k, it, movie) {
   else {
     const e = entryOf(k), back = k[0] === 'a' && e?.n > 0;
     if (back) out.push(h('button', { class: 'less', 'aria-label': 'Remove episode ' + e.n, onclick: () => minusOne(k) }, '\u22121'));
-    const up = k[0] === 'a' ? !seen && (e?.n || 0) < aired(it) && { text: 'Episode ' + ((e?.n || 0) + 1), short: back && 'Ep ' + (e.n + 1) } : (() => { const n = upOf(k) || nextUp(shows.get(k)?.next_episode); return n && { text: 'S' + n.s + ' E' + n.e }; })();
-    if (up) out.push(h('button', { class: 'do', disabled: busy.has(k), 'aria-label': 'Watched ' + up.text, onclick: () => plusOne(k) }, h('span', {}, '+1 \u00b7 ' + (up.short || up.text))));
+    const up = k[0] === 'a' ? !seen && (e?.n || 0) < aired(it) && { text: 'Episode ' + ((e?.n || 0) + 1), short: back && 'Ep ' + (e.n + 1) } : (() => { const n = comingOf(k); return n && { text: 'S' + n.s + ' E' + n.e, wait: !isOut(n) && (n.at ? ' ' + when(n.at) : ' not out yet') }; })();
+    if (up?.wait) out.push(h('button', { disabled: true }, h('span', {}, up.text + up.wait)));
+    else if (up) out.push(h('button', { class: 'do', disabled: busy.has(k), 'aria-label': 'Watched ' + up.text, onclick: () => plusOne(k) }, h('span', {}, '+1 \u00b7 ' + (up.short || up.text))));
     else if (seen) out.push(h('button', { 'aria-pressed': 'true', disabled: true }, icon('check'), h('span', {}, 'Watched')));
   }
   out.push(h('button', { class: 'like', 'aria-pressed': String(liked(k)), 'aria-label': 'Favourite', onclick: () => toggleLike(k) }, icon('heart')));
@@ -1275,7 +1287,7 @@ function episodeList(k, it) {
   const chips = p.seasons.length > 1 && h('div', { class: 'chips', role: 'group', 'aria-label': 'Seasons' }, p.seasons.map(s => h('button', { 'aria-pressed': String(s === cur), onclick: () => { season = s.number; drawDetail(); } }, 'Season ' + s.number)));
   if (chips) requestAnimationFrame(() => chips.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
   const one = e => ({ s: cur.number, e: e.number });
-  return [h('div', { class: 'sechead' }, 'Episodes \u00b7 ' + p.completed + ' of ' + p.aired,
+  return [h('div', { class: 'sechead' }, 'Episodes \u00b7 ' + p.completed + ' of ' + Math.max(p.aired, p.completed),
     left.length ? h('button', { disabled: busy.has(k), onclick: () => { const list = left.map(one); episodes(k, list, true, ['Season ' + cur.number + ' watched', 'Undo', () => episodes(k, list, false)]); } }, 'Mark season') : ''), chips || '',
     h('div', { class: 'eps' }, cur.episodes.map(e => h('button', {
       class: e.completed ? 'on' : '', disabled: busy.has(k), 'aria-pressed': String(!!e.completed), 'aria-label': 'Season ' + cur.number + ' episode ' + e.number,

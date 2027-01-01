@@ -24,7 +24,7 @@ const find = (list, id) => list.find(x => (x.ids?.trakt || x.id) === id);
 
 function services() {
   const world = {
-    log: [], posts: [], code: '', fail: 0, delay: 0, badToken: false, access: 'access-1', refreshes: 0,
+    soon: {}, log: [], posts: [], code: '', fail: 0, delay: 0, badToken: false, access: 'access-1', refreshes: 0,
     fav: [6], aniFav: [102], watch: [2, 23], movies: { 4: { at: '2026-01-02T10:00:00.000Z', n: 2 } }, eps: { 21: ['1x1', '1x2'] }, rate: { 4: 8 }, lists: [{ id: 900, name: 'Rainy days', privacy: 'private', items: [9, 21] }], stamp: 1,
     ani: { 101: { status: 'CURRENT', progress: 3, score: 0, l: ['Cosy'], hidden: false }, 103: { status: 'PLANNING', progress: 0, score: 0, l: [], hidden: false } }, aniLists: ['Cosy'],
   };
@@ -35,7 +35,13 @@ function services() {
     const done = world.eps[n] || [];
     const seasons = SEASONS.map(([number, count]) => ({ number, aired: count, episodes: Array.from({ length: count }, (_, i) => ({ number: i + 1, completed: done.includes(number + 'x' + (i + 1)), last_watched_at: done.includes(number + 'x' + (i + 1)) ? '2026-01-03T00:00:00.000Z' : null })) }));
     const s = seasons.find(s => s.episodes.some(e => !e.completed)), e = s?.episodes.find(e => !e.completed);
-    return { aired: 6, completed: done.length, seasons, next_episode: e ? { season: s.number, number: e.number, title: 'Part ' + e.number, ids: { trakt: n * 100 + e.number } } : null };
+    const named = (s, number) => ({ season: s, number, title: 'Part ' + number, ids: { trakt: n * 100 + number } });
+    const soon = world.soon[n];   // a show still running: { out: how many are out, at: when the next one is }
+    if (!soon) return { aired: 6, completed: done.length, seasons, next_episode: e ? { ...named(s.number, e.number), first_aired: '2020-01-01T00:00:00.000Z' } : null };
+    // Like Trakt: only what is out is listed, yet "next" may be one that isn't.
+    const last = done.length && +done.at(-1).split('x')[1], first = seasons[0];
+    return { aired: soon.out, completed: done.length, seasons: [{ ...first, episodes: first.episodes.slice(0, soon.out) }], last_episode: last ? named(1, last) : null,
+      next_episode: { ...named(1, last + 1), ...('at' in soon && { first_aired: last + 1 > soon.out ? soon.at : '2020-01-01T00:00:00.000Z' }) } };
   };
   const pageOf = (url, list, head = true) => {
     const page = +url.searchParams.get('page') || 1, limit = Math.min(+url.searchParams.get('limit') || 10, 250);
@@ -775,6 +781,31 @@ const checks = {
     await page.getByText('Breaking Tide').click(); await page.getByText('Episodes · 2 of 6').waitFor(); await shot('show');
     await page.getByRole('button', { name: 'Close' }).click();
     await page.fill('#q', 'har'); await page.waitForTimeout(700); await shot('search');
+    await t.ctx.close();
+  },
+  async 'nothing marked before it is out'(browser) {
+    const world = services(), at = new Date(Date.now() + 2.5 * 86400e3).toISOString();
+    world.soon[21] = { out: 2, at }; world.eps[21] = ['1x1'];
+    const t = await start(browser, { world }), { page, tap, shot } = t;
+    await page.goto(BASE + '/movies'); await signIn(t);
+    await page.getByRole('button', { name: /^Watching/ }).click();
+    const card = page.locator('.up', { hasText: 'Breaking Tide' });
+    await card.locator('.plus').click(); await until(() => world.eps[21].length === 2, 'the last one out');
+    await card.getByText('S1 E3 in 3 days').waitFor(); assert.equal(await card.locator('.plus').count(), 0);
+    await shot('soon');
+    await card.locator('.go').click(); await page.locator('#detail').getByText('S1 E3 in 3 days').waitFor();
+    assert.equal(await page.locator('#detail .do').count(), 0); assert.equal(await page.locator('#detail .eps button').count(), 2);
+    await shot('soon-detail'); await tap('Close');
+    // One marked too early, here or in another app, is shown and can be taken off.
+    world.eps[21].push('1x3'); world.stamp++; await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/shows/.test(k)) localStorage.removeItem(k); }); await page.reload();
+    await page.getByRole('button', { name: /^Watching/ }).click(); await card.locator('.go').click();
+    await page.getByText('Episodes \u00b7 3 of 3').waitFor(); await shot('early');
+    await tap('Season 1 episode 3'); await until(() => world.eps[21].length === 2, 'taken off');
+    await page.getByText('Episodes \u00b7 2 of 2').waitFor(); await tap('Close');
+    // Trakt may not give a date: then go by how many are out.
+    delete world.soon[21].at; world.stamp++; await page.reload(); await page.getByRole('button', { name: /^Watching/ }).click(); await card.locator('.go').click();
+    await page.locator('#detail').getByText('S1 E3 not out yet').waitFor(); await tap('Close');
+    await card.getByText('All caught up').waitFor(); assert.equal(await card.locator('.plus').count(), 0);
     await t.ctx.close();
   },
   async 'the page never slides sideways'(browser) {
