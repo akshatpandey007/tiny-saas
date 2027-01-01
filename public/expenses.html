@@ -1551,6 +1551,7 @@ function drawCover() {
   const box = $('cover'), now = thisMonth(), counts = new Map(), first = new Map();
   for (const p of pays) { if (!counts.has(p.from)) counts.set(p.from, new Map()); const m = p.day.slice(0, 7), c = counts.get(p.from); c.set(m, (c.get(m) || 0) + 1); if (!first.has(p.from) || m < first.get(p.from)) first.set(p.from, m); }
   const st = worth?.coverage?.statements || {}, back = worth?.coverage?.back || {};
+  const since = worth?.coverage?.since || {}, startOf = from => { const k = Object.keys(since).find(n => from.toLowerCase().startsWith(n.toLowerCase())); return k && since[k] < first.get(from) ? since[k] : first.get(from); };
   const stateOf = (from, m) => { for (const [name, months] of Object.entries(st)) if (from.toLowerCase().startsWith(name.toLowerCase()) && months[m]) return months[m]; return ''; };
   const top = el('div', null, 'covtop'), prev = el('button', null, 'i'), next = el('button', null, 'i');
   for (const [b, d, label] of [[prev, -1, 'Year before'], [next, 1, 'Year after']]) { b.type = 'button'; b.setAttribute('aria-label', label); b.append(svgOf(d < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6')); b.onclick = () => { covYear += d; drawCover(); }; }
@@ -1564,9 +1565,9 @@ function drawCover() {
     for (let i = 1; i <= 12; i++) {
       const m = covYear + '-' + two(i), n = counts.get(from).get(m) || 0, s2 = stateOf(from, m);
       // Before a card or account's first payment it didn't exist yet: blank, not missing.
-      const c = el('i', n ? String(n) : '', m > now || m < first.get(from) ? 'later' : n ? '' : 'gap');
+      const c = el('i', n ? String(n) : '', m > now || m < startOf(from) ? 'later' : n ? '' : 'gap');
       if (s2 === 'none') c.classList.replace('gap', 'skip'); else if (s2) c.classList.add(s2 === 'read' ? 'st' : 'lock');
-      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : m < first.get(from) ? 'before the first payment' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 === 'none' ? ', no statement that month' : s2 ? ', statement didn\u2019t open' : '');
+      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : m < startOf(from) ? 'before the card or account was opened' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 === 'none' ? ', no statement that month' : s2 ? ', statement didn\u2019t open' : '');
       row.append(c);
     }
     grid.append(row);
