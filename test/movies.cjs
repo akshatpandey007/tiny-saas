@@ -318,6 +318,40 @@ const checks = {
     await tap('Clear search');
     await t.ctx.close();
   },
+  async 'a title is in one place only'(browser) {
+    const world = services();
+    // Trakt says both: a movie watched and on the watchlist, a show started and on the watchlist.
+    world.watch = [4, 21, 2];
+    const t = await start(browser, { world }), { page, tap, shot } = t, detail = page.locator('#detail');
+    const shelf = async name => { await page.getByRole('button', { name: new RegExp('^' + name) }).first().click(); return (await page.locator('#home').textContent()); };
+    const where = async title => { const on = []; for (const s of ['Watching', 'Watchlist', 'Watched']) if ((await shelf(s)).includes(title)) on.push(s); return on.join(); };
+    await signIn(t);
+    assert.equal(await where('Paper Lanterns'), 'Watched');
+    assert.equal(await where('Breaking Tide'), 'Watching');
+    assert.equal(await where('The Quiet Orbit'), 'Watchlist');
+    // Watched: the watchlist is not offered, and unticking Watched brings it back.
+    await shelf('Watchlist'); await page.getByText('The Quiet Orbit').click();
+    await detail.getByRole('button', { name: 'Watched', exact: true }).click();
+    await until(() => world.movies[2], 'watched is sent');
+    assert.equal(await detail.getByRole('button', { name: 'Watchlist' }).count(), 0);
+    await shot('watched-only');
+    await tap('Close');
+    assert.equal(await where('The Quiet Orbit'), 'Watched');
+    await page.locator('#home .grid').getByText('The Quiet Orbit').click();
+    await detail.getByRole('button', { name: 'Watched', exact: true }).click();
+    await until(() => !world.movies[2], 'unwatched is sent');
+    await detail.getByRole('button', { name: 'Watchlist' }).click();
+    await until(() => world.watch.includes(2), 'back on the watchlist');
+    await tap('Close');
+    assert.equal(await where('The Quiet Orbit'), 'Watchlist');
+    // Search says where each one is, and offers the watchlist only for the rest.
+    await page.fill('#q', 'breaking'); await page.getByRole('img', { name: 'Watching', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Watchlist: Breaking Tide' }).count(), 0);
+    await shot('search-watching');
+    await page.getByText('Breaking Tide').click(); await page.getByText('Episodes · 2 of 6').waitFor();
+    assert.equal(await detail.getByRole('button', { name: 'Watchlist' }).count(), 0);
+    await t.ctx.close();
+  },
   async 'lists and sharing'(browser) {
     const t = await start(browser), { page, world, tap, shot } = t;
     await signIn(t);

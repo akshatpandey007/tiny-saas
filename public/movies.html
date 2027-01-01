@@ -211,7 +211,7 @@ function h(tag, props, ...kids) {
 }
 const ICON = {
   star: 'M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z',
-  save: 'M6 3h12v18l-6-4.5L6 21z', check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6 6 18',
+  save: 'M6 3h12v18l-6-4.5L6 21z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M8 5.5v13l10.5-6.5z', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6 6 18',
   share: 'M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8', bin: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13',
 };
 function icon(name) {
@@ -546,7 +546,9 @@ const watchStar = (row, el) => { if (el.show) { const spot = h('i'); spot.show =
 /* ---------- where a title stands ---------- */
 const entryOf = k => lib.a.e[k];
 const upOf = k => lib.t.next.find(n => n.k === k);
-const inWatch = k => k[0] === 'a' ? entryOf(k)?.s === 'PLANNING' : lib.t.watch.includes(k);
+// A title is in one place only: Watchlist, Watching or Watched. Trakt itself allows several, so the furthest along wins.
+const started = k => k[0] === 'a' ? ['CURRENT', 'REPEATING', 'COMPLETED'].includes(entryOf(k)?.s) : !!lib.t.seen[k] || !!upOf(k);
+const inWatch = k => k[0] === 'a' ? entryOf(k)?.s === 'PLANNING' : lib.t.watch.includes(k) && !started(k);
 const isSeen = k => k[0] === 'a' ? entryOf(k)?.s === 'COMPLETED' : k[0] === 'm' ? !!lib.t.seen[k] : !!lib.t.seen[k] && !upOf(k);
 const myRate = k => (k[0] === 'a' ? entryOf(k)?.r : lib.t.rate[k]) || 0;
 const inList = (k, l) => k[0] === 'a' ? !!entryOf(k)?.l.includes(l.id) : l.keys.includes(k);
@@ -601,7 +603,7 @@ function setAni(k, want, done) {
 const backTo = (k, was) => ['Undo', () => setAni(k, was ? { s: was.s, n: was.n, r: was.r, l: was.l } : { s: '', n: 0, r: 0, l: [] })];
 
 function toggleWatch(k) {
-  if (needs(tabOf(k))) return;
+  if (needs(tabOf(k)) || k[0] !== 'a' && started(k)) return;
   const on = !inWatch(k);
   if (k[0] === 'a') return setAni(k, { s: on ? 'PLANNING' : '' }, [on ? 'Added to Watchlist' : 'Removed from Watchlist', ...backTo(k, entryOf(k) && { ...entryOf(k) })]);
   return change('t', t => { on ? t.watch.unshift(k) : drop(t.watch, k); }, () => trakt('/sync/watchlist' + (on ? '' : '/remove'), { body: ref(k) }), [on ? 'Added to Watchlist' : 'Removed from Watchlist', 'Undo', () => toggleWatch(k)]);
@@ -779,12 +781,13 @@ function paint(keys, more, failed) {
 }
 const KIND = { MOVIE: 'Film', TV: 'Series', TV_SHORT: 'Short series', OVA: 'OVA', ONA: 'ONA', SPECIAL: 'Special', MUSIC: 'Music' };
 const kind = it => it.k[0] === 'm' ? 'Movie' : it.k[0] === 's' ? 'Show' : KIND[it.f] || 'Anime';
+const markOf = k => isSeen(k) ? 'Watched' : started(k) ? 'Watching' : inWatch(k) ? 'Watchlist' : '';
 function row(k) {
-  const it = all.get(k), s = star(k), seen = isSeen(k), on = inWatch(k);
+  const it = all.get(k), s = star(k), m = markOf(k);
   const el = h('div', { class: 'row' },
     h('button', { class: 'go', onclick: () => openTitle(k) }, poster(it), h('span', {}, h('b', {}, it.t), h('span', { class: 'sub' }, h('span', {}, [it.y, kind(it)].filter(Boolean).join(' \u00b7 ')), s))),
-    seen ? h('span', { class: 'i mark seen', role: 'img', 'aria-label': 'Watched' }, icon('check'))
-      : h('button', { class: 'i mark', 'aria-pressed': String(on), 'aria-label': 'Watchlist: ' + it.t, onclick: () => toggleWatch(k) }, icon('save')));
+    m === 'Watched' || m === 'Watching' ? h('span', { class: 'i mark seen', 'data-m': m, role: 'img', 'aria-label': m }, icon(m === 'Watched' ? 'check' : 'play'))
+      : h('button', { class: 'i mark', 'data-m': m, 'aria-pressed': String(m === 'Watchlist'), 'aria-label': 'Watchlist: ' + it.t, onclick: () => toggleWatch(k) }, icon('save')));
   watchStar(el, s);
   return el;
 }
@@ -801,7 +804,7 @@ const byDate = (o, when) => Object.keys(o).sort((a, b) => when(o[b]) < when(o[a]
 function shelves(tab) {
   const base = tab === 't' ? [
     { id: 'now', name: 'Watching', keys: lib.t.next.map(n => n.k) },
-    { id: 'want', name: 'Watchlist', keys: lib.t.watch },
+    { id: 'want', name: 'Watchlist', keys: lib.t.watch.filter(inWatch) },
     { id: 'seen', name: 'Watched', keys: byDate(lib.t.seen, x => x.at).filter(isSeen) },
   ] : (() => {
     const keys = byDate(lib.a.e, x => x.at), of = (...s) => keys.filter(k => s.includes(lib.a.e[k].s)), held = of('PAUSED', 'DROPPED');
@@ -870,7 +873,7 @@ function draw() {
 function redraw() {
   if (term) {
     // Only the marks can have changed.
-    for (const k of rows.keys()) { const el = rows.get(k), want = isSeen(k) ? 'seen' : String(inWatch(k)), m = el.querySelector('.mark'), has = m.classList.contains('seen') ? 'seen' : m.getAttribute('aria-pressed'); if (want !== has) { const n = row(k); if (el.isConnected) el.replaceWith(n); rows.set(k, n); } }
+    for (const k of rows.keys()) { const el = rows.get(k); if (markOf(k) !== el.querySelector('.mark').dataset.m) { const n = row(k); if (el.isConnected) el.replaceWith(n); rows.set(k, n); } }
   } else draw();
   if ($('detail').open) drawDetail();
 }
@@ -905,7 +908,7 @@ function drawDetail() {
   box.scrollTop = at;
 }
 function actions(k, it, movie) {
-  const on = inWatch(k), seen = isSeen(k), out = [h('button', { 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
+  const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
   if (movie) out.push(h('button', { 'aria-pressed': String(seen), onclick: () => toggleSeen(k) }, icon('check'), h('span', {}, 'Watched')));
   else {
     const e = entryOf(k), up = k[0] === 'a' ? !seen && (e?.n || 0) < aired(it) && { text: 'Episode ' + ((e?.n || 0) + 1) } : (() => { const n = upOf(k) || nextUp(shows.get(k)?.next_episode); return n && { text: 'S' + n.s + ' E' + n.e }; })();
