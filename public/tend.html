@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tend</title>
+<!-- Only Firebase is allowed: Sign in with Google, and the database that keeps a private copy. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://apis.google.com; worker-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com; frame-src 'self' https://akshat-expenses.firebaseapp.com; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg transform='rotate(35 50 50)'%3E%3Cpath fill='%238a8c90' d='M50 2A48 48 0 0 0 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z'/%3E%3Cpath fill='%23d9a088' d='M50 2A48 48 0 0 1 50 98A24 24 0 0 1 50 50A24 24 0 0 0 50 2Z'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="tend-icon.png">
+<link rel="manifest" href="tend.webmanifest">
+<meta name="version" content="__VERSION__">
+<script src="update.js" defer></script>
+<meta name="apple-mobile-web-app-title" content="Tend">
+<meta name="theme-color" content="#1b1a19">
+<link rel="preload" href="vendor/geist-5.3.1/geist.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Runs before the first paint so the wrong theme never flashes. No saved choice: follow the device.
+(() => {
+  const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
+  const saved = () => { try { return localStorage.theme; } catch {} };
+  const show = t => { root.dataset.theme = t; document.querySelector('[name=theme-color]').content = t === 'dark' ? '#1b1a19' : '#f4f1ec'; };
+  const apply = () => show(saved() || (sys.matches ? 'dark' : 'light'));
+  apply();
+  sys.onchange = apply;
+  addEventListener('storage', apply);
+  window.flipTheme = () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    show(next);
+    try { localStorage.theme = next; } catch {}
+  };
+})();
+</script>
+<style>
+@font-face{font-family:Geist;src:url(vendor/geist-5.3.1/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light;--bg:#f4f1ec;--card:#faf8f5;--ink:#3d3a36;--mute:#76716a;--line:rgb(61 58 54/.09);--fill:rgb(61 58 54/.055);--empty:rgb(61 58 54/.08);--acc:#d9a088;--on:#33291f}
+[data-theme=dark]{color-scheme:dark;--bg:#1b1a19;--card:#242322;--ink:#e6e1d9;--mute:#a09a91;--line:rgb(230 225 217/.08);--fill:rgb(230 225 217/.06);--empty:rgb(230 225 217/.09);--acc:#b98a76;--on:#211913}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.4 Geist,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;padding:max(28px,env(safe-area-inset-top)) 26px calc(110px + env(safe-area-inset-bottom));overflow-x:clip;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+header,main{max-width:440px;margin:auto}
+h1,h2,p{margin:0;font-weight:500}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;position:relative}
+input,textarea{-webkit-user-select:text;user-select:text}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ic{width:22px;height:22px;flex:none}
+:focus-visible{outline:1.5px solid var(--acc);outline-offset:3px;border-radius:8px}
+.tick{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;z-index:3}
+header{display:flex;align-items:center;min-height:48px;margin-bottom:26px}
+header h1{flex:1;font-size:28px;letter-spacing:-.025em}
+.i{width:44px;height:44px;display:grid;place-items:center;color:var(--mute);flex:none}
+.i:last-child{margin-right:-11px}
+/* Today */
+.habit{display:flex;align-items:center;min-height:72px;border-bottom:1px solid var(--line)}
+.habit .name{flex:1;text-align:left;align-self:stretch;font-size:19px;letter-spacing:-.01em;transition:color .3s}
+.habit small{display:block;font-size:14px;color:var(--mute)}
+.habit.full .name{color:var(--mute)}
+.habit.rest .name{color:var(--mute);opacity:.75}
+.habit .do{width:68px;height:68px;margin-right:-18px;display:grid;place-items:center}
+.habit .do svg{width:34px;height:34px;overflow:visible}
+.habit .arc{stroke:var(--acc);stroke-width:2.5;transition:stroke-dasharray .4s}
+.habit .ok{fill:var(--acc);stroke:none;transform-origin:17px 17px;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.habit.full .ok{transform:none}
+.habit .mark{stroke:var(--on);stroke-width:1.8;opacity:0}
+.habit.full .mark{opacity:1}
+.add{width:44px;height:44px;margin:14px 0 0 -11px;display:grid;place-items:center;color:var(--mute)}
+.idea{display:block;width:100%;min-height:58px;text-align:left;font-size:19px;border-bottom:1px solid var(--line)}
+nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:26px;padding:22px 0 max(16px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 45%)}
+nav button{width:60px;height:48px;display:grid;place-items:center;color:var(--mute);opacity:.6}
+nav [aria-selected=true]{color:var(--ink);opacity:1}
+/* Sheets */
+dialog{width:100%;max-width:480px;max-height:92dvh;margin:auto auto 0;border:0;padding:20px 26px calc(28px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:var(--card);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}
+dialog:focus{outline:0}
+dialog[open]{animation:up .36s cubic-bezier(.2,.9,.3,1)}
+dialog::backdrop{background:rgb(20 18 16/.35)}
+@keyframes up{from{transform:translateY(40%);opacity:0}}
+.top{display:flex;align-items:center;min-height:48px;margin-bottom:14px}
+.top h2{flex:1;font-size:22px;letter-spacing:-.02em;line-height:1.2}
+.big{width:100%;min-height:54px;border-radius:18px;background:var(--acc);color:var(--on);font-weight:500}
+.big.dull{background:var(--fill);color:var(--ink)}
+.seg{display:flex;justify-content:space-between;margin:0 0 14px}
+.seg button{min-height:44px;min-width:44px;font-size:15px;color:var(--mute);text-align:center}
+.seg button:first-child{text-align:left}.seg button:last-child{text-align:right}
+.seg [aria-pressed=true]{color:var(--ink);font-weight:500}
+.field{width:100%;min-height:54px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:0;font-size:19px;outline:0!important}
+.field:focus{border-color:var(--acc)}
+textarea.field{padding:14px 0;resize:none;line-height:1.4}
+.field::placeholder{color:var(--mute);opacity:.85}
+.sub{margin:22px 0 4px;font-size:14px;color:var(--mute)}
+.row{display:flex;gap:10px}.row>*{flex:1}
+/* One thing */
+#one{max-width:none;width:100%;height:100dvh;max-height:none;border-radius:0;margin:0;padding:max(28px,env(safe-area-inset-top)) 26px max(28px,env(safe-area-inset-bottom));background:var(--bg)}
+#one .box{min-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center}
+#one .shut{align-self:flex-end}
+#one h2{margin-top:auto;font-size:32px;letter-spacing:-.03em;line-height:1.15;text-wrap:balance}
+#one p{color:var(--mute);margin-top:6px;min-height:24px}
+#one .disc{margin:44px 0 auto;width:150px;height:150px;border-radius:50%;border:1.5px solid var(--acc);color:var(--acc);display:grid;place-items:center}
+#one .disc:active{background:var(--acc);color:var(--on)}
+#one .disc .ic{width:38px;height:38px}
+#one .foot button{display:block;margin:auto;min-height:48px;padding:0 16px;color:var(--mute)}
+.clock{display:block;width:min(56vw,220px);margin:12px auto 14px}
+.count{text-align:center;font-size:32px;font-weight:400;letter-spacing:-.03em;margin-bottom:22px}
+/* The flower */
+#flower{max-width:440px;margin:-22px auto 14px}
+#flower button{display:block;margin:auto;width:min(66vw,270px);aspect-ratio:1;border-radius:50%}
+.bloom{width:100%;stroke:none;overflow:visible;will-change:transform;animation:air 8s ease-in-out infinite alternate}
+.petal{mix-blend-mode:multiply;transform-origin:150px 150px;transform:scale(calc(.6 + .4*var(--o)));opacity:calc(.38 + .57*var(--o));transition:transform 1.3s cubic-bezier(.22,1.25,.36,1),opacity .9s}
+.veil{opacity:.2}
+[data-theme=dark] .petal{mix-blend-mode:screen;opacity:calc(.3 + .45*var(--o))}
+[data-theme=dark] .veil{opacity:.13}
+@keyframes air{from{transform:scale(.95) rotate(-3deg)}to{transform:scale(1.03) rotate(5deg)}}
+.air .lung{margin:auto;width:min(82vw,360px)}.air .bloom{animation:none}
+.air .say{font-size:22px;margin:0 0 9vh!important;color:var(--mute)}
+/* Mood */
+.wheel{position:relative;margin-top:-6px}
+.wheel svg{width:100%;stroke:none;overflow:visible}
+.wheel .back{position:absolute;left:-11px;top:-14px;z-index:4}
+.wheel .back .ic{stroke:currentColor;width:22px}
+.wheel g.s{cursor:pointer;outline:0}
+.wheel text{fill:#3a3530;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.wheel .mid{fill:var(--ink)}
+.wheel .leaf{mix-blend-mode:multiply;opacity:.88;transform-origin:200px 200px;animation:open .8s cubic-bezier(.2,1.15,.35,1) var(--d) backwards;transition:opacity .2s}
+[data-theme=dark] .wheel .leaf{mix-blend-mode:normal;opacity:.8}
+.wheel .s:focus-visible .leaf,.wheel .s:active .leaf{opacity:.6}
+.wheel text{animation:seen .5s .25s backwards}
+@keyframes open{from{transform:scale(.25);opacity:0}}
+@keyframes seen{from{opacity:0}}
+.air2{transform-origin:200px 200px;animation:air2 7s ease-in-out infinite alternate}
+@keyframes air2{from{transform:scale(.975)}to{transform:scale(1.01)}}
+.felt{display:flex;flex-wrap:wrap;gap:4px 20px;min-height:48px;margin:18px 0 22px}
+.felt button{display:flex;align-items:center;gap:9px;min-height:44px}
+.felt i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.mhead{display:flex;align-items:center;margin-bottom:6px;font-size:15px}
+.mhead b{flex:1;font-weight:500}
+.mhead button{width:44px;height:44px;display:grid;place-items:center;color:var(--mute)}
+.mhead button:last-child{margin-right:-11px}
+.mhead [disabled]{opacity:.3}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;justify-items:center}
+.cal button{width:100%;max-width:42px;aspect-ratio:1;border-radius:50%;font-size:13px;background:var(--bgd,none);color:var(--mute)}
+.cal .has{color:#3a3530}
+.cal .on{box-shadow:0 0 0 2.5px var(--bg),0 0 0 4px var(--mute)}
+.cal [disabled]{opacity:.35}
+.garden{gap:4px 2px}
+.garden button{aspect-ratio:auto;max-width:none;border-radius:16px;padding-bottom:4px;font-size:11px}
+.garden button svg{width:100%;max-width:46px;margin:auto;stroke:none}
+.garden button[disabled]{align-self:end}
+.garden .on{box-shadow:none;background:var(--fill);color:var(--ink)}
+[data-theme=dark] .garden svg{opacity:.85}
+.with{margin-top:30px;color:var(--mute);font-size:15px}
+.with b{color:var(--ink);font-weight:500}
+/* Sleep */
+.dial{position:relative;text-align:center}
+.dial>svg{width:100%;max-width:300px;margin:auto}
+.dial .knob{cursor:grab;touch-action:none}
+.times{display:flex;justify-content:center;gap:44px;margin:14px 0 22px}
+.times label{position:relative;display:flex;align-items:center;gap:9px;min-height:48px;font-size:19px}
+.times .ic{width:18px;height:18px;color:var(--mute)}
+.times input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.times input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
+.nights{margin-top:34px}.nights svg{width:100%;stroke:none}
+.usual{margin-top:14px;text-align:center;font-size:15px;color:var(--mute)}
+/* One habit */
+.sum{font-size:15px;color:var(--mute);margin:-14px 0 18px}
+.view{min-height:236px;display:flex;flex-direction:column;justify-content:center}
+.view svg:not(.ic){width:100%;stroke:none;overflow:visible}
+.scroll{overflow-x:auto;scrollbar-width:none;margin:0 -26px;padding:0 26px}
+.scroll::-webkit-scrollbar{display:none}
+.scroll svg:not(.ic){width:auto;max-width:none}
+svg text.t{font-size:12px;fill:var(--mute)}
+.goal{display:flex;align-items:center;gap:14px;margin-top:20px;font-size:15px;color:var(--mute);width:100%;min-height:44px;text-align:left}
+.goal div{flex:1;height:3px;border-radius:3px;background:var(--empty)}
+.goal i{display:block;height:3px;border-radius:3px;background:var(--acc);width:calc(var(--n)*1%)}
+.days{display:flex;justify-content:space-between;margin:0 -8px}
+.days button{width:44px;height:44px;border-radius:50%;color:var(--mute);font-size:15px}
+.days [aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:500}
+.step{display:flex;align-items:center;justify-content:space-between;min-height:54px}
+.step button{width:48px;height:48px;display:grid;place-items:center;color:var(--mute)}
+.step b{font-weight:500;font-size:19px}
+.thought{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;text-align:left;border-bottom:1px solid var(--line)}
+.thought i{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--mute);opacity:.6}
+.won{text-align:center;padding:40px 0 8px}
+.won b{display:block;font-size:84px;font-weight:300;letter-spacing:-.06em;line-height:1;color:var(--acc)}
+.won p{margin:14px 0 40px}
+#toast{position:fixed;z-index:20;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;max-width:calc(100vw - 32px);padding:0 22px;min-height:46px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:15px;white-space:nowrap}
+#toast button{min-height:46px;padding-left:16px;font-weight:600}
+.bit{position:fixed;z-index:30;width:7px;height:7px;border-radius:50%;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><div id="tools" style="display:flex"></div></header>
+<div id="flower" hidden></div>
+<main id="main"></main>
+<nav role="tablist" aria-label="Tend"></nav>
+<dialog id="sheet"></dialog>
+<dialog id="one" aria-label="One thing"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+const TICKS = 'switch' in HTMLInputElement.prototype;   // iPhone and iPad
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+function h(tag, props, ...kids) {
+  const el = ['svg', 'path', 'circle', 'rect', 'g', 'text', 'line', 'defs', 'linearGradient', 'radialGradient', 'ellipse', 'stop'].includes(tag) ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el[k] = v;
+    else if (k === 'css') for (const [n, x] of Object.entries(v)) el.style.setProperty('--' + n, x);
+    else if (k === 'style') el.style.cssText += v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter(k => k != null && k !== false && k !== ''));
+  if (tag === 'button' && TICKS && !el.disabled) el.append(h('input', { type: 'checkbox', switch: true, class: 'tick', tabindex: -1, 'aria-hidden': 'true' }));
+  return el;
+}
+// Icons: Lucide (ISC). Fixed text, never anything typed in.
+const ICONS = {
+  'moon': '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+  'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  'check': '<path d="M20 6 9 17l-5-5"/>',
+  'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  'minus': '<path d="M5 12h14"/>',
+  'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  'ellipsis': '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  'smile': '<path d="M15 10V9"/><path d="M16.472 15a6 6 0 0 1-8.943 0"/><path d="M9 10V9"/><circle cx="12" cy="12" r="10"/>',
+  'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
+  'trash-2': '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  'undo-2': '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
+};
+function icon(name) { const s = h('svg', { viewBox: '0 0 24 24', class: 'ic', 'aria-hidden': 'true' }); s.innerHTML = ICONS[name]; return s; }
+/* ---------- time: a day lasts until 3 in the morning, so a late night still counts ---------- */
+const DAY = 864e5, two = n => String(n).padStart(2, '0');
+const keyOf = d => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+const dateOf = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const plus = (k, n) => { const d = dateOf(k); d.setDate(d.getDate() + n); return keyOf(d); };
+const today = () => keyOf(new Date(Date.now() - 3 * 36e5));
+const weekday = k => (dateOf(k).getDay() + 6) % 7;   // Monday is 0
+const gap = (a, b) => Math.round((dateOf(b) - dateOf(a)) / DAY);
+const say = (k, o) => dateOf(k).toLocaleDateString(undefined, o);
+const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const WEEK = [0, 1, 2, 3, 4, 5, 6].map(i => say(plus('2024-01-01', i), { weekday: 'narrow' }));
+
+/* ---------- what is kept ----------
+   One document for each day, and one ('main') for the habits themselves. Every entry carries the time it was last
+   changed, so two devices can be put together: the newer entry wins, and nothing else is touched. */
+const store = { get(k, or) { try { return JSON.parse(localStorage.getItem('tend.' + k)) ?? or; } catch { return or; } }, set(k, v) { try { localStorage.setItem('tend.' + k, JSON.stringify(v)); } catch { toast('This phone is out of space'); } } };
+const DEMO = new URLSearchParams(location.search).has('demo');
+let docs = DEMO ? {} : store.get('docs', {}), dirty = new Set(DEMO ? [] : store.get('dirty', []));
+const main = () => docs.main ||= {};
+const live = (doc, kind) => Object.entries(docs[doc] || {}).filter(([k, v]) => k.startsWith(kind + ':') && !v.gone).map(([k, v]) => ({ id: k.slice(kind.length + 1), ...v }));
+let saving;
+function keep() { if (DEMO) return; store.set('docs', docs); store.set('dirty', [...dirty]); clearTimeout(saving); saving = setTimeout(sync, 1500); }
+function put(doc, key, val) { (docs[doc] ||= {})[key] = val ? { ...val, at: Date.now() } : { gone: 1, at: Date.now() }; dirty.add(doc + '|' + key); keep(); }
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+/* ---------- habits ---------- */
+const habits = () => live('main', 'h').sort((a, b) => a.o - b.o);
+const rec = (x, k) => { const r = docs[k]?.['h:' + x.id]; return r && !r.gone ? r : null; };
+const part = (x, k) => { const r = rec(x, k); return r ? r.tiny ? 1 : Math.min(1, r.n / x.goal) : 0; };
+const isDone = (x, k) => part(x, k) >= 1;
+const monday = k => plus(k, -weekday(k));
+function due(x, k) {
+  if (x.rep === 'alt') return !isDone(x, plus(k, -1));
+  if (x.rep === 'week') { let n = 0; for (let d = monday(k); d < k; d = plus(d, 1)) n += isDone(x, d); return n < x.per; }
+  return x.days.includes(weekday(k));
+}
+const firstDay = x => { let f = x.from; for (const k in docs) if (k !== 'main' && k < f && rec(x, k)) f = k; return f; };
+// Strength: each time adds a little, a missed day takes a little away, and it never falls back to nothing.
+// Part of the way all but holds it where it is.
+function strength(x, upTo = today()) {
+  const line = [], up = x.rep === 'days' && x.days.length > 4 ? .055 : .09;
+  let s = 0;
+  for (let k = firstDay(x), now = today(); k <= upTo; k = plus(k, 1)) {
+    const p = part(x, k);
+    if (p >= 1) s += (1 - s) * up;
+    else if (!p && k < now) {
+      if (x.rep === 'week') { if (weekday(k) === 6) { let n = 0; for (let i = 0; i < 7; i++) n += isDone(x, plus(k, -i)); s *= .93 ** Math.max(0, x.per - n); } }
+      else if (due(x, k)) s *= .93;
+    } else if (p && k < now) s *= .985;
+    line.push([k, s]);
+  }
+  return line;
+}
+const power = x => Math.round((strength(x).at(-1)?.[1] || 0) * 100);
+const total = x => Object.keys(docs).reduce((n, k) => n + (k !== 'main' && isDone(x, k)), 0);
+const STEPS = [3, 7, 21, 50, 100, 200, 365, 500, 1000];
+const goals = x => [...STEPS.map(n => ({ n })), ...(x.own || [])].sort((a, b) => a.n - b.n).filter((g, i, l) => g.n !== l[i + 1]?.n || g.gift);
+
+function setHabit(x, k, n, tiny) {
+  const before = total(x), old = rec(x, k);
+  put(k, 'h:' + x.id, n > 0 || tiny ? { n, t: k === today() ? Date.now() : 0, ...(tiny && { tiny: 1 }) } : null);
+  const now = total(x), hit = goals(x).find(g => g.n > before && g.n <= now);
+  if (now > before) { buzz(2); pluck(habits().filter(y => isDone(y, k)).length - 1); if (hit) party(x, hit); }
+  return () => { if (old) put(k, 'h:' + x.id, old); else put(k, 'h:' + x.id, null); draw(); };
+}
+function press(x, k = day) {
+  if (x.wake != null && k === today() && !rec(x, k)) { wakeNow(); return; }
+  if (isDone(x, k)) { const back = setHabit(x, k, 0); draw(); toast('Cleared', 'Undo', back); return; }
+  if (x.unit === 'min' && k === today()) return timer(x);
+  setHabit(x, k, x.unit === 'min' ? x.goal : (rec(x, k)?.n || 0) + 1); draw();
+}
+
+/* ---------- touch: a tap you can feel ----------
+   An iPhone ticks only when a finger lands on a real switch, so every button has an unseen one on top (see h).
+   Android has a way to ask for it. */
+const buzz = (n = 1) => { try { navigator.vibrate?.(n > 1 ? [12, 60, 18] : 10); } catch { /* not allowed yet */ } };
+// Slices of a drawing can't hold a switch, so one covers the drawing and passes the tap to what is under it.
+const felt = svg => !TICKS ? svg : h('div', { style: 'position:relative' }, svg, h('input', { type: 'checkbox', switch: true, class: 'tick', tabindex: -1, 'aria-hidden': 'true', onclick: e => { document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('g[role=button]')).find(Boolean)?.onclick(); } }));
+
+/* ---------- sound ----------
+   Made here, note by note, so there is nothing to download. It plays beside other music and keeps to the silent switch. */
+let sound, room, pad;
+const quiet = () => store.get('quiet', 0);
+function ears() {
+  if (sound) { if (sound.state !== 'running') sound.resume(); return sound; }
+  const AC = window.AudioContext; if (!AC) return null;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch { /* older iPhones */ }
+  sound = new AC();
+  // A soft room: three seconds of fading noise.
+  const len = sound.sampleRate * 3, b = sound.createBuffer(2, len, sound.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let low = 0; for (let i = 0; i < len; i++) { low += (Math.random() * 2 - 1 - low) * .25; d[i] = low * (1 - i / len) ** 3; } }
+  room = sound.createConvolver(); room.buffer = b; const wet = sound.createGain(); wet.gain.value = .9; room.connect(wet).connect(sound.destination);
+  return sound;
+}
+const SCALE = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25];
+function pluck(n, late = 0) {
+  if (quiet() || !ears()) return;
+  const t = sound.currentTime + late + .005, g = sound.createGain(), f = SCALE[n % 8];
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.11, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + 1.6); g.connect(sound.destination); g.connect(room);
+  for (const [m, v] of [[1, 1], [2, .22], [3, .06]]) { const o = sound.createOscillator(), q = sound.createGain(); o.frequency.value = f * m; q.gain.value = v; o.connect(q).connect(g); o.start(t); o.stop(t + 1.7); }
+}
+const chime = () => [0, 2, 4, 5].forEach((n, i) => pluck(n, i * .2));
+// Slow chords that melt into each other, until told to stop.
+function music(on) {
+  if (pad) { clearInterval(pad.beat); const { out } = pad, t = sound.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, .7); setTimeout(() => out.disconnect(), 5000); pad = null; }
+  if (!on || quiet() || !ears()) return;
+  const out = sound.createGain(), soft = sound.createBiquadFilter(), CHORDS = [[130.81, 196, 329.63, 493.88], [110, 164.81, 261.63, 392], [87.31, 174.61, 261.63, 329.63], [98, 196, 293.66, 440]];
+  out.gain.value = 0; out.gain.setTargetAtTime(.5, sound.currentTime, 1.5); soft.type = 'lowpass'; soft.frequency.value = 900; soft.connect(out); out.connect(sound.destination); out.connect(room);
+  let n = 0;
+  const play = () => {
+    const t = sound.currentTime;
+    CHORDS[n++ % 4].forEach((f, i) => { for (const off of [-3, 3]) { const o = sound.createOscillator(), g = sound.createGain(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = f; o.detune.value = off; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05 / (1 + i * .35), t + 4); g.gain.linearRampToValueAtTime(0, t + 13); o.connect(g).connect(soft); o.start(t); o.stop(t + 13.1); } });
+    pluck(Math.floor(Math.random() * 5) + 2, 3 + Math.random() * 3);
+  };
+  play(); pad = { out, beat: setInterval(play, 10000) };
+}
+
+/* ---------- the flower ----------
+   The day, drawn. Each habit is a petal that opens when it is done; the mood gives the colour. */
+const DUSK = ['#e3b39d', '#e5cda2', '#d7adb6', '#c0b3d2', '#aac0d4', '#b6c9ae'];
+const petal = (w, top = 20) => `M150 150C${150 - w * 1.05} 112 ${150 - w * .95} ${top + 6} 150 ${top}C${150 + w * .95} ${top + 6} ${150 + w * 1.05} 112 150 150Z`;
+function bloom(opens, colours) {
+  const n = opens.length, w = Math.min(64, 440 / n), id = 'p' + uid();
+  return h('svg', { viewBox: '0 0 300 300', class: 'bloom', 'aria-hidden': 'true' },
+    h('defs', {}, colours.map((c, i) => h('radialGradient', { id: id + i, gradientUnits: 'userSpaceOnUse', cx: 150, cy: 150, r: 130 }, h('stop', { offset: .05, 'stop-color': c, 'stop-opacity': .25 }), h('stop', { offset: .6, 'stop-color': c, 'stop-opacity': .8 }), h('stop', { offset: 1, 'stop-color': c, 'stop-opacity': .95 })))),
+    opens.map((p, i) => h('path', { class: 'veil', d: petal(w * 1.1, 2), fill: `url(#${id + (i + 1) % colours.length})`, transform: `rotate(${(i + .5) * 360 / n} 150 150)` })),
+    opens.map((p, i) => h('g', { transform: `rotate(${i * 360 / n} 150 150)` }, h('path', { class: 'petal', d: petal(w), fill: `url(#${id + i % colours.length})`, css: { o: p } }))));
+}
+const shades = k => { const l = moods(k).map(tint); return l.length ? l.flatMap(c => [c, '#e6bfa9', mixed(c, .25)]) : DUSK; };
+function openings(k) {
+  const l = habits().filter(x => due(x, k) || part(x, k)).map(x => part(x, k)), o = l.length ? l : [0];
+  const copies = Math.ceil(6 / o.length); return Array.from({ length: copies }, () => o).flat();
+}
+let shown = '';
+function drawFlower() {
+  const box = $('flower'); box.hidden = tab !== 'today' || !habits().length; if (box.hidden) return;
+  const o = openings(day), c = shades(day), key = o.length + c.join();
+  if (shown !== key) { shown = key; box.replaceChildren(h('button', { 'aria-label': 'Breathe', onclick: breathe }, bloom(o, c))); }
+  else [...box.querySelectorAll('.petal')].forEach((p, i) => p.style.setProperty('--o', o[i]));
+}
+// A day of the calendar: the same flower, small enough to be one shape.
+function bud(k) {
+  const l = moods(k), o = openings(k), done = o.reduce((a, b) => a + b, 0) / o.length, r = 7 + done * 9;
+  if (!l.length && !done) return h('svg', { viewBox: '0 0 40 40' }, h('circle', { cx: 20, cy: 20, r: 2, fill: 'var(--mute)', opacity: .35 }));
+  const c = l.length ? l.map(tint) : ['var(--mute)'];
+  return h('svg', { viewBox: '0 0 40 40' }, Array.from({ length: 6 }, (_, i) => h('ellipse', { cx: 20, cy: 20 - r * .58, rx: r * .42, ry: r * .6, fill: c[i % c.length], opacity: l.length ? .8 : .3, transform: `rotate(${i * 60} 20 20)` })));
+}
+
+/* ---------- breathe ---------- */
+function breathe() {
+  const d = $('one'), flower = bloom(Array(8).fill(1), shades(day)), word1 = h('p', { class: 'say' }, 'In');
+  d.replaceChildren(h('div', { class: 'box air' }, h('button', { class: 'i shut', 'aria-label': 'Close', onclick: () => d.close() }, icon('x')), h('div', { class: 'lung' }, flower), word1));
+  d.showModal(); d.onclose = () => { d.onclose = null; clearInterval(beat); music(false); };
+  music(true);
+  // In for four, rest for one, out for six.
+  const T = 11000;
+  flower.animate([{ transform: 'scale(.5) rotate(0deg)', easing: 'cubic-bezier(.45,.05,.35,1)' }, { transform: 'scale(1.06) rotate(30deg)', offset: 4 / 11, easing: 'linear' }, { transform: 'scale(1.06) rotate(32deg)', offset: 5 / 11, easing: 'cubic-bezier(.45,.05,.45,1)' }, { transform: 'scale(.5) rotate(45deg)' }], { duration: T, iterations: Infinity });
+  const fade = [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 1, offset: .7 }, { opacity: 0 }];
+  const turn = () => { word1.textContent = 'In'; word1.animate(fade, { duration: 4200, fill: 'forwards' }); setTimeout(() => { if (d.open) { word1.textContent = 'Out'; word1.animate(fade, { duration: 5800, fill: 'forwards' }); } }, 5000); };
+  turn(); const beat = setInterval(turn, T);
+}
+
+/* ---------- a milestone ---------- */
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+function burst(host) {
+  if (calm.matches) return;
+  for (let i = 0; i < 18; i++) {
+    const b = h('i', { class: 'bit' }), a = i / 18 * Math.PI * 2, r = 90 + i % 3 * 26, box = host.getBoundingClientRect();
+    Object.assign(b.style, { left: box.left + box.width / 2 + 'px', top: box.top + 42 + 'px', background: Object.values(FEEL)[i % 7][0] });
+    host.append(b);
+    b.animate([{ transform: 'scale(.3)', opacity: 0 }, { opacity: .9, offset: .3 }, { transform: `translate(${Math.cos(a) * r * 1.3}px,${Math.sin(a) * r}px)`, opacity: 0 }], { duration: 1900, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => b.remove();
+  }
+}
+function party(x, g) {
+  const open = $('sheet').open;
+  const show = () => { const box = h('div', { class: 'won' }, h('b', {}, String(g.n)), h('p', {}, x.name, g.gift && h('span', { style: 'color:var(--mute);display:block' }, g.gift)), h('button', { class: 'big', onclick: shut }, 'Nice')); sheet(box, 'Milestone'); burst(box); };
+  if ($('one').open) $('one').close();
+  if (open) { shut(); setTimeout(show, 60); } else show();
+}
+let toastOff;
+function toast(text, act, go) {
+  const t = $('toast');
+  (document.querySelector('dialog[open]') || document.body).append(t);   // an open sheet blocks taps outside it
+  t.replaceChildren(text, act ? h('button', { onclick: () => { t.hidden = true; go(); } }, act) : '');
+  t.hidden = false; clearTimeout(toastOff); toastOff = setTimeout(() => { t.hidden = true; }, act ? 5000 : 2600);
+}
+
+/* ---------- sheets ---------- */
+function sheet(body, name) {
+  const d = $('sheet'); d.setAttribute('aria-label', name); document.body.append($('toast'));
+  d.replaceChildren(body); d.scrollTop = 0; if (!d.open) d.showModal();
+}
+const shut = () => { $('sheet').close(); };
+$('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) shut(); };
+for (const id of ['sheet', 'one']) $(id).addEventListener('close', () => { document.body.append($('toast')); draw(); });
+const bar = (title, ...tools) => h('div', { class: 'top' }, h('h2', {}, title), ...tools, h('button', { class: 'i', 'aria-label': 'Close', onclick: shut }, icon('x')));
+
+/* ---------- Today ---------- */
+let tab = 'today', day = today(), seenDay = today();
+const TABS = [['today', 'Today', 'circle-check'], ['mood', 'Mood', 'smile'], ['sleep', 'Sleep', 'moon']];
+const dayName = k => k === today() ? 'Today' : k === plus(today(), -1) ? 'Yesterday' : say(k, { weekday: 'long', day: 'numeric' });
+function status(x, k) {
+  const r = rec(x, k);
+  if (isDone(x, k)) return '';
+  if (x.wake != null) return mins(x.wake);
+  if (x.unit === 'min') return (r?.n ? r.n + ' of ' : '') + x.goal + ' min';
+  if (x.goal > 1) return (r?.n || 0) + ' of ' + x.goal;
+  return '';
+}
+// The circle does it; the name opens its trend.
+function row(x, k, rest) {
+  const p = part(x, k), note = rest ? '' : status(x, k);
+  return h('div', { class: 'habit' + (p >= 1 ? ' full' : '') + (rest ? ' rest' : ''), 'data-h': x.id },
+    h('button', { class: 'name', onclick: () => detail(x.id) }, x.name, note && h('small', {}, note)),
+    h('button', { class: 'do', 'aria-label': x.name + (note ? ', ' + note : ''), 'aria-pressed': String(p >= 1), onclick: () => press(x, k) },
+      h('svg', { viewBox: '0 0 34 34' }, h('circle', { cx: 17, cy: 17, r: 15.5, stroke: 'var(--mute)', opacity: .38 }), p > 0 && p < 1 && h('circle', { class: 'arc', cx: 17, cy: 17, r: 15.5, pathLength: 100, 'stroke-dasharray': p * 100 + ' 100', transform: 'rotate(-90 17 17)' }), h('circle', { class: 'ok', cx: 17, cy: 17, r: 17 }), h('path', { class: 'mark', d: 'M11 17.5l4.2 4.2L23.5 13' }))));
+}
+function drawToday() {
+  const list = habits(), now = list.filter(x => due(x, day) || part(x, day)), rest = list.filter(x => !now.includes(x));
+  if (!list.length) return [ideas()];
+  const had = new Set([...document.querySelectorAll('.habit.full')].map(t => t.dataset.h)), seen = document.querySelector('.habit');
+  const rows = [...now.map(x => row(x, day)), ...rest.map(x => row(x, day, true))];
+  // Start from the old state, so the circle is seen to fill.
+  if (seen) for (const t of rows) if (t.classList.contains('full') && !had.has(t.dataset.h)) { t.classList.remove('full'); requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add('full'))); }
+  return [rows, h('button', { class: 'add', 'aria-label': 'New habit', onclick: () => newHabit() }, icon('plus'))];
+}
+function menu() {
+  const item = (name, go) => h('button', { class: 'idea', onclick: go }, name);
+  sheet(h('div', {}, bar(''), habits().length > 0 && item('Just one thing', () => { shut(); oneThing(); }), item('Breathe', () => { shut(); breathe(); }), item(run ? 'Timer, running' : 'Timer', () => timer(habits().find(x => x.id === run?.id))), item('Get it out of my head', dump),
+    item(document.documentElement.dataset.theme === 'dark' ? 'Light' : 'Dark', () => { flipTheme(); menu(); }), item(quiet() ? 'Sound on' : 'Sound off', () => { store.set('quiet', quiet() ? 0 : 1); if (quiet()) music(false); else pluck(4); menu(); }), item('Backup', account)), 'More');
+}
+
+/* ---------- a new habit ---------- */
+const IDEAS = [
+  { name: 'Wake up early', wake: 420, tiny: 'Feet on the floor' }, { name: 'Go for a run', rep: 'alt', tiny: 'Put your shoes on' },
+  { name: 'Take medicine' }, { name: 'Drink water', goal: 8, unit: 'times', tiny: 'One sip' }, { name: 'Gym', rep: 'week', per: 3, tiny: 'Five push-ups' },
+  { name: 'Read', goal: 15, unit: 'min', tiny: 'One page' }, { name: 'Tidy up', goal: 10, unit: 'min', tiny: 'One thing away' }, { name: 'Meditate', goal: 5, unit: 'min', tiny: 'Three breaths' }, { name: 'No phone in bed', tiny: 'Across the room' },
+];
+const fresh = o => ({ name: '', rep: 'days', days: [0, 1, 2, 3, 4, 5, 6], per: 3, goal: 1, unit: '', tiny: '', from: today(), ...o });
+function ideas() {
+  const have = new Set(habits().map(x => x.name));
+  return h('div', {}, h('button', { class: 'idea', style: 'color:var(--mute)', onclick: () => { edit(fresh()); $('sheet').querySelector('.field').focus(); } }, 'Your own'), IDEAS.filter(x => !have.has(x.name)).map(x => h('button', { class: 'idea', onclick: () => edit(fresh(x)) }, x.name)));
+}
+const newHabit = () => sheet(h('div', {}, bar('New habit'), ideas()), 'New habit');
+function edit(x) {
+  const isNew = !x.id, d = { ...x, days: [...x.days] };
+  let more = false;
+  const paint = () => {
+    const seg = (key, list, set) => h('div', { class: 'seg', role: 'group' }, list.map(([v, t]) => h('button', { 'aria-pressed': String(d[key] === v), onclick: () => { buzz(); d[key] = v; set?.(v); paint(); } }, t)));
+    const step = (key, by, min, text) => h('div', { class: 'step' }, h('button', { 'aria-label': 'Less', onclick: () => { buzz(); d[key] = Math.max(min, d[key] - by); paint(); } }, icon('minus')), h('b', {}, text(d[key])), h('button', { 'aria-label': 'More', onclick: () => { buzz(); d[key] += by; paint(); } }, icon('plus')));
+    const type = (key, hint, max) => h('input', { class: 'field', value: d[key], placeholder: hint, 'aria-label': hint, maxlength: max, enterkeyhint: 'done', oninput: e => { d[key] = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } });
+    const old = $('sheet').scrollTop;
+    sheet(h('div', {}, bar(isNew ? 'New habit' : 'Edit', !isNew && h('button', { class: 'i', 'aria-label': 'Delete ' + x.name, onclick: () => { const was = main()['h:' + x.id]; put('main', 'h:' + x.id, null); shut(); toast('Deleted', 'Undo', () => { put('main', 'h:' + x.id, was); draw(); }); } }, icon('trash-2'))),
+      type('name', 'Name', 40), h('div', { style: 'height:16px' }),
+      seg('rep', [['days', 'Days'], ['alt', 'Every other day'], ['week', 'Times a week']]),
+      d.rep === 'days' && h('div', { class: 'days' }, WEEK.map((t, i) => h('button', { 'aria-pressed': String(d.days.includes(i)), 'aria-label': say(plus('2024-01-01', i), { weekday: 'long' }), onclick: () => { buzz(); const l = d.days.includes(i) ? d.days.filter(y => y !== i) : [...d.days, i]; if (l.length) d.days = l; paint(); } }, t))),
+      d.rep === 'week' && step('per', 1, 1, n => String(d.per = Math.min(7, n))),
+      d.wake != null && step('wake', 15, 180, mins),
+      more ? [d.wake == null && [seg('unit', [['', 'Once'], ['times', 'Count'], ['min', 'Minutes']], v => { d.goal = v === 'min' ? 10 : v ? 4 : 1; }), d.unit && step('goal', d.unit === 'min' ? 5 : 1, d.unit === 'min' ? 5 : 2, n => n + (d.unit === 'min' ? ' min' : ''))], type('tiny', 'Tiny version, for hard days', 50)]
+        : h('button', { style: 'min-height:48px;color:var(--mute)', onclick: () => { more = true; paint(); } }, 'More'),
+      h('button', { class: 'big', style: 'margin-top:20px', onclick: () => {
+        d.name = d.name.trim(); d.tiny = d.tiny.trim();
+        if (!d.name) return $('sheet').querySelector('.field').focus();
+        const { id = uid(), at: _, ...rest } = d; if (isNew) rest.o = Date.now();
+        buzz(2); put('main', 'h:' + id, rest); shut();
+      } }, isNew ? 'Add' : 'Save')), isNew ? 'New habit' : 'Edit habit');
+    $('sheet').scrollTop = old;
+  };
+  paint();
+}
+
+/* ---------- just one thing ---------- */
+function oneThing(skip = []) {
+  const k = today(), left = habits().filter(x => due(x, k) && !isDone(x, k)), x = left.find(x => !skip.includes(x.id)) || left[0], d = $('one');
+  const close = h('button', { class: 'i shut', 'aria-label': 'Close', onclick: () => d.close() }, icon('x'));
+  const after = () => { if (d.open) setTimeout(() => d.open && oneThing(skip), 450); };
+  const go = () => { if (x.unit === 'min' || x.wake != null) { d.close(); return press(x, k); } press(x, k); after(); };
+  d.replaceChildren(h('div', { class: 'box' }, close, h('h2', x ? {} : { style: 'margin-bottom:auto' }, x ? x.name : 'All done'), x && [h('p', {}, status(x, k)),
+    h('button', { class: 'disc', 'aria-label': 'Done: ' + x.name, onclick: go }, icon('check')),
+    h('div', { class: 'foot' }, x.tiny && h('button', { onclick: () => { setHabit(x, k, x.goal, true); draw(); after(); } }, 'Just: ' + x.tiny), left.length > 1 && h('button', { onclick: () => { buzz(); oneThing(skip.length + 1 >= left.length ? [x.id] : [...skip, x.id]); } }, 'Not now'))]));
+  if (!d.open) d.showModal();
+}
+
+/* ---------- a timer you can see ---------- */
+let ticking, run = null, wake;
+function timer(x) {
+  let min = x ? Math.max(1, x.goal - (rec(x, today())?.n || 0)) : run?.min || 10;
+  if (run && (run.id || '') !== (x?.id || '')) run = null;
+  const whole = () => Math.max(min, 1);
+  const pie = h('path', { fill: 'var(--acc)', stroke: 'none' }), text = h('div', { class: 'count' });
+  const left = () => run ? run.end ? Math.max(0, run.end - Date.now()) : run.left : whole() * 6e4;
+  const show = () => {
+    const ms = left(), f = Math.min(.9999, ms / (whole() * 6e4)), a = f * Math.PI * 2, s = Math.ceil(ms / 1000);
+    pie.setAttribute('d', f <= 0 ? '' : `M120 120V16A104 104 0 ${f > .5 ? 1 : 0} 1 ${120 + 104 * Math.sin(a)} ${120 - 104 * Math.cos(a)}Z`);
+    text.textContent = Math.floor(s / 60) + ':' + two(s % 60);
+    if (run?.end && !ms) finish(true);
+  };
+  const stop = () => { clearInterval(ticking); music(false); wake?.release?.().catch(() => {}); wake = null; };
+  const finish = rang => {
+    const did = min; run = null; stop(); chime();
+    if (x) { setHabit(x, today(), Math.min(x.goal, (rec(x, today())?.n || 0) + did)); if (!$('sheet').querySelector('.won')) shut(); draw(); } else { buzz(2); paint(); }
+  };
+  const start = async () => {
+    buzz(); music(true);
+    run = { id: x?.id, min: whole(), end: Date.now() + left() }; paint();
+    try { wake = await navigator.wakeLock?.request('screen'); } catch { /* the screen may sleep */ }
+  };
+  const paint = () => {
+    clearInterval(ticking);
+    const going = !!run?.end;
+    sheet(h('div', {}, bar(x?.name || 'Timer'),
+      h('svg', { viewBox: '0 0 240 240', class: 'clock', role: 'timer' }, h('circle', { cx: 120, cy: 120, r: 104, fill: 'var(--empty)', stroke: 'none' }), pie), text,
+      !run && !x && h('div', { class: 'seg' }, [2, 5, 10, 25, 45].map(n => h('button', { 'aria-pressed': String(min === n), 'aria-label': n + ' minutes', onclick: () => { buzz(); min = n; paint(); } }, String(n)))),
+      h('div', { class: 'row' }, h('button', { class: 'big' + (going ? ' dull' : ''), onclick: () => { if (going) { buzz(); run = { ...run, left: left(), end: 0 }; stop(); paint(); } else start(); } }, going ? 'Pause' : run ? 'Go on' : 'Start'),
+        x ? h('button', { class: 'big dull', onclick: () => finish(false) }, 'Already done') : run && h('button', { class: 'big dull', onclick: () => { run = null; stop(); paint(); } }, 'Stop'))), 'Timer');
+    if (going) ticking = setInterval(show, 250);
+    show();
+  };
+  if (run) min = run.min;
+  paint();
+}
+
+/* ---------- out of your head ---------- */
+function dump() {
+  const paint = focus => {
+    const list = live('main', 'd').sort((a, b) => b.o - a.o);
+    const box = h('input', { class: 'field', placeholder: 'What\u2019s on your mind?', 'aria-label': 'What\u2019s on your mind?', maxlength: 300, enterkeyhint: 'done', onkeydown: e => { if (e.key === 'Enter' && e.target.value.trim()) { buzz(); put('main', 'd:' + uid(), { x: e.target.value.trim(), o: Date.now() }); paint(true); } } });
+    sheet(h('div', {}, bar('Out of your head'), box, h('div', { style: 'margin-top:12px' }, list.map(t => h('button', { class: 'thought', 'aria-label': 'Done: ' + t.x, onclick: () => { buzz(); const was = main()['d:' + t.id]; put('main', 'd:' + t.id, null); paint(); toast('Gone', 'Undo', () => { put('main', 'd:' + t.id, was); paint(); }); } }, h('i'), t.x)))), 'Out of your head');
+    if (focus) box.focus();
+  };
+  paint(true);
+}
+
+/* ---------- one habit: its trend, seen five ways, and its milestones ---------- */
+let view = 'Month', at = null;
+const ACC = 'var(--acc)';
+const VIEWS = {
+  Month(x, redraw) {
+    const m = at || today().slice(0, 7), first = m + '-01', n = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), now = today();
+    return h('div', {}, monthHead(m, v => { at = v; redraw(); }), h('div', { class: 'cal' }, Array.from({ length: weekday(first) }, () => h('span')),
+      Array.from({ length: n }, (_, i) => { const k = m + '-' + two(i + 1), p = part(x, k); return h('button', { disabled: k > now, class: p ? 'has' : '', css: { bgd: p ? p >= 1 ? ACC : 'color-mix(in srgb,var(--acc) 40%,transparent)' : 'none' }, 'aria-pressed': String(p >= 1), 'aria-label': say(k, { day: 'numeric', month: 'long' }), onclick: () => { if (p >= 1) { buzz(); put(k, 'h:' + x.id, null); } else setHabit(x, k, x.goal); redraw(); } }, String(i + 1)); })));
+  },
+  Year(x) {
+    const now = today(), start = plus(monday(now), -52 * 7), box = [], c = ACC;
+    let last = '';
+    for (let w = 0; w < 53; w++) for (let d = 0; d < 7; d++) {
+      const k = plus(start, w * 7 + d); if (k > now) continue;
+      const p = part(x, k), m = k.slice(0, 7);
+      if (!d && m !== last) { if (last && w < 51) box.push(h('text', { x: w * 17, y: 11, class: 't' }, say(k, { month: 'short' }))); last = m; }
+      box.push(h('rect', { x: w * 17, y: 20 + d * 17, width: 14, height: 14, rx: 4.5, fill: p ? c : 'var(--empty)', opacity: p && p < 1 ? .45 : 1 }));
+    }
+    const s = h('div', { class: 'scroll' }, h('svg', { viewBox: '0 0 901 140', width: 1158, height: 180, role: 'img', 'aria-label': 'The last year' }, box));
+    requestAnimationFrame(() => { s.scrollLeft = 9999; });
+    return s;
+  },
+  Weeks(x) {
+    const now = today(), c = ACC, bars = Array.from({ length: 10 }, (_, i) => { const m = plus(monday(now), (i - 9) * 7); let n = 0; for (let d = 0; d < 7; d++) n += isDone(x, plus(m, d)); return [m, n]; });
+    return h('svg', { viewBox: '0 0 340 210', role: 'img', 'aria-label': 'Times each week' }, bars.map(([m, n], i) => [h('rect', { x: i * 34 + 12, y: 20, width: 10, height: 160, rx: 5, fill: 'var(--empty)' }), n > 0 && h('rect', { x: i * 34 + 12, y: 180 - n / 7 * 160, width: 10, height: n / 7 * 160, rx: 5, fill: c }), h('text', { x: i * 34 + 17, y: 12, class: 't', 'text-anchor': 'middle' }, n ? String(n) : ''), (i % 3 === 0) && h('text', { x: i * 34 + 17, y: 200, class: 't', 'text-anchor': 'middle' }, say(m, { day: 'numeric', month: 'short' }))]));
+  },
+  Line(x) {
+    const l = strength(x).slice(-90), c = ACC, X = i => 6 + i / Math.max(1, l.length - 1) * 328, Y = s => 184 - s * 170;
+    if (l.length < 3) return h('p', { style: 'text-align:center;color:var(--mute)' }, 'After a few days');
+    const line = l.map(([, s], i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(s).toFixed(1)).join('');
+    return h('svg', { viewBox: '0 0 340 210', role: 'img', 'aria-label': 'Strength over time' }, h('defs', {}, h('linearGradient', { id: 'fade', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, 'stop-color': c, 'stop-opacity': .22 }), h('stop', { offset: 1, 'stop-color': c, 'stop-opacity': 0 }))),
+      h('path', { d: line + 'L334 184L6 184Z', fill: 'url(#fade)' }), h('path', { d: line, fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), h('circle', { cx: X(l.length - 1), cy: Y(l.at(-1)[1]), r: 4.5, fill: c }),
+      h('text', { x: 6, y: 206, class: 't' }, say(l[0][0], { day: 'numeric', month: 'short' })), h('text', { x: 334, y: 206, class: 't', 'text-anchor': 'end' }, 'Today'));
+  },
+  Days(x) {
+    const c = ACC, n = Array(7).fill(0), of = Array(7).fill(0), now = today();
+    for (let k = firstDay(x); k <= now; k = plus(k, 1)) { const w = weekday(k); of[w]++; n[w] += isDone(x, k); }
+    const r = n.map((v, i) => of[i] ? v / of[i] : 0), best = Math.max(...r);
+    return h('svg', { viewBox: '0 0 340 210', role: 'img', 'aria-label': 'Best days of the week' }, r.map((v, i) => { const s = 9 + 15 * v; return [h('circle', { cx: 24.5 + i * 48.5, cy: 92, r: 23, fill: 'var(--empty)' }), v > 0 && h('circle', { cx: 24.5 + i * 48.5, cy: 92, r: s - 1, fill: c, opacity: v === best ? 1 : .55 }), h('text', { x: 24.5 + i * 48.5, y: 140, class: 't', 'text-anchor': 'middle' }, WEEK[i]), h('text', { x: 24.5 + i * 48.5, y: 160, class: 't', 'text-anchor': 'middle' }, Math.round(v * 100) + '%')]; }));
+  },
+};
+function monthHead(m, go) {
+  const move = n => { const d = new Date(+m.slice(0, 4), +m.slice(5) - 1 + n, 1, 12); return keyOf(d).slice(0, 7); };
+  return h('div', { class: 'mhead' }, h('b', {}, say(m + '-15', { month: 'long' })), h('button', { 'aria-label': 'Month before', onclick: () => { buzz(); go(move(-1)); } }, icon('chevron-left')), h('button', { 'aria-label': 'Month after', disabled: m >= today().slice(0, 7), onclick: () => { buzz(); go(move(1)); } }, icon('chevron-right')));
+}
+function detail(id) {
+  at = null;
+  const paint = () => {
+    const x = habits().find(y => y.id === id); if (!x) return shut();
+    const n = total(x), next = goals(x).find(g => g.n > n), old = $('sheet').scrollTop;
+    sheet(h('div', {}, bar(x.name, h('button', { class: 'i', 'aria-label': 'Edit', onclick: () => edit(x) }, icon('pencil'))), h('p', { class: 'sum' }, n + (n === 1 ? ' time' : ' times')),
+      h('div', { class: 'view' }, VIEWS[view](x, paint)),
+      h('div', { class: 'seg', role: 'group', style: 'margin:18px 0 0' }, Object.keys(VIEWS).map(v => h('button', { 'aria-pressed': String(view === v), onclick: () => { buzz(); view = v; paint(); } }, v))),
+      next && h('button', { class: 'goal', 'aria-label': 'Next milestone: ' + next.n, onclick: () => milestones(x) }, h('div', {}, h('i', { css: { n: n / next.n * 100 } })), next.gift ? next.n + ', ' + next.gift : String(next.n))), x.name);
+    $('sheet').scrollTop = old;
+  };
+  paint();
+}
+function milestones(x) {
+  const n = total(x), list = goals(x), ahead = list.filter(g => g.n > n);
+  let want = Math.ceil((n + 10) / 5) * 5, gift = '';
+  const num = h('b', {}, String(want)), move = by => { buzz(); want = Math.max(n + 1, want + by); num.textContent = want; };
+  sheet(h('div', {}, bar('Milestones'), list.filter(g => g.n <= n || ahead.slice(0, 2).includes(g) || g.gift).map(g => h('div', { class: 'thought', style: g.n > n ? 'color:var(--mute)' : '' }, h('i', { style: g.n <= n ? 'background:var(--acc);border-color:var(--acc);opacity:1' : '' }), String(g.n), g.gift && h('span', { style: 'color:var(--mute)' }, g.gift))),
+    h('div', { class: 'step', style: 'margin-top:14px' }, h('button', { 'aria-label': 'Less', onclick: () => move(-5) }, icon('minus')), num, h('button', { 'aria-label': 'More', onclick: () => move(5) }, icon('plus'))),
+    h('input', { class: 'field', placeholder: 'A treat for you', 'aria-label': 'A treat for you', maxlength: 40, oninput: e => { gift = e.target.value.trim(); } }),
+    h('button', { class: 'big', style: 'margin-top:20px', onclick: () => { const { id, at: _, ...rest } = x; put('main', 'h:' + id, { ...rest, own: [...(x.own || []).filter(g => g.n !== want), { n: want, gift }] }); buzz(2); detail(id); } }, 'Add')), 'Milestones');
+}
+
+/* ---------- mood: the feelings wheel ---------- */
+const FEEL = {
+  Happy: ['#e8cf9a', { Playful: 'Aroused Cheeky', Content: 'Free Joyful', Interested: 'Curious Inquisitive', Proud: 'Successful Confident', Accepted: 'Respected Valued', Powerful: 'Courageous Creative', Peaceful: 'Loving Thankful', Trusting: 'Sensitive Intimate', Optimistic: 'Hopeful Inspired' }],
+  Surprised: ['#a9cdcb', { Startled: 'Shocked Dismayed', Confused: 'Disillusioned Perplexed', Amazed: 'Astonished Awe', Excited: 'Eager Energetic' }],
+  Bad: ['#c4c2bd', { Bored: 'Indifferent Apathetic', Busy: 'Pressured Rushed', Stressed: 'Overwhelmed Out_of_control', Tired: 'Sleepy Unfocused' }],
+  Fearful: ['#bdb0d0', { Scared: 'Helpless Frightened', Anxious: 'Overwhelmed Worried', Insecure: 'Inadequate Inferior', Weak: 'Worthless Insignificant', Rejected: 'Excluded Persecuted', Threatened: 'Nervous Exposed' }],
+  Angry: ['#dda695', { Let_down: 'Betrayed Resentful', Humiliated: 'Disrespected Ridiculed', Bitter: 'Indignant Violated', Mad: 'Furious Jealous', Aggressive: 'Provoked Hostile', Frustrated: 'Infuriated Annoyed', Distant: 'Withdrawn Numb', Critical: 'Sceptical Dismissive' }],
+  Disgusted: ['#b2c6a4', { Disapproving: 'Judgmental Embarrassed', Disappointed: 'Appalled Revolted', Awful: 'Nauseated Detestable', Repelled: 'Horrified Hesitant' }],
+  Sad: ['#a3b9d1', { Lonely: 'Isolated Abandoned', Vulnerable: 'Victimised Fragile', Despair: 'Grief Powerless', Guilty: 'Ashamed Remorseful', Depressed: 'Inferior Empty', Hurt: 'Embarrassed Disappointed' }],
+};
+const word = s => s.replace(/_/g, ' '), moods = k => live(k, 'm').sort((a, b) => a.t - b.t), tint = m => FEEL[m.f.split('/')[0]][0];
+let path = [], moodMonth = null;
+function feel(f) {
+  const id = uid(), k = day, now = new Date(), t = k === today() ? now.getTime() : dateOf(k).getTime();
+  put(k, 'm:' + id, { f: f.join('/'), t }); path = []; buzz(2); draw(); toast(word(f.at(-1)), 'Undo', () => { put(k, 'm:' + id, null); draw(); });
+}
+const mixed = (hex, w) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - w) + 255 * w).toString(16).padStart(2, '0')).join('');
+// The feelings wheel, as the same flower: each petal is a feeling, and opens into the ones inside it.
+function wheel() {
+  const [a, b] = path, list = !a ? Object.keys(FEEL) : !b ? Object.keys(FEEL[a][1]) : FEEL[a][1][b].split(' '), n = list.length, cur = path.at(-1);
+  const wide = n === 2 ? 92 : n === 4 ? 88 : n === 6 ? 74 : n === 7 ? 68 : n === 8 ? 61 : 56, rot = n === 2 ? 90 : 0;
+  const act = (name, go, style, ...kids) => h('g', { class: 's', role: 'button', tabindex: 0, 'aria-label': name, style, onclick: go, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } }, kids);
+  const leaves = list.map((w, i) => {
+    const deg = rot + i * 360 / n, t = deg * Math.PI / 180, c = a ? mixed(FEEL[a][0], [.04, .2, .1, .28][i % 4]) : FEEL[w][0], q = 128;
+    return act(word(w), () => { buzz(); pluck(i); if (path.length === 2) feel([...path, w]); else { path = [...path, w]; draw(); } }, `--d:${i * 35}ms`,
+      h('g', { transform: `rotate(${deg} 200 200)` }, h('path', { class: 'leaf', fill: c, d: `M200 200C${200 - wide * .8} 158 ${200 - wide * 1.12} 14 200 8C${200 + wide * 1.12} 14 ${200 + wide * .8} 158 200 200Z` })),
+      h('text', { x: 200 + q * Math.sin(t), y: 200 - q * Math.cos(t), 'font-size': Math.min(n > 7 ? 14.5 : 17, 165 / w.length).toFixed(1) }, word(w)));
+  });
+  return h('div', { class: 'wheel' }, a && h('button', { class: 'i back', 'aria-label': 'Back', onclick: () => { buzz(); path = path.slice(0, -1); draw(); } }, icon('arrow-left')),
+    felt(h('svg', { viewBox: '0 0 400 400', role: 'group', 'aria-label': 'How do you feel?' }, h('g', { class: 'air2' }, leaves),
+      cur ? act('Save ' + word(cur), () => { pluck(5); feel(path); }, '', h('circle', { cx: 200, cy: 200, r: 50, fill: 'var(--bg)' }), h('text', { x: 200, y: 192, class: 'mid', 'font-size': Math.min(16, 140 / cur.length) }, word(cur)), h('path', { d: 'M192 213l5.5 5.5 11-11', fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) : null)));
+}
+function oneMood(k, m) {
+  const parts = m.f.split('/'); let note = m.note || '';
+  const d = new Date(m.t), save = v => { const { id, at: _, ...rest } = { ...m, note: note.trim(), ...v }; put(k, 'm:' + id, rest); };
+  const box = h('textarea', { class: 'field', rows: 3, placeholder: 'Why?', 'aria-label': 'Why?', maxlength: 500, oninput: e => { note = e.target.value; } }); box.value = note;
+  let t = m.t;
+  sheet(h('div', { css: { c: tint(m) } }, bar(word(parts.at(-1)), h('button', { class: 'i', 'aria-label': 'Delete', onclick: () => { const { id, at: _, ...was } = m; put(k, 'm:' + id, null); shut(); toast('Deleted', 'Undo', () => { put(k, 'm:' + id, was); draw(); }); } }, icon('trash-2'))),
+    h('div', { class: 'times', style: 'margin:-14px 0 4px;justify-content:flex-start' }, timeBox('Time', d.getHours() * 60 + d.getMinutes(), v => { const e = new Date(m.t); e.setHours(Math.floor(v / 60), v % 60); t = e.getTime(); })), box,
+    h('button', { class: 'big', style: 'margin-top:16px', onclick: () => { save({ t }); buzz(2); shut(); } }, 'Save')), 'Mood');
+}
+function drawMood() {
+  const m = moodMonth || day.slice(0, 7), first = m + '-01', n = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), now = today(), mine = moods(day);
+  return [wheel(), h('div', { class: 'felt' }, mine.map(x => h('button', { css: { c: tint(x) }, onclick: () => oneMood(day, x) }, h('i'), word(x.f.split('/').at(-1))))),
+    h('div', {}, monthHead(m, v => { moodMonth = v; draw(); }), h('div', { class: 'cal garden' }, Array.from({ length: weekday(first) }, () => h('span')),
+      Array.from({ length: n }, (_, i) => { const k = m + '-' + two(i + 1), l = moods(k); return h('button', { disabled: k > now, class: k === day ? 'on' : '', 'aria-label': say(k, { day: 'numeric', month: 'long' }) + (l.length ? ': ' + l.map(x => word(x.f.split('/').at(-1))).join(', ') : ''), onclick: () => { buzz(); day = k; path = []; draw(); } }, k <= now && bud(k), h('span', {}, String(i + 1))); }))), goesWith()];
+}
+
+/* ---------- sleep ----------
+   Minutes from the midnight before waking, so a bedtime of 23:30 is -30. */
+const mins = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; const d = new Date(2024, 0, 1, Math.floor(m / 60), m % 60); return clock(d); };
+const sleepOf = k => { const s = docs[k]?.s; return s && !s.gone ? s : null; };
+const long = m => Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : '');
+function setSleep(k, bed, wake) {
+  while (bed > wake) bed -= 1440; while (wake - bed > 1440) bed += 1440;
+  put(k, 's', { bed, wake });
+  // Getting up early is a habit that ticks itself.
+  for (const x of habits()) if (x.wake != null) put(k, 'h:' + x.id, { n: wake <= x.wake + 10 ? 1 : .5, t: 0 });
+}
+const clearSleep = k => { put(k, 's', null); for (const x of habits()) if (x.wake != null) put(k, 'h:' + x.id, null); };
+const usual = key => { const l = Object.keys(docs).filter(k => k !== 'main' && sleepOf(k)).sort().slice(-14).map(k => sleepOf(k)[key]); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length / 5) * 5 : key === 'bed' ? -60 : 420; };
+function wakeNow() {
+  const k = today(), old = sleepOf(k), d = new Date(), wake = d.getHours() * 60 + d.getMinutes(), night = main().night, before = habits().filter(x => x.wake != null).map(x => [x, total(x)]);
+  let bed = usual('bed');
+  if (night && !night.gone && Date.now() - night.t < 20 * 36e5) bed = Math.round((night.t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 6e4);
+  setSleep(k, bed, wake); if (night && !night.gone) put('main', 'night', null);
+  buzz(2); draw();
+  const won = before.map(([x, n]) => [x, goals(x).find(g => g.n > n && g.n <= total(x))]).find(y => y[1]);
+  if (won) party(...won); else toast('Up at ' + mins(wake), 'Change', () => { day = k; go('sleep'); });
+  return old;
+}
+const timeBox = (name, m, set, ic) => {
+  m = ((m % 1440) + 1440) % 1440;
+  const text = h('span', {}, mins(m));
+  return h('label', {}, ic && icon(ic), text, h('input', { type: 'time', 'aria-label': name, value: two(Math.floor(m / 60)) + ':' + two(m % 60), onchange: e => { const [a, b] = e.target.value.split(':').map(Number); if (a >= 0) { text.textContent = mins(a * 60 + b); set(a * 60 + b); } } }));
+};
+const grad = (id, x2) => h('linearGradient', { id, x1: 0, y1: 0, x2, y2: 1 }, h('stop', { offset: 0, 'stop-color': '#a9a3cb' }), h('stop', { offset: 1, 'stop-color': '#e6bd9f' }));
+function dial(k) {
+  const s = sleepOf(k); let bed = s ? s.bed : usual('bed'), wake = s ? s.wake : usual('wake');
+  const C = 165, R = 118, ang = m => ((m % 1440) + 1440) % 1440 / 1440 * 2 * Math.PI, pt = (m, r = R) => [C + r * Math.sin(ang(m)), C - r * Math.cos(ang(m))];
+  const arc = h('path', { fill: 'none', stroke: 'url(#dusk)', 'stroke-width': 12, 'stroke-linecap': 'round', opacity: s ? 1 : .35 });
+  const knob = (name, ic) => { const g = icon(ic); g.removeAttribute('class'); for (const [n, v] of [['x', -8], ['y', -8], ['width', 16], ['height', 16]]) g.setAttribute(n, v); return h('g', { class: 'knob', 'aria-label': name }, h('circle', { r: 24, fill: 'transparent', stroke: 'none' }), h('circle', { r: 17, fill: 'var(--card)', stroke: 'var(--line)' }), g); };
+  const kb = knob('Bedtime', 'moon'), kw = knob('Wake up', 'sun'), big = h('text', { x: C, y: C - 4, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 34, 'font-weight': 400, fill: 'var(--ink)', stroke: 'none', 'letter-spacing': '-1' });
+  const lb = h('div', { class: 'times' });
+  const show = () => {
+    const d = ((wake - bed) % 1440 + 1440) % 1440, [x1, y1] = pt(bed), [x2, y2] = pt(wake);
+    arc.setAttribute('d', `M${x1} ${y1}A${R} ${R} 0 ${d > 720 ? 1 : 0} 1 ${x2} ${y2}`); kb.setAttribute('transform', `translate(${x1} ${y1})`); kw.setAttribute('transform', `translate(${x2} ${y2})`); big.textContent = long(d);
+  };
+  const boxes = () => lb.replaceChildren(timeBox('Bedtime', bed, v => { bed = v; done(); }, 'moon'), timeBox('Wake up', wake, v => { wake = v; done(); }, 'sun'));
+  const done = () => { setSleep(k, bed, wake); draw(); };
+  const svg = h('svg', { viewBox: '0 0 330 330' }, 
+    h('defs', {}, grad('dusk', 1)), h('circle', { cx: C, cy: C, r: R, fill: 'none', stroke: 'var(--empty)', 'stroke-width': 12 }), arc, kb, kw, big);
+  for (const [g, which] of [[kb, 'bed'], [kw, 'wake']]) {
+    g.onpointerdown = e => { e.preventDefault(); g.setPointerCapture(e.pointerId); let last;
+      g.onpointermove = v => { const b = svg.getBoundingClientRect(), a = Math.atan2(v.clientX - b.left - b.width / 2, b.top + b.height / 2 - v.clientY), m = Math.round(((a / 2 / Math.PI + 1) % 1) * 288) % 288 * 5; if (m === last) return; last = m; if (m % 15 === 0) buzz(); if (which === 'bed') bed = m; else wake = m; arc.setAttribute('opacity', 1); show(); boxes(); };
+      g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null; if (last != null) done(); }; };
+  }
+  show(); boxes();
+  return h('div', { class: 'dial' }, svg, lb);
+}
+function drawSleep() {
+  const now = today(), night = main().night, going = night && !night.gone && Date.now() - night.t < 20 * 36e5, has = sleepOf(day);
+  if (has) $('tools').prepend(h('button', { class: 'i', 'aria-label': 'Clear this night', onclick: () => { const s = { ...has }, k = day; clearSleep(k); draw(); toast('Cleared', 'Undo', () => { setSleep(k, s.bed, s.wake); draw(); }); } }, icon('trash-2')));
+  const late = new Date().getHours() >= 19 || new Date().getHours() < 3;
+  const main1 = day !== now ? null : going ? h('button', { class: 'big', onclick: wakeNow }, 'Good morning') : late && has || late ? h('button', { class: 'big', onclick: () => { put('main', 'night', { t: Date.now() }); buzz(2); draw(); toast('Sleep well', 'Undo', () => { put('main', 'night', null); draw(); }); } }, 'Good night') : !has && h('button', { class: 'big', onclick: wakeNow }, 'I\u2019m up');
+  const ks = Array.from({ length: 14 }, (_, i) => plus(now, i - 13)), list = ks.map(k => [k, sleepOf(k)]), got = list.filter(x => x[1]).map(x => x[1]);
+  const lo = Math.min(-120, ...got.map(s => s.bed)) - 30, hi = Math.max(480, ...got.map(s => s.wake)) + 30, Y = m => 14 + (m - lo) / (hi - lo) * 172, avg = f => Math.round(got.reduce((a, s) => a + f(s), 0) / got.length);
+  const chart = h('svg', { viewBox: '0 0 340 216', role: 'group', 'aria-label': 'The last two weeks' }, h('defs', {}, grad('dawn', 0)), 
+    list.map(([k, s], i) => h('g', { role: 'button', tabindex: 0, style: 'cursor:pointer', 'aria-label': say(k, { weekday: 'long', day: 'numeric' }) + (s ? ', ' + long(s.wake - s.bed) : ''), onclick: () => { buzz(); day = k; draw(); } }, h('rect', { x: i * 24.3, y: 0, width: 24.3, height: 216, fill: 'transparent' }), s ? h('rect', { x: i * 24.3 + 8, y: Y(s.bed), width: 8, height: Math.max(14, Y(s.wake) - Y(s.bed)), rx: 4, fill: 'url(#dawn)', opacity: k === day ? 1 : .5 }) : h('circle', { cx: i * 24.3 + 12, cy: 100, r: 3.5, fill: 'var(--empty)' }), h('text', { x: i * 24.3 + 12, y: 208, class: 't', 'text-anchor': 'middle', style: k === day ? 'fill:var(--ink)' : '' }, WEEK[weekday(k)]))));
+  return [dial(day), main1 && h('div', { style: 'margin-top:12px' }, main1), h('div', { class: 'nights' }, felt(chart)),
+    got.length > 1 && h('p', { class: 'usual' }, 'Usually ' + mins(Math.round(avg(s => s.bed) / 5) * 5) + ' to ' + mins(Math.round(avg(s => s.wake) / 5) * 5))];
+}
+
+/* ---------- mood and habits together ---------- */
+// How many of a day's moods were happy ones. Surprise counts for neither side.
+const good = k => { const l = moods(k).filter(m => !m.f.startsWith('Surprised')); return l.length ? l.filter(m => m.f.startsWith('Happy')).length / l.length : null; };
+// The habits whose days had clearly more happy moods than the days without them.
+function goesWith() {
+  const mean = l => l.reduce((a, b) => a + b, 0) / l.length, days = Object.keys(docs).filter(k => k !== 'main' && good(k) != null).sort().slice(-120);
+  const best = habits().map(x => { const on = days.filter(k => isDone(x, k)).map(good), off = days.filter(k => k >= firstDay(x) && !isDone(x, k)).map(good); return [x.name, on.length > 4 && off.length > 4 ? mean(on) - mean(off) : 0]; }).filter(x => x[1] >= .15).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  return best.length > 0 && h('p', { class: 'with' }, 'Better days with ', h('b', {}, best.join(' and ').toLowerCase()));
+}
+
+/* ---------- drawing ---------- */
+const tools = (...l) => $('tools').replaceChildren(...l.flat().filter(Boolean));
+function go(t) { path = []; moodMonth = null; if (t === tab || t === 'today') day = today(); tab = t; scrollTo(0, 0); draw(); }
+function draw() {
+  $('title').textContent = dayName(day);
+  tools(h('button', { class: 'i', 'aria-label': 'More', onclick: menu }, icon('ellipsis')));
+  drawFlower();
+  const body = { today: drawToday, mood: drawMood, sleep: drawSleep }[tab]();
+  const main = $('main'), turned = main.dataset.tab !== tab; main.dataset.tab = tab;
+  main.replaceChildren(...body.flat(3).filter(Boolean));
+  if (turned && !calm.matches) [...main.children].slice(0, 9).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: i * 30, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+  document.querySelector('nav').replaceChildren(...TABS.map(([id, name, ic]) => h('button', { role: 'tab', 'aria-selected': String(tab === id), 'aria-label': name, onclick: () => { buzz(); go(id); } }, icon(ic))));
+}
+window.draw = draw;
+// Coming back on another day starts on that day.
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (today() !== seenDay) { seenDay = day = today(); if (!document.querySelector('dialog[open]')) draw(); } sync(); });
+
+/* ---------- a private copy in Firebase ----------
+   The phone's own copy comes first, so the app opens at once and works offline. Signed in, each change is also written
+   to the owner's database, entry by entry, and changes from other devices come back. The key only names the project. */
+const FB = { project: 'akshat-expenses', key: 'AIzaSyDMnUXi01iavlKZmxcGBas_D-sYEpqUur0' };
+let auth = null, busy = false, problem = '';
+const script = src => new Promise((ok, no) => { const s = h('script', { src }); s.onload = ok; s.onerror = () => no('offline'); document.head.append(s); });
+async function firebaseReady() {
+  if (auth) return auth;
+  await script('/__/firebase/10.14.1/firebase-app-compat.js'); await script('/__/firebase/10.14.1/firebase-auth-compat.js');
+  const own = /\.(firebaseapp\.com|web\.app)$/.test(location.hostname);
+  firebase.initializeApp({ apiKey: FB.key, authDomain: own ? FB.project + '.firebaseapp.com' : location.host, projectId: FB.project });
+  auth = firebase.auth();
+  await new Promise(ok => { const off = auth.onAuthStateChanged(() => { ok(); setTimeout(() => off()); }); });
+  return auth;
+}
+async function signIn() {
+  try {
+    await firebaseReady(); store.set('signed', 1);
+    const google = new firebase.auth.GoogleAuthProvider(); google.setCustomParameters({ prompt: 'select_account' });
+    await auth.signInWithRedirect(google);   // no popup: Home Screen apps block them
+  } catch { toast('No connection'); }
+}
+async function api(path, body, method = 'POST') {
+  const key = await auth.currentUser.getIdToken();
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${FB.project}/databases/(default)/documents/tend/${auth.currentUser.uid}${path}`, { method, headers: { Authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+  if (!r.ok) throw r.status === 403 ? 'denied' : 'error ' + r.status;
+  return r.json();
+}
+async function sync() {
+  if (DEMO || busy || !auth?.currentUser) return;
+  busy = true;
+  try {
+    const started = Date.now(), since = store.get('synced', 0);
+    // Ten minutes of overlap, for clocks that disagree.
+    const got = await api(':runQuery', { structuredQuery: { from: [{ collectionId: 'days' }], where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN_OR_EQUAL', value: { integerValue: String(Math.max(0, since - 6e5)) } } } } });
+    let news = false;
+    for (const { document: d } of got) if (d) {
+      const name = d.name.split('/').pop(), mine = docs[name] ||= {};
+      for (const [k, v] of Object.entries(d.fields)) if (v.stringValue) { const e = JSON.parse(v.stringValue); if (!(mine[k]?.at >= e.at)) { mine[k] = e; dirty.delete(name + '|' + k); news = true; } }
+    }
+    const jobs = {};
+    for (const d of dirty) { const [name, k] = d.split('|'); (jobs[name] ||= []).push(k); }
+    for (const [name, keys] of Object.entries(jobs)) {
+      const sent = keys.map(k => [k, JSON.stringify(docs[name][k])]), mask = ['at', ...keys.map(k => '`' + k + '`')].map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+      await api(`/days/${name}?${mask}`, { fields: { at: { integerValue: String(Date.now()) }, ...Object.fromEntries(sent.map(([k, j]) => [k, { stringValue: j }])) } }, 'PATCH');
+      for (const [k, j] of sent) if (JSON.stringify(docs[name][k]) === j) dirty.delete(name + '|' + k);   // not if it changed meanwhile
+    }
+    store.set('docs', docs); store.set('dirty', [...dirty]); store.set('synced', started); problem = '';
+    if (news && !document.querySelector('dialog[open]')) draw();
+  } catch (e) { problem = e === 'denied' ? 'This account can\u2019t be used here' : 'Not backed up yet'; }
+  busy = false;
+}
+function account() {
+  const u = auth?.currentUser;
+  const out = async () => { await sync(); if (problem || dirty.size) return toast(problem || 'Not backed up yet'); await auth.signOut(); for (const k of ['docs', 'dirty', 'synced', 'signed']) localStorage.removeItem('tend.' + k); location.reload(); };
+  sheet(h('div', {}, bar('Backup'), u ? [h('p', { style: 'margin:0 4px 20px;color:var(--mute)' }, problem || 'Saved to ' + u.email), h('button', { class: 'big dull', onclick: out }, 'Sign out')]
+    : [h('p', { style: 'margin:0 4px 20px;color:var(--mute)' }, 'Keeps everything safe, and on all your devices.'), h('button', { class: 'big', onclick: signIn }, 'Continue with Google')]), 'Backup');
+}
+// Only someone who has signed in before downloads the sign-in code, and after the page has shown.
+async function boot() {
+  if (DEMO || !store.get('signed', 0)) return;
+  try {
+    await firebaseReady(); await auth.getRedirectResult().catch(() => {});
+    const u = auth.currentUser; if (!u) return;
+    if (store.get('who', '') !== u.uid) { store.set('who', u.uid); store.set('synced', 0); for (const n in docs) for (const k in docs[n]) dirty.add(n + '|' + k); }
+    await sync();
+  } catch { /* offline: the next visit tries again */ }
+}
+// Made-up days, for pictures and tests: open with ?demo. Nothing is read or saved.
+if (DEMO) {
+  let seed = 7; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, now = today(), set = (d, k, v) => { (docs[d] ||= {})[k] = { at: 1, ...v }; };
+  const H = [['a', .8, { ...IDEAS[0], rep: 'days' }], ['b', .86, IDEAS[1]], ['c', .93, IDEAS[2]], ['d', .7, IDEAS[3]], ['e', .6, IDEAS[5]], ['f', .75, IDEAS[4]]];
+  H.forEach(([id,, x], o) => set('main', 'h:' + id, { ...fresh(x), o, from: plus(now, -200) }));
+  const feels = { up: ['Happy/Peaceful/Thankful', 'Happy/Content/Joyful', 'Happy/Proud/Confident', 'Surprised/Excited/Energetic', 'Happy/Playful/Cheeky'], down: ['Bad/Tired/Unfocused', 'Sad/Lonely/Isolated', 'Bad/Stressed/Overwhelmed', 'Fearful/Anxious/Worried', 'Angry/Frustrated/Annoyed', 'Disgusted/Disappointed/Appalled'] };
+  for (let i = 200; i >= 0; i--) {
+    const k = plus(now, -i), easy = .55 + .45 * (1 - i / 200); let n = 0;
+    for (const [id, p, x] of H) if (id !== 'a' && (i || 'bc'.includes(id)) && (x.rep !== 'alt' || i % 2 === 0) && (x.rep !== 'week' || [0, 2, 4].includes(weekday(k))) && r() < p * easy + .1) { set(k, 'h:' + id, { n: x.goal || 1, t: dateOf(k).getTime() - 3e7 * r() }); n++; }
+    if (!i) set(k, 'h:d', { n: 5, t: 0 });
+    const wake = Math.round((400 + r() * 75 + (weekday(k) > 4 ? 45 : 0)) / 5) * 5; set(k, 's', { bed: Math.round((-70 + r() * 110) / 5) * 5, wake }); set(k, 'h:a', { n: wake <= 430 ? 1 : .5, t: 0 });
+    if (r() < .85) { const l = r() < .15 + n * .2 ? feels.up : feels.down; set(k, 'm:x', { f: l[Math.floor(r() * l.length)], t: dateOf(k).getTime() - 1e7 }); if (r() < .3) set(k, 'm:y', { f: feels.up[Math.floor(r() * 5)], t: dateOf(k).getTime() + 2e7 }); }
+  }
+  set('main', 'd:1', { x: 'Call the bank', o: 1 }); set('main', 'd:2', { x: 'Idea: plants for the balcony', o: 2 });
+}
+draw();
+setTimeout(boot, 200);
+</script>
+</body>
+</html>
