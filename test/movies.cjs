@@ -24,7 +24,7 @@ const find = (list, id) => list.find(x => (x.ids?.trakt || x.id) === id);
 
 function services() {
   const world = {
-    soon: {}, log: [], posts: [], code: '', fail: 0, delay: 0, badToken: false, access: 'access-1', refreshes: 0,
+    soon: {}, listed: {}, log: [], posts: [], code: '', fail: 0, delay: 0, badToken: false, access: 'access-1', refreshes: 0,
     fav: [6], aniFav: [102], watch: [2, 23], movies: { 4: { at: '2026-01-02T10:00:00.000Z', n: 2 } }, eps: { 21: ['1x1', '1x2'] }, rate: { 4: 8 }, lists: [{ id: 900, name: 'Rainy days', privacy: 'private', items: [9, 21] }], stamp: 1,
     ani: { 101: { status: 'CURRENT', progress: 3, score: 0, l: ['Cosy'], hidden: false }, 103: { status: 'PLANNING', progress: 0, score: 0, l: [], hidden: false } }, aniLists: ['Cosy'],
   };
@@ -79,7 +79,7 @@ function services() {
     if (p === '/users/sample/favorites/movie,show/added/desc') return pageOf(url, world.fav.map(wrap));
     if (p === '/users/sample/watched/movies') return pageOf(url, Object.entries(world.movies).map(([n, w]) => ({ last_watched_at: w.at, movie: find(MOVIES, +n) })));
     if (p === '/users/sample/watched/shows') return pageOf(url, Object.keys(world.eps).map(n => ({ last_watched_at: '2026-01-03T00:00:00.000Z', show: find(SHOWS, +n), seasons: [{ number: 0, episodes: Array(9).fill({}) }, ...progress(+n).seasons.map(s => ({ number: s.number, episodes: s.episodes.filter(e => e.completed) }))] })));
-    if (p === '/users/sample/watchlist/movie,show/added/desc') return pageOf(url, world.watch.map(wrap));
+    if (p === '/users/sample/watchlist/movie,show/added/desc') return pageOf(url, world.watch.map(n => ({ ...wrap(n), listed_at: world.listed[n] || '2025-01-01T00:00:00.000Z' })));
     if (who !== 'Bearer ' + world.access) return { status: 401 };
     if (m !== 'GET') {
       world.posts.push([m, p, body]);
@@ -90,7 +90,7 @@ function services() {
     switch (m + ' ' + p) {
       case 'GET /sync/last_activities': return { json: { watchlist: { updated_at: stamp() }, movies: { watched_at: stamp(), rated_at: stamp() }, episodes: { watched_at: stamp() }, shows: { rated_at: stamp() }, lists: { updated_at: stamp() }, favorites: { updated_at: stamp() } } };
       case 'GET /users/settings': return { json: { user: { username: 'sample', private: !!world.private, ids: { slug: 'sample' } }, limits: { list: { count: 3 } } } };
-      case 'GET /sync/watchlist/movie,show/added/desc': return pageOf(url, world.watch.map(wrap));
+      case 'GET /sync/watchlist/movie,show/added/desc': return pageOf(url, world.watch.map(n => ({ ...wrap(n), listed_at: world.listed[n] || '2025-01-01T00:00:00.000Z' })));
       case 'GET /sync/watched/movies': return pageOf(url, Object.entries(world.movies).map(([n, w]) => ({ plays: w.n, last_watched_at: w.at, movie: find(MOVIES, +n) })));
       case 'GET /sync/watched/shows': return pageOf(url, Object.entries(world.eps).filter(([, e]) => e.length).map(([n, e]) => ({ plays: e.length, last_watched_at: '2026-01-03T00:00:00.000Z', show: find(SHOWS, +n) })));
       case 'GET /sync/ratings/movies': return pageOf(url, Object.entries(world.rate).filter(([n]) => +n < 20).map(([n, rating]) => ({ rating, movie: find(MOVIES, +n) })));
@@ -104,7 +104,7 @@ function services() {
       case 'POST /sync/favorites/remove': world.fav = world.fav.filter(x => x !== n); return { json: {} };
       case 'GET /users/me/lists': return pageOf(url, world.lists.map(l => ({ name: l.name, type: 'personal', privacy: l.privacy, ids: { trakt: l.id } })));
       case 'POST /users/me/lists': { if (world.lists.length >= 3) return { status: 420 }; const l = { id: 900 + world.lists.length, name: body.name, privacy: body.privacy, items: [] }; world.lists.push(l); return { status: 201, json: { name: l.name, ids: { trakt: l.id }, privacy: l.privacy } }; }
-      case 'POST /sync/watchlist': world.watch.unshift(n); return { status: 201, json: {} };
+      case 'POST /sync/watchlist': if (world.watch.includes(n)) return { status: 201, json: {} }; world.watch.unshift(n); world.listed[n] = new Date().toISOString(); return { status: 201, json: {} };
       case 'POST /sync/watchlist/remove': world.watch = world.watch.filter(x => x !== n); return { json: {} };
       case 'POST /sync/ratings': world.rate[n] = (body.movies || body.shows)[0].rating; return { status: 201, json: {} };
       case 'POST /sync/ratings/remove': delete world.rate[n]; return { json: {} };
@@ -387,7 +387,23 @@ const checks = {
     assert.equal(await page.getByRole('button', { name: 'Watchlist: Breaking Tide' }).count(), 0);
     await shot('search-watching');
     await page.getByText('Breaking Tide').click(); await page.getByText('Episodes · 2 of 6').waitFor();
-    assert.equal(await detail.getByRole('button', { name: 'Watchlist' }).count(), 0);
+    // Partly watched: the rest can wait on the watchlist. Trakt still had it there from before, so it is added anew.
+    await page.waitForTimeout(200); await shot('remaining');
+    const rest = detail.getByRole('button', { name: 'Watchlist remaining' }), still = async (a, b) => { assert.equal(await where('Breaking Tide'), a); await page.reload(); await page.getByRole('tab', { name: 'Anime' }).waitFor(); await page.waitForTimeout(400); assert.equal(await where('Breaking Tide'), b || a); };
+    await rest.click(); await until(() => world.listed[21], 'added anew'); await page.waitForTimeout(200); await shot('remaining-on');
+    await tap('Close'); await tap('Clear search');
+    await still('Watchlist');
+    const friend = await start(browser, { world });
+    for (const [list, there] of [['want', 1], ['now', 0]]) { await friend.page.goto(BASE + '/movies?watch=sample&show=' + list); await friend.page.getByRole('heading', { name: list === 'want' ? 'Watchlist' : 'Watching' }).waitFor(); await friend.page.waitForTimeout(500); assert.equal(await friend.page.locator('#home').getByText('Breaking Tide').count(), there, list); }
+    await friend.ctx.close();
+    // Off again, and on: then the next episode brings it back to Watching, and Undo to the watchlist.
+    const open = async name => { await shelf(name); await page.locator('#home').getByText('Breaking Tide').click(); await page.getByText(/Episodes \u00b7/).waitFor(); };
+    await open('Watchlist'); await rest.click(); await until(() => !world.watch.includes(21), 'off'); await tap('Close'); assert.equal(await where('Breaking Tide'), 'Watching');
+    await open('Watching'); await rest.click(); await until(() => world.watch.includes(21), 'on');
+    await tap('Season 1 episode 3'); await until(() => world.eps[21].length === 3, 'one more'); await page.getByText('Episodes \u00b7 3 of 6').waitFor();
+    await tap('Undo'); await until(() => world.eps[21].length === 2 && world.watch.includes(21), 'undone');
+    await tap('Season 1 episode 3'); await until(() => world.eps[21].length === 3, 'again'); await page.getByText('Episodes \u00b7 3 of 6').waitFor(); await tap('Close');
+    await still('Watching');
     await t.ctx.close();
   },
   async 'home: something new'(browser) {
@@ -721,6 +737,9 @@ const checks = {
     await ep(1); await until(() => world.ani[104].progress === 0, 'taken off'); assert.equal(world.ani[104].status, 'PLANNING');
     await tap('Undo'); await until(() => world.ani[104].progress === 1, 'undo'); await tap('Close');
     await page.getByRole('button', { name: /^Watching/ }).click(); await page.locator('#home').getByText('Hoshi no Michi').click();
+    // The rest for later, and back. Its progress stays.
+    await tap('Watchlist remaining'); await until(() => world.ani[101].status === 'PLANNING' && world.ani[101].progress === 3, 'for later');
+    await tap('Watchlist remaining'); await until(() => world.ani[101].status === 'CURRENT' && world.ani[101].progress === 3, 'back');
     await ep(3); await until(() => world.ani[101].progress === 2, 'two left'); assert.equal(world.ani[101].status, 'CURRENT');
     await ep(12); await until(() => world.ani[101].status === 'COMPLETED', 'finished');
     await ep(12); await until(() => world.ani[101].progress === 11, 'eleven'); assert.equal(world.ani[101].status, 'CURRENT');

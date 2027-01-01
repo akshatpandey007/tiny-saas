@@ -189,6 +189,8 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .eps button{height:44px;padding:0;border:0;border-radius:12px;background:var(--fill);font-size:15px;font-weight:600}
 .eps .on{background:var(--ink);color:var(--card)}
 .acts [aria-pressed=true]:disabled{opacity:1}
+@media(max-width:459px){.acts:has(.rest) button:not(.like){padding:0 8px;gap:5px;font-size:14px}}
+@media(max-width:374px){.acts:has(.rest) button:not(.like){font-size:13px;padding:0 6px}.acts:has(.rest) button:not(.like) svg{display:none}}
 .fin{margin:4px 0 14px}@media(max-width:374px){.acts button{padding:0 8px}}
 .fin button{flex:1;min-height:44px;font-size:14px;white-space:nowrap}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 4px;min-height:44px;font-size:14px;font-weight:600;color:var(--mute)}
@@ -451,7 +453,7 @@ async function syncTrakt(force) {
   const stale = k => daily || mark[k] !== old[k];
   const part = {};
   await Promise.all([
-    (stale('watch')) && every('/sync/watchlist/movie,show/added/desc?extended=full').then(r => { part.watch = r.map(x => entry(x).k); }),
+    (stale('watch')) && every('/sync/watchlist/movie,show/added/desc?extended=full').then(r => { part.watch = r.map(x => entry(x).k); part.added = Object.fromEntries(r.map((x, i) => [part.watch[i], x.listed_at])); }),
     (stale('movies')) && every('/sync/watched/movies?extended=full').then(r => { part.seenM = r.map(entry); }),
     (stale('shows')) && every('/sync/watched/shows?extended=full').then(r => { part.seenS = r.map(entry); }),
     // New episodes air without any activity of yours, so this one is asked for more often.
@@ -477,7 +479,7 @@ async function syncTrakt(force) {
     for (const { k, x } of [...part.seenM || [], ...part.seenS || []]) seen[k] = { at: x.last_watched_at, n: x.plays };
   }
   lib.t = {
-    name: part.name || was.name, max: part.max || was.max, watch: part.watch || was.watch, seen, next: part.next || was.next, nextAt: part.next ? now : was.nextAt,
+    name: part.name || was.name, max: part.max || was.max, watch: part.watch || was.watch, added: part.added || was.added, seen, next: part.next || was.next, nextAt: part.next ? now : was.nextAt,
     rate: part.rate || was.rate, fav: part.fav || was.fav, lists: part.lists || was.lists, act: mark, at: daily ? now : was.at,
   };
   save('t');
@@ -764,7 +766,10 @@ const upOf = k => lib.t.next.find(n => n.k === k);
 const isOut = n => n.at ? n.at <= Date.now() : n.done < n.of;
 // A title is in one place only: Watchlist, Watching or Watched. Trakt itself allows several, so the furthest along wins.
 const started = k => k[0] === 'a' ? ['CURRENT', 'REPEATING', 'COMPLETED'].includes(entryOf(k)?.s) : !!lib.t.seen[k] || !!upOf(k);
-const inWatch = k => k[0] === 'a' ? entryOf(k)?.s === 'PLANNING' : lib.t.watch.includes(k) && !started(k);
+// The one exception: a show put on the watchlist after its last episode was watched. The rest of it is for later.
+// Some minutes of slack, as the phone's clock and Trakt's may differ.
+const addedAfter = (added, watched) => !!added && Date.parse(added) + 3e5 > (Date.parse(watched) || 0);
+const inWatch = k => k[0] === 'a' ? entryOf(k)?.s === 'PLANNING' : lib.t.watch.includes(k) && (!started(k) || k[0] === 's' && !isSeen(k) && addedAfter(lib.t.added?.[k], lib.t.seen[k]?.at));
 const isSeen = k => k[0] === 'a' ? entryOf(k)?.s === 'COMPLETED' : k[0] === 'm' ? !!lib.t.seen[k] : !!lib.t.seen[k] && !upOf(k);
 const liked = k => lib[tabOf(k)].fav.includes(k);
 const myRate = k => (k[0] === 'a' ? entryOf(k)?.r : lib.t.rate[k]) || 0;
@@ -820,10 +825,14 @@ function setAni(k, want, done) {
 const backTo = (k, was) => ['Undo', () => setAni(k, was ? { s: was.s, n: was.n, r: was.r, l: was.l } : { s: '', n: 0, r: 0, l: [] })];
 
 function toggleWatch(k) {
-  if (needs(tabOf(k)) || k[0] !== 'a' && started(k)) return;
-  const on = !inWatch(k);
-  if (k[0] === 'a') return setAni(k, { s: on ? 'PLANNING' : '' }, [on ? 'Added to Watchlist' : 'Removed from Watchlist', ...backTo(k, entryOf(k) && { ...entryOf(k) })]);
-  return change('t', t => { on ? t.watch.unshift(k) : drop(t.watch, k); }, () => trakt('/sync/watchlist' + (on ? '' : '/remove'), { body: ref(k) }), [on ? 'Added to Watchlist' : 'Removed from Watchlist', 'Undo', () => toggleWatch(k)]);
+  if (needs(tabOf(k)) || k[0] !== 'a' && (k[0] === 's' ? isSeen(k) : started(k))) return;
+  const on = !inWatch(k), begun = k[0] === 'a' ? entryOf(k)?.n > 0 : started(k), off = begun ? 'Back in Watching' : 'Removed from Watchlist';
+  if (k[0] === 'a') return setAni(k, { s: on ? 'PLANNING' : begun ? 'CURRENT' : '' }, [on ? 'Added to Watchlist' : off, ...backTo(k, entryOf(k) && { ...entryOf(k) })]);
+  const again = on && lib.t.watch.includes(k);   // still there from before: added anew, so that it counts as the latest
+  return change('t', t => { drop(t.watch, k); if (on) { t.watch.unshift(k); (t.added ||= {})[k] = new Date().toISOString(); } }, async () => {
+    if (again) await trakt('/sync/watchlist/remove', { body: ref(k) });
+    await trakt('/sync/watchlist' + (on ? '' : '/remove'), { body: ref(k) });
+  }, [on ? 'Added to Watchlist' : off, 'Undo', () => toggleWatch(k)]);
 }
 function rate(k, n) {
   if (k[0] === 'a') return setAni(k, { r: n });
@@ -864,11 +873,11 @@ async function loadShow(k) {
   return p;
 }
 const busy = new Set();
-// Watching anything takes a show off the watchlist. If that is all taken back, it returns there.
-const offWatch = new Set();
+// Watching anything takes a show off the watchlist. If that is taken back, it returns there.
+const offWatch = new Map();
 async function episodes(k, list, on, done) {   // list: [{s, e, at}]
   if (needs('t') || busy.has(k)) return;
-  if (on && lib.t.watch.includes(k)) offWatch.add(k);
+  if (on && inWatch(k)) offWatch.set(k, shows.get(k)?.completed || 0);
   busy.add(k);
   const seasons = [...new Set(list.map(x => x.s))].map(s => ({ number: s, episodes: list.filter(x => x.s === s).map(x => ({ number: x.e, ...(on && { watched_at: x.at || new Date().toISOString() }) })) }));
   const ok = await change('t', t => {
@@ -887,7 +896,7 @@ async function episodes(k, list, on, done) {   // list: [{s, e, at}]
   busy.delete(k);
   if (!ok) shows.delete(k);
   redraw();
-  if (ok && !on && !shows.get(k)?.completed && offWatch.delete(k) && !inWatch(k)) await toggleWatch(k);
+  if (ok && !on && (shows.get(k)?.completed || 0) <= offWatch.get(k) && offWatch.delete(k) && !inWatch(k)) await toggleWatch(k);
   if (ok && done) toast(...(on && !(upOf(k) && isOut(upOf(k))) ? [all.get(k).t + ': all caught up', ...done.slice(1)] : done));
 }
 
@@ -1013,7 +1022,7 @@ function paint(keys, more, failed) {
 }
 const KIND = { MOVIE: 'Film', TV: 'Series', TV_SHORT: 'Short series', OVA: 'OVA', ONA: 'ONA', SPECIAL: 'Special', MUSIC: 'Music' };
 const kind = it => it.k[0] === 'm' ? 'Movie' : it.k[0] === 's' ? 'Show' : KIND[it.f] || 'Anime';
-const markOf = k => isSeen(k) ? 'Watched' : started(k) ? 'Watching' : inWatch(k) ? 'Watchlist' : '';
+const markOf = k => isSeen(k) ? 'Watched' : inWatch(k) ? 'Watchlist' : started(k) ? 'Watching' : '';
 function row(k) {
   const it = all.get(k), s = star(k), m = markOf(k);
   const el = h('div', { class: 'row' },
@@ -1036,7 +1045,7 @@ const byDate = (o, when) => Object.keys(o).sort((a, b) => when(o[b]) < when(o[a]
 function shelves(tab) {
   const home = { id: 'home', name: 'Home', keys: [] };
   const base = tab === 't' ? [
-    { id: 'now', name: 'Watching', keys: lib.t.next.map(n => n.k) },
+    { id: 'now', name: 'Watching', keys: lib.t.next.map(n => n.k).filter(k => !inWatch(k)) },
     { id: 'want', name: 'Watchlist', keys: lib.t.watch.filter(inWatch) },
     { id: 'seen', name: 'Watched', keys: byDate(lib.t.seen, x => x.at).filter(isSeen) },
   ] : (() => {
@@ -1237,7 +1246,10 @@ function drawDetail() {
   box.scrollTop = at;
 }
 function actions(k, it, movie) {
-  const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
+  const on = inWatch(k), seen = isSeen(k), up = upOf(k);
+  const rest = !movie && !seen && (k[0] === 'a' ? entryOf(k)?.n > 0 : started(k));   // part of it is watched
+  const offer = k[0] === 'a' || on || !started(k) || rest && (shows.get(k) ? missing(shows.get(k)).length > 0 : !!up && isOut(up));
+  const out = [offer && h('button', { 'aria-pressed': String(on), class: rest ? 'rest' : '', onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, rest ? 'Watchlist remaining' : 'Watchlist'))];
   if (movie) out.push(h('button', { 'aria-pressed': String(seen), onclick: () => toggleSeen(k) }, icon('check'), h('span', {}, 'Watched')));
   else {
     // The whole show. Nothing to press while none of it is out, or AniList can't say how much is.
@@ -1394,11 +1406,11 @@ async function theirsT(who, what) {
   // Trakt doesn't say which shows are finished. Count the episodes seen, without specials.
   const left = x => x.seasons.filter(s => s.number > 0).reduce((n, s) => n + s.episodes.length, 0) < x.show.aired_episodes;
   const [shows, movies] = await Promise.all([every(at + '/watched/shows?extended=full,progress', 100), what === 'now' ? [] : every(at + '/watched/movies?extended=full')]);
-  if (what === 'want') {
-    const begun = new Set(read([...shows, ...movies]));   // in one place only, as in the app itself
-    return read(await every(at + '/watchlist/movie,show/added/desc?extended=full')).filter(k => !begun.has(k));
-  }
-  return read([...shows.filter(x => left(x) === (what === 'now')), ...movies].sort((a, b) => a.last_watched_at < b.last_watched_at ? 1 : -1));
+  // In one place only, as in the app itself.
+  const begun = new Map([...shows, ...movies].map(x => [entry(x).k, x]));
+  const want = what === 'seen' ? [] : read((await every(at + '/watchlist/movie,show/added/desc?extended=full')).filter(w => { const x = begun.get(entry(w).k); return !x || x.show && left(x) && addedAfter(w.listed_at, x.last_watched_at); }));
+  if (what === 'want') return want;
+  return read([...shows.filter(x => left(x) === (what === 'now') && !want.includes(entry(x).k)), ...movies].sort((a, b) => a.last_watched_at < b.last_watched_at ? 1 : -1));
 }
 async function showShared() {
   $('tabs').hidden = $('bar').hidden = $('me').hidden = true;
