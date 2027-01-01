@@ -188,6 +188,7 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
 .eps button{height:44px;padding:0;border:0;border-radius:12px;background:var(--fill);font-size:15px;font-weight:600}
 .eps .on{background:var(--ink);color:var(--card)}
+.acts [aria-pressed=true]:disabled{opacity:1}
 .fin{margin:4px 0 14px}@media(max-width:374px){.acts button{padding:0 8px}}
 .fin button{flex:1;min-height:44px;font-size:14px;white-space:nowrap}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 4px;min-height:44px;font-size:14px;font-weight:600;color:var(--mute)}
@@ -761,7 +762,6 @@ const entryOf = k => lib.a.e[k];
 const upOf = k => lib.t.next.find(n => n.k === k);
 // Trakt's next episode may not be out yet. Without a date, go by how many are.
 const isOut = n => n.at ? n.at <= Date.now() : n.done < n.of;
-const comingOf = k => { const p = shows.get(k), n = nextUp(p?.next_episode); return upOf(k) || n && { ...n, done: p.completed, of: p.aired }; };
 // A title is in one place only: Watchlist, Watching or Watched. Trakt itself allows several, so the furthest along wins.
 const started = k => k[0] === 'a' ? ['CURRENT', 'REPEATING', 'COMPLETED'].includes(entryOf(k)?.s) : !!lib.t.seen[k] || !!upOf(k);
 const inWatch = k => k[0] === 'a' ? entryOf(k)?.s === 'PLANNING' : lib.t.watch.includes(k) && !started(k);
@@ -1240,11 +1240,10 @@ function actions(k, it, movie) {
   const on = inWatch(k), seen = isSeen(k), out = [(k[0] === 'a' || !started(k)) && h('button', { 'aria-pressed': String(on), onclick: () => toggleWatch(k) }, icon('save'), h('span', {}, 'Watchlist'))];
   if (movie) out.push(h('button', { 'aria-pressed': String(seen), onclick: () => toggleSeen(k) }, icon('check'), h('span', {}, 'Watched')));
   else {
-    // What comes next. Episodes are marked by tapping them, further down.
-    const e = entryOf(k), n = k[0] !== 'a' && comingOf(k);
-    const text = n ? 'S' + n.s + ' E' + n.e : started(k) && !seen && e.n < aired(it) && 'Ep ' + (e.n + 1);
-    if (text) out.push(h('button', { disabled: true }, h('span', {}, !n || isOut(n) ? 'Next: ' + text : text + (n.at ? ' ' + when(n.at) : ' not out yet'))));
-    else if (seen) out.push(h('button', { 'aria-pressed': 'true', disabled: true }, icon('check'), h('span', {}, 'Watched')));
+    // The whole show. Nothing to press while none of it is out, or AniList can't say how much is.
+    const p = shows.get(k), of = k[0] === 'a' ? aired(it) : p ? p.aired : it.eps ?? 1;
+    const done = seen || (k[0] === 'a' ? entryOf(k)?.n >= of : p?.completed > 0 && !missing(p).length);
+    if (done || of && Number.isFinite(of)) out.push(h('button', { 'aria-pressed': String(!!done), disabled: !!done || busy.has(k), onclick: () => watchedAll(k) }, icon('check'), h('span', {}, 'Watched')));
   }
   out.push(h('button', { class: 'like', 'aria-pressed': String(liked(k)), 'aria-label': 'Favourite', onclick: () => toggleLike(k) }, icon('heart')));
   return h('div', { class: 'acts' }, out);
@@ -1256,17 +1255,25 @@ function rater(k) {
     onclick: () => { if (!needs(tabOf(k))) rate(k, i + 1 === mineNow ? 0 : i + 1); },
   }, String(i + 1))));
 }
+const upTo = (k, n) => { const it = all.get(k), was = entryOf(k); return setAni(k, { n, s: it.eps && n >= it.eps ? 'COMPLETED' : n ? 'CURRENT' : 'PLANNING' }, [n ? 'Watched up to episode ' + n : 'No episodes watched', ...backTo(k, was && { ...was })]); };
+const missing = p => p.seasons.flatMap(s => s.episodes.filter(e => !e.completed).map(e => ({ s: s.number, e: e.number })));
+async function watchedAll(k) {
+  if (needs(tabOf(k))) return;
+  if (k[0] === 'a') return upTo(k, aired(all.get(k)));
+  // Only what is missing: Trakt would count the others twice.
+  const p = shows.get(k) || await loadShow(k).catch(() => null);
+  if (!p) return toast(navigator.onLine ? 'That didn\u2019t save. Try again.' : 'No connection. Not saved.');
+  const list = missing(p);
+  if (list.length) return episodes(k, list, true, ['Finished ' + all.get(k).t, 'Undo', () => episodes(k, list, false)]);
+}
 function episodeList(k, it) {
   if (k[0] === 'a') {
     const e = entryOf(k), n = e?.n || 0, known = Number.isFinite(aired(it)), last = known ? aired(it) : n + 12;   // AniList may not know how many: then the next dozen
     if (!last || !auth.ani) return '';
-    const was = e && { ...e };
-    const set = x => setAni(k, { n: x, s: it.eps && x >= it.eps ? 'COMPLETED' : x ? 'CURRENT' : 'PLANNING' }, [x ? 'Watched up to episode ' + x : 'No episodes watched', ...backTo(k, was)]);
     // Long ones show the hundred around where you are.
     const from = last > 100 ? Math.max(1, Math.min(n - 20, last - 99)) : 1, to = Math.min(last, from + 99);
     return [h('div', { class: 'sechead' }, 'Episodes' + (n ? ' \u00b7 ' + n + (known ? ' of ' + (it.eps || last) : '') : '')),
-      known && n < last && h('div', { class: 'acts fin' }, h('button', { onclick: () => set(last) }, it.f === 'MOVIE' ? 'Watched' : 'Watched season')),
-      h('div', { class: 'eps' }, Array.from({ length: to - from + 1 }, (_, i) => from + i).map(x => h('button', { class: x <= n ? 'on' : '', 'aria-pressed': String(x <= n), 'aria-label': 'Episode ' + x, onclick: () => set(x === n ? x - 1 : x) }, String(x))))];
+      h('div', { class: 'eps' }, Array.from({ length: to - from + 1 }, (_, i) => from + i).map(x => h('button', { class: x <= n ? 'on' : '', 'aria-pressed': String(x <= n), 'aria-label': 'Episode ' + x, onclick: () => upTo(k, x === n ? x - 1 : x) }, String(x))))];
   }
   const p = shows.get(k);
   if (!p?.seasons.length) return '';
@@ -1275,11 +1282,8 @@ function episodeList(k, it) {
   const chips = p.seasons.length > 1 && h('div', { class: 'chips', role: 'group', 'aria-label': 'Seasons' }, p.seasons.map(s => h('button', { 'aria-pressed': String(s === cur), onclick: () => { season = s.number; drawDetail(); } }, 'Season ' + s.number)));
   if (chips) requestAnimationFrame(() => chips.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
   const one = e => ({ s: cur.number, e: e.number });
-  // Only what is missing: Trakt would count the others twice.
-  const every = p.seasons.flatMap(s => s.episodes.filter(e => !e.completed).map(e => ({ s: s.number, e: e.number }))), more = p.seasons.length > 1;
-  const finish = (name, list, done) => h('button', { disabled: busy.has(k) || !list.length, onclick: () => episodes(k, list, true, [done, 'Undo', () => episodes(k, list, false)]) }, name);
   return [h('div', { class: 'sechead' }, 'Episodes \u00b7 ' + p.completed + ' of ' + Math.max(p.aired, p.completed)), chips || '',
-    every.length > 0 && h('div', { class: 'acts fin' }, more && finish('Watched season', left, 'Season ' + cur.number + ' watched'), finish('Watched show', every, 'Finished ' + it.t)),
+    chips && left.length > 0 && h('div', { class: 'acts fin' }, h('button', { disabled: busy.has(k), onclick: () => episodes(k, left, true, ['Season ' + cur.number + ' watched', 'Undo', () => episodes(k, left, false)]) }, 'Watched season')),
     h('div', { class: 'eps' }, cur.episodes.map(e => h('button', {
       class: e.completed ? 'on' : '', disabled: busy.has(k), 'aria-pressed': String(!!e.completed), 'aria-label': 'Season ' + cur.number + ' episode ' + e.number,
       onclick: () => { const on = !e.completed, x = one(e), at = e.last_watched_at; episodes(k, [x], on, [(on ? 'Watched S' : 'Removed S') + x.s + ' E' + x.e, 'Undo', () => episodes(k, [{ ...x, at }], !on)]); },

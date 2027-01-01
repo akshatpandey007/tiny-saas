@@ -307,12 +307,11 @@ const checks = {
     await page.getByText('Breaking Tide').click();
     await page.getByText('Episodes · 2 of 6').waitFor();
     await detail.getByRole('link', { name: /IMDb 8.7/ }).waitFor();
-    await detail.getByText('Next: S1 E3').waitFor();
-    await shot('show');
+    await page.waitForTimeout(200); await shot('show');
     // Tap an episode, and Undo.
-    await tap('Season 1 episode 3'); await detail.getByText('Next: S1 E4').waitFor();
+    await tap('Season 1 episode 3'); await page.getByText('Episodes · 3 of 6').waitFor();
     assert.deepEqual(world.eps[21], ['1x1', '1x2', '1x3']);
-    await tap('Undo'); await until(() => world.eps[21].length === 2, 'undo is sent'); await detail.getByText('Next: S1 E3').waitFor();
+    await tap('Undo'); await until(() => world.eps[21].length === 2, 'undo is sent'); await page.getByText('Episodes · 2 of 6').waitFor();
     await tap('Season 1 episode 4');
     await until(() => world.eps[21].includes('1x4'), 'episode 4 is sent');
     await page.getByText('Episodes · 3 of 6').waitFor();
@@ -673,7 +672,6 @@ const checks = {
     await page.getByText('Episode 4 of 12').waitFor();
     await shot('anime');
     await page.locator('#home').getByText('Hoshi no Michi').click(); await tap('Episode 4', { exact: true });
-    await detail.getByText('Next: Ep 5').waitFor();
     await until(() => world.ani[101].progress === 4, 'progress is sent');
     assert.deepEqual(world.ani[101].l, ['Cosy']);   // its lists survive
     await tap('Undo'); await until(() => world.ani[101].progress === 3, 'undo'); await tap('Close');
@@ -786,7 +784,7 @@ const checks = {
     await card.locator('.go').click(); await tap('Season 1 episode 2'); await until(() => world.eps[21].length === 2, 'the last one out'); await tap('Close');
     await card.getByText('S1 E3 in 3 days').waitFor();
     await shot('soon');
-    await card.locator('.go').click(); await page.locator('#detail').getByText('S1 E3 in 3 days').waitFor();
+    await card.locator('.go').click(); await page.locator('#detail [aria-pressed=true]:disabled', { hasText: 'Watched' }).waitFor();
     assert.equal(await page.locator('#detail .fin').count(), 0); assert.equal(await page.locator('#detail .eps button').count(), 2);
     await shot('soon-detail'); await tap('Close');
     // One marked too early, here or in another app, is shown and can be taken off.
@@ -797,7 +795,7 @@ const checks = {
     await page.getByText('Episodes \u00b7 2 of 2').waitFor(); await tap('Close');
     // Trakt may not give a date: then go by how many are out.
     delete world.soon[21].at; world.stamp++; await page.reload(); await page.getByRole('button', { name: /^Watching/ }).click(); await card.locator('.go').click();
-    await page.locator('#detail').getByText('S1 E3 not out yet').waitFor(); await tap('Close');
+    await page.locator('#detail [aria-pressed=true]:disabled', { hasText: 'Watched' }).waitFor(); await tap('Close');
     await card.getByText('All caught up').waitFor();
     await t.ctx.close();
   },
@@ -807,7 +805,7 @@ const checks = {
     await page.getByRole('tab', { name: 'Movies & Shows' }).click();
     // By mistake, from the watchlist: Undo puts it back there.
     await page.getByRole('button', { name: /^Watchlist/ }).click(); await page.locator('#home').getByText('Harbour Lights').click();
-    await tap('Watched show'); await until(() => world.eps[23]?.length === 6 && !world.watch.includes(23), 'all six');
+    await page.locator('#detail').getByRole('button', { name: 'Watched', exact: true }).click(); await until(() => world.eps[23]?.length === 6 && !world.watch.includes(23), 'all six');
     await tap('Undo'); await until(() => !world.eps[23].length && world.watch.includes(23), 'back on the watchlist'); await tap('Close');
     // The same when the one episode marked is tapped again.
     await page.locator('#home').getByText('Harbour Lights').click(); await tap('Season 1 episode 1'); await until(() => world.eps[23].length === 1 && !world.watch.includes(23), 'one');
@@ -816,13 +814,13 @@ const checks = {
     await page.getByRole('button', { name: /^Watching/ }).click(); await page.locator('#home').getByText('Breaking Tide').click(); await page.getByRole('button', { name: 'Watched season' }).waitFor();
     await page.waitForTimeout(200); await page.locator('.fin').scrollIntoViewIfNeeded(); await shot('finished');
     await tap('Watched season'); await until(() => world.eps[21].length === 4, 'season 1');
-    await tap('Watched show'); await until(() => world.eps[21].length === 6, 'the rest');
+    await page.locator('#detail').getByRole('button', { name: 'Watched', exact: true }).click(); await until(() => world.eps[21].length === 6, 'the rest');
     await page.locator('.fin').waitFor({ state: 'detached' }); await tap('Close');
     await page.getByRole('button', { name: /^Watched/ }).click(); await page.locator('#home').getByText('Breaking Tide').waitFor();
     // Anime too.
     await page.getByRole('tab', { name: 'Anime' }).click(); await page.getByRole('button', { name: /^Watching/ }).click(); await page.locator('#home').getByText('Hoshi no Michi').click();
-    await page.locator('.fin button').scrollIntoViewIfNeeded(); await page.waitForTimeout(200); await shot('finished-anime');
-    await tap('Watched season'); await until(() => world.ani[101].status === 'COMPLETED' && world.ani[101].progress === 12, 'anime finished');
+    await page.waitForTimeout(200); assert.equal(await page.locator('.fin').count(), 0); await shot('finished-anime');
+    await page.locator('#detail').getByRole('button', { name: 'Watched', exact: true }).click(); await until(() => world.ani[101].status === 'COMPLETED' && world.ani[101].progress === 12, 'anime finished');
     await t.ctx.close();
   },
   async 'the page never slides sideways'(browser) {
