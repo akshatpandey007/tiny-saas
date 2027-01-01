@@ -1563,9 +1563,10 @@ function drawCover() {
     const row = el('div', null, 'covrow'); row.append(el('span', sourceName(from)));
     for (let i = 1; i <= 12; i++) {
       const m = covYear + '-' + two(i), n = counts.get(from).get(m) || 0, s2 = stateOf(from, m);
-      const c = el('i', n ? String(n) : '', m > now ? 'later' : n ? '' : 'gap');
+      // Before a card or account's first payment it didn't exist yet: blank, not missing.
+      const c = el('i', n ? String(n) : '', m > now || m < first.get(from) ? 'later' : n ? '' : 'gap');
       if (s2 === 'none') c.classList.replace('gap', 'skip'); else if (s2) c.classList.add(s2 === 'read' ? 'st' : 'lock');
-      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 === 'none' ? ', no statement that month' : s2 ? ', statement didn\u2019t open' : '');
+      c.title = monthName(m, true) + ': ' + (m > now ? 'still to come' : m < first.get(from) ? 'before the first payment' : n + (n === 1 ? ' payment' : ' payments')) + (s2 === 'read' ? ', statement read' : s2 === 'none' ? ', no statement that month' : s2 ? ', statement didn\u2019t open' : '');
       row.append(c);
     }
     grid.append(row);
