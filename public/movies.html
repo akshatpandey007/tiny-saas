@@ -97,8 +97,7 @@ input::-webkit-search-cancel-button{-webkit-appearance:none}
 .order select{appearance:none;-webkit-appearance:none;max-width:100%;min-height:44px;padding:0 26px 0 0;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;font-weight:600;text-overflow:ellipsis}
 .order option{color:#111113;background:#fff}
 .order svg{width:16px;height:16px;margin:14px 0 0 -22px;pointer-events:none}
-.share{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--fill);font-size:15px;font-weight:600}
-.share svg{width:18px;height:18px}
+.i.open{color:var(--icon)}
 /* Rows to swipe sideways on Home. */
 .rail{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .rail::-webkit-scrollbar{display:none}
@@ -1092,8 +1091,8 @@ function drawHome() {
     h('button', { class: 'new', 'aria-label': 'New list', onclick: () => newList(tab) }, icon('plus')));
   const blank = { now: 'Nothing in progress.', want: 'Your watchlist is empty. Search to add something.', seen: 'Nothing watched yet.', fav: 'Tap the heart on a title to keep it here.' }[shelf.id] || 'This list is empty. Open a title to add it.';
   box.replaceChildren(chips,
-    shelf.id !== 'home' && shelf.keys.length || shelf.list ? h('div', { class: 'lhead' }, shelf.keys.length ? orderBox(tab) : h('p'), shelf.list ? [
-      h('button', { class: 'share', 'aria-label': 'Share ' + shelf.name, onclick: () => shareList(tab, shelf.list) }, icon('share'), shelf.list.open ? 'Shared' : 'Share'),
+    shelf.id !== 'home' && shelf.keys.length || shelf.list ? h('div', { class: 'lhead' }, shelf.keys.length ? orderBox(tab) : h('p'), shelf.id === 'want' ? h('button', { class: 'i', 'aria-label': 'Share Watchlist', onclick: () => shareWatch(tab) }, icon('share')) : '', shelf.list ? [
+      h('button', { class: 'i' + (shelf.list.open ? ' open' : ''), 'aria-label': 'Share ' + shelf.name, onclick: () => shareList(tab, shelf.list) }, icon('share')),
       h('button', { class: 'i', 'aria-label': 'Delete ' + shelf.name, onclick: () => deleteList(tab, shelf.list) }, icon('bin'))] : '') : '',
     trouble[tab] ? h('p', { class: 'mute', role: 'status' }, trouble[tab]) : '',
     ...(shelf.id === 'home' ? discover(tab) : [waiting ? h('div', { class: 'grid', 'aria-label': 'Loading' }, bones(9))
@@ -1221,9 +1220,24 @@ function newList(tab, k) {
   sheet('New list', name, go);
   name.focus();   // inside the tap, or the iPhone keyboard stays closed
 }
+function sendLink(title, url) {
+  if (navigator.share) navigator.share({ title, url }).catch(() => {}); else navigator.clipboard.writeText(url).then(() => toast('Link copied')).catch(() => toast(url));
+}
+// The watchlist is as open as the profile it belongs to: there is nothing to switch on here.
+async function shareWatch(tab) {
+  let who = lib.a.name;
+  if (tab === 't') {
+    let user;
+    try { user = (await trakt('/users/settings')).user; } catch { return toast('That didn\u2019t work. Try again.'); }
+    if (user.private) return sheet('Share Watchlist', h('p', { class: 'mute' }, 'Your Trakt profile is private, so friends can\u2019t see your Watchlist. Make the profile public on Trakt first. That also shows your history and ratings there.'));
+    who = user.ids?.slug || user.username;
+  }
+  const url = HERE + '?' + new URLSearchParams(tab === 't' ? { watch: who } : { anime: who });
+  sheet('Share Watchlist', h('p', { class: 'mute' }, 'Anyone with the link can look, not change it. What you add later shows too.'), h('div', { class: 'stack' }, h('button', { class: 'wide primary', onclick: () => sendLink('Watchlist', url) }, 'Send link')));
+}
 function shareList(tab, l) {
   const url = HERE + '?' + new URLSearchParams(tab === 't' ? { list: l.id } : { anime: lib.a.name, name: l.name });
-  const send = () => { if (navigator.share) navigator.share({ title: l.name, url }).catch(() => {}); else navigator.clipboard.writeText(url).then(() => toast('Link copied')).catch(() => toast(url)); };
+  const send = () => sendLink(l.name, url);
   const open = async on => {
     try {
       await slowly(() => trakt('/users/me/lists/' + l.id, { method: 'PUT', body: { privacy: on ? 'public' : 'private' } }));
@@ -1265,7 +1279,7 @@ function signOut(who, tab) {
 
 /* ---------- a friend's view of a shared list: no account, nothing to change ---------- */
 const params = new URLSearchParams(location.search);
-const shared = params.has('list') || params.has('anime');
+const shared = params.has('list') || params.has('watch') || params.has('anime');
 async function showShared() {
   $('tabs').hidden = $('bar').hidden = $('me').hidden = true;
   auth.trakt = auth.ani = null;   // everyone sees the same page, the owner too
@@ -1279,12 +1293,17 @@ async function showShared() {
       if (!/^\d+$/.test(id)) throw { status: 404 };
       const [l, items] = await Promise.all([trakt('/lists/' + id), every('/lists/' + id + '/items/movie,show?extended=full')]);
       name = l.name; by = l.user?.username; keys = items.map(x => entry(x).k);
+    } else if (params.has('watch')) {
+      name = 'Watchlist'; by = params.get('watch');
+      keys = (await every('/users/' + encodeURIComponent(by) + '/watchlist/movie,show/added/desc?extended=full')).map(x => entry(x).k);
     } else {
-      by = params.get('anime'); name = params.get('name');
-      const got = (await ani('query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{name isCustomList entries{media{' + MEDIA + '}}}}}', { u: by })).MediaListCollection;
-      const l = got.lists.find(x => x.isCustomList && x.name === name);
+      by = params.get('anime'); name = params.get('name') || 'Watchlist';
+      const got = (await ani('query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{name isCustomList entries{status hiddenFromStatusLists updatedAt media{' + MEDIA + '}}}}}', { u: by })).MediaListCollection;
+      // No name: the watchlist. Titles kept only in someone's own lists are marked hidden and stay out of it.
+      const l = params.has('name') ? got.lists.find(x => x.isCustomList && x.name === name)?.entries
+        : got.lists.filter(x => !x.isCustomList).flatMap(x => x.entries).filter(x => x.status === 'PLANNING' && !x.hiddenFromStatusLists).sort((a, b) => b.updatedAt - a.updatedAt);
       if (!l) throw { status: 404 };
-      keys = l.entries.map(x => fromAni(x.media).k);
+      keys = l.map(x => fromAni(x.media).k);
     }
     $('title').textContent = document.title = name;
     $('by').textContent = by ? 'By ' + by : ''; $('by').hidden = !by;

@@ -69,6 +69,7 @@ function services() {
         return !l ? { status: 404 } : g[2] ? pageOf(url, l.items.map(wrap)) : { json: { name: l.name, user: { username: 'sample' } } };
       }
     }
+    if (p === '/users/sample/watchlist/movie,show/added/desc') return world.private ? { status: 401 } : pageOf(url, world.watch.map(wrap));
     if (who !== 'Bearer ' + world.access) return { status: 401 };
     if (m !== 'GET') {
       world.posts.push([m, p, body]);
@@ -78,7 +79,7 @@ function services() {
     const n = body && (body.movies || body.shows)?.[0].ids.trakt;
     switch (m + ' ' + p) {
       case 'GET /sync/last_activities': return { json: { watchlist: { updated_at: stamp() }, movies: { watched_at: stamp(), rated_at: stamp() }, episodes: { watched_at: stamp() }, shows: { rated_at: stamp() }, lists: { updated_at: stamp() }, favorites: { updated_at: stamp() } } };
-      case 'GET /users/settings': return { json: { user: { username: 'sample' }, limits: { list: { count: 3 } } } };
+      case 'GET /users/settings': return { json: { user: { username: 'sample', private: !!world.private, ids: { slug: 'sample' } }, limits: { list: { count: 3 } } } };
       case 'GET /sync/watchlist/movie,show/added/desc': return pageOf(url, world.watch.map(wrap));
       case 'GET /sync/watched/movies': return pageOf(url, Object.entries(world.movies).map(([n, w]) => ({ plays: w.n, last_watched_at: w.at, movie: find(MOVIES, +n) })));
       case 'GET /sync/watched/shows': return pageOf(url, Object.entries(world.eps).filter(([, e]) => e.length).map(([n, e]) => ({ plays: e.length, last_watched_at: '2026-01-03T00:00:00.000Z', show: find(SHOWS, +n) })));
@@ -532,6 +533,37 @@ const checks = {
     await tap('Home', { exact: true }); assert.equal(await order.count(), 0);
     await t.ctx.close();
   },
+  async 'sharing the watchlist'(browser) {
+    const t = await start(browser), { page, world, tap, shot } = t;
+    await signIn(t);
+    // The link the phone would hand over.
+    await page.evaluate(() => { navigator.share = async x => { window.sent = x.url; }; });
+    await page.getByRole('button', { name: /^Watchlist/ }).click();
+    await page.waitForTimeout(300); await shot('share-icon');
+    world.private = true; await tap('Share Watchlist'); await page.getByText('profile is private').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Send link' }).count(), 0);
+    await tap('Close');
+    world.private = false; await tap('Share Watchlist'); await tap('Send link');
+    const url = await page.evaluate(() => window.sent);
+    assert.equal(url, BASE + '/movies?watch=sample');
+    const friend = await start(browser, { world });
+    await friend.page.goto(url);
+    await friend.page.getByRole('heading', { name: 'Watchlist' }).waitFor(); await friend.page.getByText('The Quiet Orbit').waitFor();
+    await friend.page.getByText('The Quiet Orbit').click();
+    assert.equal(await friend.page.locator('#detail button:not(.close)').count(), 0);
+    await friend.page.getByRole('button', { name: 'Close' }).click();
+    world.private = true; await friend.page.reload(); await friend.page.getByText('isn\u2019t shared anymore').waitFor(); world.private = false;
+    await tap('Close');
+    // Anime: only what is on the watchlist, not titles kept in a list.
+    world.ani[102] = { status: 'PLANNING', progress: 0, score: 0, l: ['Cosy'], hidden: true };
+    await signInAni(t);
+    await page.evaluate(() => { navigator.share = async x => { window.sent = x.url; }; });
+    await page.getByRole('button', { name: /^Watchlist/ }).click(); await tap('Share Watchlist'); await tap('Send link');
+    await friend.page.goto(await page.evaluate(() => window.sent));
+    await friend.page.getByText('Snow Film').waitFor();
+    assert.deepEqual(await friend.page.locator('#home .grid b').allTextContents(), ['Snow Film']);
+    await friend.ctx.close(); await t.ctx.close();
+  },
   async 'lists and sharing'(browser) {
     const t = await start(browser), { page, world, tap, shot } = t;
     await signIn(t);
@@ -546,7 +578,7 @@ const checks = {
     const friend = await start(browser, { world });
     await friend.page.goto(BASE + '/movies?list=900');
     await friend.page.getByText('isn\u2019t shared anymore').waitFor();
-    await tap('Share Rainy days'); await shot('share'); await tap('Make a link');
+    await page.waitForTimeout(200); await shot('list-icons'); await tap('Share Rainy days'); await shot('share'); await tap('Make a link');
     await page.getByRole('button', { name: 'Send link' }).waitFor();
     assert.equal(world.lists[0].privacy, 'public');
     await friend.page.reload();
