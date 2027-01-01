@@ -91,6 +91,20 @@ input::-webkit-search-cancel-button{-webkit-appearance:none}
 .chips .new{padding:0 14px}
 .chips svg,.wrap svg{width:16px;height:16px;stroke-width:2.4}
 .wrap{display:flex;flex-wrap:wrap;gap:6px}
+/* Lists glow in their own colour: --n is the neon, --d a deeper one that can be read on white. */
+#home .chips{gap:8px;padding:10px 16px;margin:-10px -16px 6px;position:relative}
+.neon{--i:var(--d)}
+[data-theme=dark] .neon{--i:var(--n)}
+.chips .neon,.wrap .neon{padding:0 15px 0 13px;border:1.5px solid color-mix(in srgb,var(--n) 60%,transparent);background:var(--card);box-shadow:0 0 7px color-mix(in srgb,var(--n) 28%,transparent)}
+.neon svg{flex:none;color:var(--i)}
+.neon[aria-pressed=true]{--i:var(--n);border-color:var(--n)!important;background:#111113!important;color:#fff!important;box-shadow:0 0 12px color-mix(in srgb,var(--n) 65%,transparent)!important}
+.neon[aria-pressed=true] svg{filter:drop-shadow(0 0 4px var(--n))}
+.neon.lift{z-index:2;position:relative;transition:none!important;scale:1.07;cursor:grabbing}
+/* Filters in use are tags, not lists: small, square and flat. */
+#picked{gap:2px;margin:-6px -16px 8px}
+#picked button{min-height:44px;padding:0 3px;background:none;border-radius:10px;color:var(--icon);font-size:13px;font-weight:600}
+#picked button>span{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 7px 0 9px;border-radius:7px;background:color-mix(in srgb,var(--acc) 13%,transparent)}
+#picked svg{width:12px;height:12px}
 .lhead{display:flex;align-items:center;gap:4px;margin:-4px 0 8px;min-height:44px}
 .lhead p{flex:1}
 .order{position:relative;flex:1;display:flex}
@@ -230,7 +244,8 @@ function h(tag, props, ...kids) {
 const ICON = {
   star: 'M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z',
   save: 'M6 3h12v18l-6-4.5L6 21z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M8 5.5v13l10.5-6.5z', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6 6 18',
-  down: 'M6 9.5l6 6 6-6',
+  down: 'M6 9.5l6 6 6-6', home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', pause: 'M9 5v14M15 5v14', spark: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z', bolt: 'M13 3L5 13.5h6L10 21l8-10.5h-6z',
+  moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z', flame: 'M12 21c4 0 6.5-2.6 6.5-6 0-4.5-4-6-4.5-11-3.5 2-4.5 5-4 8-1.5-.5-2.2-1.7-2.3-3C6 11 5.5 13 5.5 15c0 3.4 2.5 6 6.5 6z', gem: 'M7 4h10l4 6-9 10L3 10zM3 10h18',
   heart: 'M12 20.5S3.5 15.6 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4c0 6.3-8.5 11.2-8.5 11.2z',
   share: 'M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8', bin: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13',
 };
@@ -476,10 +491,10 @@ async function upNext() {
 }
 const ENTRY = 'id mediaId status score(format:POINT_10)progress hiddenFromStatusLists customLists updatedAt';
 const toEntry = e => ({ id: e.id, s: e.hiddenFromStatusLists ? '' : e.status, n: e.progress || 0, r: Math.round(e.score || 0), l: Object.keys(e.customLists || {}).filter(k => e.customLists[k]), at: e.updatedAt });
-async function aniFavs() {
-  const out = [];
+async function aniFavs(who) {   // without a name: yours
+  const out = [], of = who ? 'User(name:$u)' : 'Viewer';
   for (let page = 1; page <= 8; page++) {
-    const f = (await ani('query($p:Int){Viewer{favourites{anime(page:$p,perPage:25){pageInfo{hasNextPage}nodes{' + MEDIA + '}}}}}', { p: page })).Viewer.favourites.anime;
+    const f = (await ani('query($p:Int' + (who ? ',$u:String' : '') + '){x:' + of + '{favourites{anime(page:$p,perPage:25){pageInfo{hasNextPage}nodes{' + MEDIA + '}}}}}', { p: page, u: who })).x.favourites.anime;
     out.push(...f.nodes.map(x => fromAni(x).k));
     if (!f.pageInfo.hasNextPage) break;
   }
@@ -586,7 +601,7 @@ function drawPicked() {
   $('picked').hidden = !filtered(tab);
   $('picked').replaceChildren(...FILTERS[tab].filter(g => f[g.id]).map(g => {
     const name = g.from.find(x => x[0] === f[g.id])[1], text = g.id === 'rate' ? g.name.split(' ')[0] + ' ' + name : name;
-    return h('button', { 'aria-label': 'Remove filter: ' + text, onclick: () => { const { [g.id]: gone, ...rest } = f; setFilters(tab, rest); } }, h('span', {}, text), icon('x'));
+    return h('button', { 'aria-label': 'Remove filter: ' + text, onclick: () => { const { [g.id]: gone, ...rest } = f; setFilters(tab, rest); } }, h('span', {}, text, icon('x')));
   }));
 }
 // A rating that has just arrived can rule a title out.
@@ -1023,7 +1038,71 @@ function shelves(tab) {
     return [{ id: 'now', name: 'Watching', keys: of('CURRENT', 'REPEATING') }, { id: 'want', name: 'Watchlist', keys: of('PLANNING') }, { id: 'seen', name: 'Watched', keys: of('COMPLETED') },
       ...(held.length ? [{ id: 'held', name: 'On hold', keys: held }] : [])];
   })();
-  return [home, ...base, { id: 'fav', name: 'Favourites', keys: lib[tab].fav }, ...lib[tab].lists.map(l => ({ id: 'l' + l.id, name: l.name, list: l, keys: tab === 't' ? l.keys : byDate(lib.a.e, x => x.at).filter(k => lib.a.e[k].l.includes(l.id)) }))];
+  const list = [...base, { id: 'fav', name: 'Favourites', keys: lib[tab].fav }, ...lib[tab].lists.map(l => ({ id: 'l' + l.id, name: l.name, list: l, keys: tab === 't' ? l.keys : byDate(lib.a.e, x => x.at).filter(k => lib.a.e[k].l.includes(l.id)) }))];
+  const place = places[tab] || [], at = s => { const i = place.indexOf(s.id); return i < 0 ? 999 : i; };
+  return [home, ...list.sort((a, b) => at(a) - at(b))];
+}
+const places = store.get('places') || {};   // the order you dragged your lists into, for each tab
+// A colour and an icon for each list. Your own take the next free one, starting from their id, so they keep it.
+const NEON = { home: ['home', '#ff6a1f', '#d94300'], now: ['play', '#22d3ff', '#00749f'], want: ['save', '#ffd60a', '#8a5c00'], seen: ['check', '#39ff88', '#0b7d3c'], fav: ['heart', '#ff3d9a', '#c4126a'], held: ['pause', '#b388ff', '#6b3fd0'] };
+const OWN = [['spark', '#ff8a3d', '#b64a00'], ['bolt', '#c6ff3d', '#557300'], ['moon', '#7c8cff', '#4350d6'], ['flame', '#ff5468', '#c4203a'], ['gem', '#2dffd5', '#007a67']];
+function neonOf(tab, id) {
+  if (NEON[id]) return NEON[id];
+  const used = new Set();
+  for (const l of lib[tab].lists) {
+    let n = [...String(l.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7) % OWN.length;
+    if (used.size >= OWN.length) used.clear();
+    while (used.has(n)) n = (n + 1) % OWN.length;
+    used.add(n);
+    if ('l' + l.id === id) return OWN[n];
+  }
+  return OWN[0];
+}
+function neon(el, look) { el.classList.add('neon'); el.style.setProperty('--n', look[1]); el.style.setProperty('--d', look[2]); return el; }
+// Hold a list, then drag it to its place. Home stays first.
+let drag = null;
+function draggable(row, tab) {
+  let hold = 0, stop = null;
+  row.onpointerdown = e => {
+    const el = e.target.closest('[data-s]');
+    if (!el || el.dataset.s === 'home' || drag || e.button) return;
+    const from = e.clientX, y = e.clientY;
+    let x = from, frame = 0;
+    const left = el.offsetLeft, slid = row.scrollLeft;
+    const place = () => { el.style.translate = x - from + row.scrollLeft - slid - (el.offsetLeft - left) + 'px'; };
+    const swap = () => {
+      place();
+      const me = el.getBoundingClientRect(), mid = me.left + me.width / 2, prev = el.previousElementSibling, next = el.nextElementSibling;
+      const half = n => { const r = n.getBoundingClientRect(); return r.left + r.width / 2; };
+      // The neighbour moves, never the held one: taking that out of the page would end the touch.
+      if (prev?.dataset.s && prev.dataset.s !== 'home' && mid < half(prev)) { el.after(prev); place(); } else if (next?.dataset.s && mid > half(next)) { el.before(next); place(); }
+    };
+    let last = 0;
+    const roll = at => {
+      const r = row.getBoundingClientRect(), by = x < r.left + 48 ? -1 : x > r.right - 48 ? 1 : 0, far = last ? Math.min(at - last, 50) * .42 : 0;   // the same speed on every screen
+      last = at;
+      if (by && x !== from) { row.scrollLeft += by * far; swap(); }
+      frame = requestAnimationFrame(roll);
+    };
+    const move = e => {
+      if (!drag) { if (Math.hypot(e.clientX - from, e.clientY - y) > 8) stop(); return; }
+      x = e.clientX; swap();
+    };
+    stop = () => {
+      clearTimeout(hold); cancelAnimationFrame(frame);
+      removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop);
+      if (!drag) return;
+      el.classList.remove('lift'); el.style.translate = '';
+      places[tab] = [...row.querySelectorAll('[data-s]')].map(b => b.dataset.s).filter(id => id !== 'home');
+      store.set('places', places);
+      // The tap that ends a drag isn't a choice.
+      setTimeout(() => { drag = null; drawHome(); });
+    };
+    hold = setTimeout(() => { drag = el; el.classList.add('lift'); frame = requestAnimationFrame(roll); }, 350);
+    addEventListener('pointermove', move); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+  };
+  row.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+  row.oncontextmenu = e => e.preventDefault();
 }
 function cell(k) {
   const it = all.get(k), s = star(k), el = h('button', { onclick: () => openTitle(k) }, poster(it), h('b', {}, it.t), h('span', { class: 'sub' }, h('span', {}, it.y || ''), s));
@@ -1074,6 +1153,7 @@ function orderBox(tab) {
   return h('label', { class: 'order' }, pick, icon('down'));
 }
 function drawHome() {
+  if (drag) return;   // drawn again when you let go
   const tab = now.tab, box = $('home');
   const slid = Object.fromEntries([...box.querySelectorAll('[data-r]')].map(r => [r.dataset.r, r.scrollLeft]));
   const slide = () => { for (const r of box.querySelectorAll('[data-r]')) if (slid[r.dataset.r]) r.scrollLeft = slid[r.dataset.r]; };
@@ -1087,11 +1167,17 @@ function drawHome() {
   const waiting = !lib[tab].at && !trouble[tab];
   const keep = box.querySelector('.chips')?.scrollLeft || 0;
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Lists' },
-    all3.map(s => h('button', { 'aria-pressed': String(s === shelf), onclick: () => { now.list[tab] = s.id; if (s.id === 'home') scrollTo(0, 0); drawHome(); } }, h('span', {}, s.name), s.keys.length ? h('small', {}, String(s.keys.length)) : '')),
+    all3.map(s => { const look = neonOf(tab, s.id); return neon(h('button', { 'data-s': s.id, 'aria-pressed': String(s === shelf), onclick: () => {
+      if (drag) return;
+      now.list[tab] = s.id;
+      if (s.id === 'home') scrollTo(0, 0); else if (!store.get('hint')) { store.set('hint', 1); toast('Hold a list to move it'); }
+      drawHome();
+    } }, icon(look[0]), h('span', {}, s.name), s.keys.length ? h('small', {}, String(s.keys.length)) : ''), look); }),
     h('button', { class: 'new', 'aria-label': 'New list', onclick: () => newList(tab) }, icon('plus')));
+  draggable(chips, tab);
   const blank = { now: 'Nothing in progress.', want: 'Your watchlist is empty. Search to add something.', seen: 'Nothing watched yet.', fav: 'Tap the heart on a title to keep it here.' }[shelf.id] || 'This list is empty. Open a title to add it.';
   box.replaceChildren(chips,
-    shelf.id !== 'home' && shelf.keys.length || shelf.list ? h('div', { class: 'lhead' }, shelf.keys.length ? orderBox(tab) : h('p'), shelf.id === 'want' ? h('button', { class: 'i', 'aria-label': 'Share Watchlist', onclick: () => shareWatch(tab) }, icon('share')) : '', shelf.list ? [
+    shelf.id !== 'home' && shelf.keys.length || shelf.list ? h('div', { class: 'lhead' }, shelf.keys.length ? orderBox(tab) : h('p'), !shelf.list ? h('button', { class: 'i', 'aria-label': 'Share ' + shelf.name, onclick: () => shareOpen(tab, shelf) }, icon('share')) : '', shelf.list ? [
       h('button', { class: 'i' + (shelf.list.open ? ' open' : ''), 'aria-label': 'Share ' + shelf.name, onclick: () => shareList(tab, shelf.list) }, icon('share')),
       h('button', { class: 'i', 'aria-label': 'Delete ' + shelf.name, onclick: () => deleteList(tab, shelf.list) }, icon('bin'))] : '') : '',
     trouble[tab] ? h('p', { class: 'mute', role: 'status' }, trouble[tab]) : '',
@@ -1190,7 +1276,7 @@ function episodeList(k, it) {
 }
 function listChips(k, tab) {
   if (!signedIn(tab)) return '';
-  return [h('div', { class: 'sechead' }, 'Lists'), h('div', { class: 'wrap' }, lib[tab].lists.map(l => { const on = inList(k, l); return h('button', { 'aria-pressed': String(on), onclick: () => toggleList(k, l) }, on ? icon('check') : '', h('span', {}, l.name)); }),
+  return [h('div', { class: 'sechead' }, 'Lists'), h('div', { class: 'wrap' }, lib[tab].lists.map(l => { const on = inList(k, l), look = neonOf(tab, 'l' + l.id); return neon(h('button', { 'aria-pressed': String(on), onclick: () => toggleList(k, l) }, icon(on ? 'check' : look[0]), h('span', {}, l.name)), look); }),
     h('button', { onclick: () => newList(tab, k) }, icon('plus'), 'New list'))];
 }
 
@@ -1223,17 +1309,17 @@ function newList(tab, k) {
 function sendLink(title, url) {
   if (navigator.share) navigator.share({ title, url }).catch(() => {}); else navigator.clipboard.writeText(url).then(() => toast('Link copied')).catch(() => toast(url));
 }
-// The watchlist is as open as the profile it belongs to: there is nothing to switch on here.
-async function shareWatch(tab) {
+// These lists are as open as the profile they belong to: there is nothing to switch on here.
+async function shareOpen(tab, shelf) {
   let who = lib.a.name;
   if (tab === 't') {
     let user;
     try { user = (await trakt('/users/settings')).user; } catch { return toast('That didn\u2019t work. Try again.'); }
-    if (user.private) return sheet('Share Watchlist', h('p', { class: 'mute' }, 'Your Trakt profile is private, so friends can\u2019t see your Watchlist. Make the profile public on Trakt first. That also shows your history and ratings there.'));
+    if (user.private) return sheet('Share ' + shelf.name, h('p', { class: 'mute' }, 'Your Trakt profile is private, so friends can\u2019t see your ' + shelf.name + '. Make the profile public on Trakt first. That also shows your history and ratings there.'));
     who = user.ids?.slug || user.username;
   }
-  const url = HERE + '?' + new URLSearchParams(tab === 't' ? { watch: who } : { anime: who });
-  sheet('Share Watchlist', h('p', { class: 'mute' }, 'Anyone with the link can look, not change it. What you add later shows too.'), h('div', { class: 'stack' }, h('button', { class: 'wide primary', onclick: () => sendLink('Watchlist', url) }, 'Send link')));
+  const url = HERE + '?' + new URLSearchParams({ [tab === 't' ? 'watch' : 'anime']: who, ...(shelf.id !== 'want' && { show: shelf.id }) });
+  sheet('Share ' + shelf.name, h('p', { class: 'mute' }, 'Anyone with the link can look, not change it. What you add later shows too.'), h('div', { class: 'stack' }, h('button', { class: 'wide primary', onclick: () => sendLink(shelf.name, url) }, 'Send link')));
 }
 function shareList(tab, l) {
   const url = HERE + '?' + new URLSearchParams(tab === 't' ? { list: l.id } : { anime: lib.a.name, name: l.name });
@@ -1280,6 +1366,25 @@ function signOut(who, tab) {
 /* ---------- a friend's view of a shared list: no account, nothing to change ---------- */
 const params = new URLSearchParams(location.search);
 const shared = params.has('list') || params.has('watch') || params.has('anime');
+const aniLists = async who => (await ani('query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{name isCustomList entries{status hiddenFromStatusLists updatedAt media{' + MEDIA + '}}}}}', { u: who })).MediaListCollection.lists;
+async function theirsA(who, what) {
+  if (what === 'fav') return aniFavs(who);
+  const is = { want: ['PLANNING'], now: ['CURRENT', 'REPEATING'], seen: ['COMPLETED'], held: ['PAUSED', 'DROPPED'] }[what];
+  // Titles kept only in someone's own lists are marked hidden and stay out.
+  return (await aniLists(who)).filter(l => !l.isCustomList).flatMap(l => l.entries).filter(x => is.includes(x.status) && !x.hiddenFromStatusLists).sort((a, b) => b.updatedAt - a.updatedAt).map(x => fromAni(x.media).k);
+}
+async function theirsT(who, what) {
+  const at = '/users/' + encodeURIComponent(who), read = r => r.map(x => entry(x).k);
+  if (what === 'fav') return read(await every(at + '/favorites/movie,show/added/desc?extended=full'));
+  // Trakt doesn't say which shows are finished. Count the episodes seen, without specials.
+  const left = x => x.seasons.filter(s => s.number > 0).reduce((n, s) => n + s.episodes.length, 0) < x.show.aired_episodes;
+  const [shows, movies] = await Promise.all([every(at + '/watched/shows?extended=full,progress', 100), what === 'now' ? [] : every(at + '/watched/movies?extended=full')]);
+  if (what === 'want') {
+    const begun = new Set(read([...shows, ...movies]));   // in one place only, as in the app itself
+    return read(await every(at + '/watchlist/movie,show/added/desc?extended=full')).filter(k => !begun.has(k));
+  }
+  return read([...shows.filter(x => left(x) === (what === 'now')), ...movies].sort((a, b) => a.last_watched_at < b.last_watched_at ? 1 : -1));
+}
 async function showShared() {
   $('tabs').hidden = $('bar').hidden = $('me').hidden = true;
   auth.trakt = auth.ani = null;   // everyone sees the same page, the owner too
@@ -1293,17 +1398,17 @@ async function showShared() {
       if (!/^\d+$/.test(id)) throw { status: 404 };
       const [l, items] = await Promise.all([trakt('/lists/' + id), every('/lists/' + id + '/items/movie,show?extended=full')]);
       name = l.name; by = l.user?.username; keys = items.map(x => entry(x).k);
-    } else if (params.has('watch')) {
-      name = 'Watchlist'; by = params.get('watch');
-      keys = (await every('/users/' + encodeURIComponent(by) + '/watchlist/movie,show/added/desc?extended=full')).map(x => entry(x).k);
-    } else {
-      by = params.get('anime'); name = params.get('name') || 'Watchlist';
-      const got = (await ani('query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{name isCustomList entries{status hiddenFromStatusLists updatedAt media{' + MEDIA + '}}}}}', { u: by })).MediaListCollection;
-      // No name: the watchlist. Titles kept only in someone's own lists are marked hidden and stay out of it.
-      const l = params.has('name') ? got.lists.find(x => x.isCustomList && x.name === name)?.entries
-        : got.lists.filter(x => !x.isCustomList).flatMap(x => x.entries).filter(x => x.status === 'PLANNING' && !x.hiddenFromStatusLists).sort((a, b) => b.updatedAt - a.updatedAt);
+    } else if (params.has('name')) {
+      by = params.get('anime'); name = params.get('name');
+      const l = (await aniLists(by)).find(x => x.isCustomList && x.name === name);
       if (!l) throw { status: 404 };
-      keys = l.map(x => fromAni(x.media).k);
+      keys = l.entries.map(x => fromAni(x.media).k);
+    } else {
+      const what = params.get('show') || 'want';
+      by = params.get('watch') || params.get('anime');
+      name = { want: 'Watchlist', now: 'Watching', seen: 'Watched', fav: 'Favourites', held: 'On hold' }[what];
+      if (!name) throw { status: 404 };
+      keys = await (params.has('watch') ? theirsT : theirsA)(by, what);
     }
     $('title').textContent = document.title = name;
     $('by').textContent = by ? 'By ' + by : ''; $('by').hidden = !by;

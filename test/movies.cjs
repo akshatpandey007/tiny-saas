@@ -69,7 +69,11 @@ function services() {
         return !l ? { status: 404 } : g[2] ? pageOf(url, l.items.map(wrap)) : { json: { name: l.name, user: { username: 'sample' } } };
       }
     }
-    if (p === '/users/sample/watchlist/movie,show/added/desc') return world.private ? { status: 401 } : pageOf(url, world.watch.map(wrap));
+    if (p.startsWith('/users/sample/') && world.private) return { status: 401 };
+    if (p === '/users/sample/favorites/movie,show/added/desc') return pageOf(url, world.fav.map(wrap));
+    if (p === '/users/sample/watched/movies') return pageOf(url, Object.entries(world.movies).map(([n, w]) => ({ last_watched_at: w.at, movie: find(MOVIES, +n) })));
+    if (p === '/users/sample/watched/shows') return pageOf(url, Object.keys(world.eps).map(n => ({ last_watched_at: '2026-01-03T00:00:00.000Z', show: find(SHOWS, +n), seasons: [{ number: 0, episodes: Array(9).fill({}) }, ...progress(+n).seasons.map(s => ({ number: s.number, episodes: s.episodes.filter(e => e.completed) }))] })));
+    if (p === '/users/sample/watchlist/movie,show/added/desc') return pageOf(url, world.watch.map(wrap));
     if (who !== 'Bearer ' + world.access) return { status: 401 };
     if (m !== 'GET') {
       world.posts.push([m, p, body]);
@@ -135,7 +139,7 @@ function services() {
     }
     if (q.includes('ToggleFavourite')) { assert(signed); world.aniFav = world.aniFav.includes(v.id) ? world.aniFav.filter(x => x !== v.id) : [...world.aniFav, v.id]; return { ToggleFavourite: {} }; }
     if (q.includes('isFavourite')) return { Media: { isFavourite: world.aniFav.includes(v.id) } };
-    if (q.includes('favourites{')) return { Viewer: { favourites: { anime: { pageInfo: { hasNextPage: false }, nodes: world.aniFav.map(id => find(ANIME, id)) } } } };
+    if (q.includes('favourites{')) return { x: { favourites: { anime: { pageInfo: { hasNextPage: false }, nodes: world.aniFav.map(id => find(ANIME, id)) } } } };
     if (q.includes('r0:Page')) return Object.fromEntries([ANIME, ANIME.slice(1, 2), [], ANIME.slice(2)].map((media, i) => ['r' + i, { media }]));
     if (q.includes('pageInfo')) {
       world.asked = q;
@@ -247,7 +251,8 @@ const checks = {
     // Typing fast asks once, and going back a letter asks nothing.
     await page.fill('#q', ''); await page.waitForTimeout(100);
     world.log.length = 0;
-    await page.locator('#q').pressSequentially('harbour', { delay: 15 });
+    // All in one go: on a busy computer, keys sent one by one can arrive slowly enough to count as pauses.
+    await page.evaluate(() => { const q = document.querySelector('#q'); for (const c of 'harbour') { q.value += c; q.dispatchEvent(new Event('input', { bubbles: true })); } });
     await until(async () => (await names(page)).includes('Harbour Lights'), 'harbour');
     await page.waitForTimeout(300);
     assert.equal(world.log.filter(l => l.includes('/exact')).length, 1);
@@ -278,9 +283,10 @@ const checks = {
   },
   async 'a sign-in that was not started here is refused'(browser) {
     const t = await start(browser), { page } = t;
-    await page.goto(BASE + '/movies#access_token=stranger&expires_in=99');
+    // Not waiting for the whole page: the message is only there for three seconds.
+    await page.goto(BASE + '/movies#access_token=stranger&expires_in=99', { waitUntil: 'commit' });
     await page.getByText('Sign-in took too long').waitFor();
-    await page.goto(BASE + '/movies?code=good&state=wrong');
+    await page.goto(BASE + '/movies?code=good&state=wrong', { waitUntil: 'commit' });
     await page.getByText('Sign-in took too long').waitFor();
     assert.equal(await page.evaluate(() => localStorage['movies.ani'] || localStorage['movies.trakt'] || ''), '');
     await t.ctx.close();
@@ -533,6 +539,41 @@ const checks = {
     await tap('Home', { exact: true }); assert.equal(await order.count(), 0);
     await t.ctx.close();
   },
+  async 'lists dragged into place'(browser) {
+    const t = await start(browser), { page, ctx, shot } = t;
+    await signIn(t);
+    const names = () => page.locator('#home .chips [data-s] span').allTextContents();
+    const mid = async name => { const b = await page.locator('#home .chips [data-s]', { hasText: name }).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    assert.deepEqual(await names(), ['Home', 'Watching', 'Watchlist', 'Watched', 'Favourites', 'Rainy days']);
+    // With a finger: hold, then drag.
+    const cdp = await ctx.newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const pull = async (from, to, wait) => {
+      const [x, y] = from;
+      await touch('touchStart', x, y); await page.waitForTimeout(wait);
+      for (let i = 1; i <= 10; i++) { await touch('touchMove', x + (to - x) * i / 10, y); await page.waitForTimeout(16); }
+      if (wait > 300) await shot('dragging');
+      await touch('touchEnd'); await page.waitForTimeout(150);
+    };
+    await pull(await mid('Watchlist'), (await mid('Watching'))[0] - 30, 450);
+    assert.deepEqual((await names()).slice(0, 3), ['Home', 'Watchlist', 'Watching']);
+    assert.equal(await page.locator('#home .chips [aria-pressed=true] span').textContent(), 'Watching');   // moving isn't choosing
+    // Home can't be passed, and a quick swipe only scrolls.
+    await pull(await mid('Watching'), 20, 450);
+    assert.deepEqual((await names()).slice(0, 3), ['Home', 'Watching', 'Watchlist']);
+    await pull(await mid('Watchlist'), 20, 0);
+    assert.deepEqual((await names()).slice(0, 3), ['Home', 'Watching', 'Watchlist']);
+    // Held at the edge, the row moves along to what is out of sight.
+    await page.locator('#home .chips').evaluate(r => { r.scrollLeft = 0; });
+    let [x, y] = await mid('Watchlist');
+    await touch('touchStart', x, y); await page.waitForTimeout(450); await touch('touchMove', 375, y);
+    await until(async () => (await names()).at(-1) === 'Watchlist', 'moved along to the end');
+    await touch('touchEnd'); await page.waitForTimeout(150);
+    assert.equal((await names()).at(-1), 'Watchlist');
+    // Kept.
+    await page.reload(); await page.locator('#home .chips').waitFor();
+    assert.equal((await names()).at(-1), 'Watchlist');
+    await t.ctx.close();
+  },
   async 'sharing the watchlist'(browser) {
     const t = await start(browser), { page, world, tap, shot } = t;
     await signIn(t);
@@ -554,6 +595,19 @@ const checks = {
     await friend.page.getByRole('button', { name: 'Close' }).click();
     world.private = true; await friend.page.reload(); await friend.page.getByText('isn\u2019t shared anymore').waitFor(); world.private = false;
     await tap('Close');
+    await page.getByRole('button', { name: /^Favourites/ }).click(); await tap('Share Favourites'); await tap('Send link');
+    await friend.page.goto(await page.evaluate(() => window.sent));
+    await friend.page.getByRole('heading', { name: 'Favourites' }).waitFor(); await friend.page.getByText('Northbound').waitFor();
+    await tap('Close');
+    // Every list has it. A finished show is under Watched, one under way under Watching, and nothing started is on the watchlist.
+    world.eps[22] = ['1x1', '1x2', '1x3', '1x4', '2x1', '2x2']; world.watch.push(4);
+    for (const [name, want] of [['Watching', ['Breaking Tide']], ['Watched', ['The Office Above', 'Paper Lanterns']], ['Watchlist', ['The Quiet Orbit', 'Harbour Lights']]]) {
+      await page.getByRole('button', { name: new RegExp('^' + name + ' \\d') }).click(); await tap('Share ' + name); await tap('Send link');
+      await friend.page.goto(await page.evaluate(() => window.sent));
+      await friend.page.getByRole('heading', { name, exact: true }).waitFor(); await friend.page.locator('#home .grid b').first().waitFor();
+      assert.deepEqual(await friend.page.locator('#home .grid b').allTextContents(), want);
+      await tap('Close');
+    }
     // Anime: only what is on the watchlist, not titles kept in a list.
     world.ani[102] = { status: 'PLANNING', progress: 0, score: 0, l: ['Cosy'], hidden: true };
     await signInAni(t);
@@ -562,6 +616,12 @@ const checks = {
     await friend.page.goto(await page.evaluate(() => window.sent));
     await friend.page.getByText('Snow Film').waitFor();
     assert.deepEqual(await friend.page.locator('#home .grid b').allTextContents(), ['Snow Film']);
+    await tap('Close'); await page.getByRole('button', { name: /^Favourites/ }).click(); await tap('Share Favourites'); await tap('Send link');
+    await friend.page.goto(await page.evaluate(() => window.sent));
+    await friend.page.getByText('Blue Wind').waitFor();
+    await tap('Close'); await page.getByRole('button', { name: /^Watching/ }).click(); await tap('Share Watching'); await tap('Send link');
+    await friend.page.goto(await page.evaluate(() => window.sent));
+    await friend.page.getByText('Path of Stars').waitFor();
     await friend.ctx.close(); await t.ctx.close();
   },
   async 'lists and sharing'(browser) {
@@ -685,6 +745,7 @@ const checks = {
   async 'dark'(browser) {
     const t = await start(browser, { dark: true }), { page, shot } = t;
     await signIn(t); await shot('watching');
+    await page.getByRole('button', { name: /^Watchlist/ }).click(); await page.waitForTimeout(300); await shot('neon'); await page.getByRole('button', { name: /^Watching/ }).click();
     await page.getByText('Breaking Tide').click(); await page.getByText('Episodes · 2 of 6').waitFor(); await shot('show');
     await page.getByRole('button', { name: 'Close' }).click();
     await page.fill('#q', 'har'); await page.waitForTimeout(700); await shot('search');
