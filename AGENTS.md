@@ -30,7 +30,7 @@ This repository and its site are public. Never commit private data: no emails, n
 - **Light and fast comes first.** Static files, no framework, no build step. Add no library without saying what it weighs and getting a yes.
 - **Apps are independent.** The home page is only a collection. A new app must not slow down, share code with, or trigger an update message in another one.
 - Load big engines (`qpdf`, `pdf.js`) and handwriting fonts only on first use.
-- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it. The one exception is Expenses, which reaches its own Firebase project (sign-in, and the Firestore database that holds the payments) and the owner's vault Worker on Cloudflare (`expenses-vault.akshat-expenses.workers.dev`). Only accounts listed in `owners/` can read the database (see `firestore.rules`). The reader in the private `expenses-reader` repository writes the payments, twice a day; the vault keeps the Gmail sign-ins and statement passwords, which the app can save but never read back. The app itself never reads email.
+- Files never leave the device. No uploads, analytics or outside requests; the `Content-Security-Policy` in each page enforces this, so keep it. There are two exceptions. Movies reaches only Trakt and AniList, straight from the phone: both sign-ins work without a secret, so there is no server, and the lists and history live in those accounts. The other is Expenses, which reaches its own Firebase project (sign-in, and the Firestore database that holds the payments) and the owner's vault Worker on Cloudflare (`expenses-vault.akshat-expenses.workers.dev`). Only accounts listed in `owners/` can read the database (see `firestore.rules`). The reader in the private `expenses-reader` repository writes the payments, twice a day; the vault keeps the Gmail sign-ins and statement passwords, which the app can save but never read back. The app itself never reads email.
 - Match the style around you: plain JavaScript, small functions, short comments that say why.
 
 ## Where things are
@@ -41,11 +41,13 @@ This repository and its site are public. Never commit private data: no emails, n
 | `public/pdf.html` | The PDF app: page, styles and logic |
 | `public/engine.js` | Its background worker: qpdf, compression, writing changed text and signatures |
 | `public/expenses.html` | The expenses app: shows the payments the reader adds to its Firebase database, its Notifications, and the settings for Gmail inboxes and statement passwords |
+| `public/movies.html` | The movies app: search, lists, episodes, ratings and shared lists, from Trakt (movies and shows) and AniList (anime) |
 | `firestore.rules`, `firebase.json` | Who can read the Expenses database, and the Firebase Hosting site that serves the app |
 | `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
 | `test/site.cjs` | Home page, offline use, and that apps stay independent |
 | `test/pdf.cjs` | The PDF app from start to finish, in a real browser |
 | `test/expenses.cjs` | The expenses app, with made-up payments and a pretend Firebase |
+| `test/movies.cjs` | The movies app, with made-up titles and a pretend Trakt and AniList |
 | `test/pdf-edit.cjs` | Text styles, handwriting, images and photographed signatures |
 
 ## Before you say it's done
@@ -71,4 +73,7 @@ This repository and its site are public. Never commit private data: no emails, n
 - New text uses the standard PDF fonts, or a handwriting font that is put into the file (`loadHand` in `pdf.html`). Letters the font lacks (₹, Hindi, emoji) are added as small pictures.
 - A dialog's `close` event arrives late, after the dialog may have been opened again.
 - Large scans can run a phone out of memory: work on one picture at a time and free canvases.
+- **Trakt:** adding an episode that is already watched counts it twice, so send only the missing ones. Each refresh token works once. Posters must be kept on the phone, and a copy of its catalogue must not be shipped with the app. It allows one change a second and 500 reads in five minutes.
+- **Trakt search:** for half-typed words only `/search/…/exact` ranks well; the plain search is for other spellings.
+- **AniList** allows about 30 requests a minute and finds only whole words, so the 500 most popular anime are kept on the phone.
 - Files in `public/vendor/` are cached forever. Never edit one; add a new version folder.

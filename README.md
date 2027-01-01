@@ -6,6 +6,7 @@ Small personal web apps, served at `apps.akshatpandey.site`, one path per app.
 |---|---|
 | `/pdf` | Unlock, merge, compress, rename and protect PDFs, edit their pages (text, images, signatures), and scan with the camera, all in the browser |
 | `/expenses` | Card and bank payments, read from the bank mails twice a day into a private Firebase database, listed and sorted |
+| `/movies` | Movies and shows from your Trakt, anime from your AniList: search, track episodes, rate, and share lists |
 
 Everything is static: no server code, framework or build step. Expenses keeps its data in Firebase (Firestore, free plan) and is also served from Firebase Hosting: `firebase deploy --only hosting,firestore`. Each page is one HTML file with its CSS and JS inline, so it loads in a single request.
 
