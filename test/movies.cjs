@@ -8,7 +8,7 @@ const SHOTS = process.env.SHOTS;   // a folder to put screenshots in
 const COLOURS = ['#8a4b2a', '#274c5e', '#5b3a6e', '#3f5d3a', '#a0722b', '#6e2f3a', '#2f3f6e', '#4a4a4e'];
 const ids = n => ({ trakt: n, slug: 't' + n, imdb: 'tt' + (1000000 + n), tmdb: n });
 const title = (type, n, name, year, votes, more) => ({
-  title: name, original_title: name, year, ids: ids(n), votes, rating: 7, runtime: type === 'movie' ? 128 : 45, genres: ['drama', 'science-fiction'], colors: { poster: [COLOURS[n % 8], '#111111'] },
+  title: name, original_title: name, year, ids: ids(n), votes, rating: 7, runtime: type === 'movie' ? 128 : 45, genres: n % 3 ? ['drama', 'science-fiction'] : ['horror'], colors: { poster: [COLOURS[n % 8], '#111111'] },
   overview: 'A made-up story about ' + name + '. '.repeat(1) + 'It goes on for a while, so there is enough text to fill several lines on a small phone and show what happens when a description is longer than the space it has been given on the page.',
   images: { poster: ['media.trakt.tv/' + type + 's/' + n + '/medium/poster.webp'] }, ...(type === 'show' && { aired_episodes: 6, status: 'returning series' }), ...more,
 });
@@ -25,7 +25,7 @@ const find = (list, id) => list.find(x => (x.ids?.trakt || x.id) === id);
 function services() {
   const world = {
     log: [], posts: [], code: '', fail: 0, delay: 0, badToken: false, access: 'access-1', refreshes: 0,
-    watch: [2, 23], movies: { 4: { at: '2026-01-02T10:00:00.000Z', n: 2 } }, eps: { 21: ['1x1', '1x2'] }, rate: { 4: 8 }, lists: [{ id: 900, name: 'Rainy days', privacy: 'private', items: [9, 21] }], stamp: 1,
+    fav: [6], aniFav: [102], watch: [2, 23], movies: { 4: { at: '2026-01-02T10:00:00.000Z', n: 2 } }, eps: { 21: ['1x1', '1x2'] }, rate: { 4: 8 }, lists: [{ id: 900, name: 'Rainy days', privacy: 'private', items: [9, 21] }], stamp: 1,
     ani: { 101: { status: 'CURRENT', progress: 3, score: 0, l: ['Cosy'], hidden: false }, 103: { status: 'PLANNING', progress: 0, score: 0, l: [], hidden: false } }, aniLists: ['Cosy'],
   };
   const stamp = () => '2026-01-01T00:00:0' + (world.stamp % 10) + '.' + String(world.stamp).padStart(3, '0') + 'Z';
@@ -41,6 +41,12 @@ function services() {
     const page = +url.searchParams.get('page') || 1, limit = Math.min(+url.searchParams.get('limit') || 10, 250);
     return { json: list.slice((page - 1) * limit, page * limit), headers: head ? { 'x-pagination-page-count': String(Math.max(1, Math.ceil(list.length / limit))) } : {} };
   };
+  const score = n => n % 2 ? 8.7 : 7;
+  const ok = url => x => {
+    const q = k => url.searchParams.get(k), [from, to] = (q('years') || '0-9999').split('-'), [low, high] = (q('imdb_ratings') || '0-10').split('-');
+    const g = (q('genres') || '').split(',').filter(Boolean);
+    return g.every(g => g[0] === '-' ? !x.genres.includes(g.slice(1)) : x.genres.includes(g)) && x.year >= from && x.year <= to && score(x.ids.trakt) >= low && score(x.ids.trakt) <= high;
+  };
   const named = (url, exact) => {
     const q = url.searchParams.get('query').toLowerCase();
     return [...MOVIES.map(m => ({ type: 'movie', movie: m })), ...SHOWS.map(s => ({ type: 'show', show: s }))].filter(x => (x.movie || x.show).title.toLowerCase().includes(exact ? q : q.slice(0, 3)));
@@ -51,10 +57,13 @@ function services() {
     let g;
     if (m === 'GET') {
       if (/^\/search\/movie,show(\/exact)?$/.test(p)) return pageOf(url, named(url, p.endsWith('exact')));
-      if (p === '/movies/watched/all') return pageOf(url, MOVIES.slice(0, 4).map(movie => ({ movie })));
-      if (p === '/shows/watched/all') return pageOf(url, SHOWS.map(show => ({ show })));
+      if (p === '/movies/watched/all') return pageOf(url, (url.searchParams.has('genres') ? MOVIES.filter(ok(url)) : MOVIES.slice(0, 4)).map(movie => ({ movie })));
+      if (p === '/shows/watched/all') return pageOf(url, SHOWS.filter(ok(url)).map(show => ({ show })));
       if (p === '/movies/trending') return pageOf(url, MOVIES.slice(0, 6).map(movie => ({ movie })));
-      if ((g = p.match(/^\/(movies|shows)\/(\d+)\/ratings$/))) return { json: { trakt: { rating: 7 }, imdb: { rating: +g[2] % 2 ? 8.7 : 7, votes: 1005182 } } };
+      if (p === '/shows/trending') return pageOf(url, SHOWS.map(show => ({ show })));
+      if (p === '/movies/anticipated') return pageOf(url, MOVIES.slice(8).map(movie => ({ movie })));
+      if (p === '/shows/anticipated') return pageOf(url, []);
+      if ((g = p.match(/^\/(movies|shows)\/(\d+)\/ratings$/))) return { json: { trakt: { rating: 7 }, imdb: { rating: score(+g[2]), votes: 1005182 } } };
       if ((g = p.match(/^\/lists\/(\d+)(\/items\/movie,show)?$/))) {
         const l = world.lists.find(l => l.id === +g[1] && l.privacy === 'public');
         return !l ? { status: 404 } : g[2] ? pageOf(url, l.items.map(wrap)) : { json: { name: l.name, user: { username: 'sample' } } };
@@ -68,7 +77,7 @@ function services() {
     }
     const n = body && (body.movies || body.shows)?.[0].ids.trakt;
     switch (m + ' ' + p) {
-      case 'GET /sync/last_activities': return { json: { watchlist: { updated_at: stamp() }, movies: { watched_at: stamp(), rated_at: stamp() }, episodes: { watched_at: stamp() }, shows: { rated_at: stamp() }, lists: { updated_at: stamp() } } };
+      case 'GET /sync/last_activities': return { json: { watchlist: { updated_at: stamp() }, movies: { watched_at: stamp(), rated_at: stamp() }, episodes: { watched_at: stamp() }, shows: { rated_at: stamp() }, lists: { updated_at: stamp() }, favorites: { updated_at: stamp() } } };
       case 'GET /users/settings': return { json: { user: { username: 'sample' }, limits: { list: { count: 3 } } } };
       case 'GET /sync/watchlist/movie,show/added/desc': return pageOf(url, world.watch.map(wrap));
       case 'GET /sync/watched/movies': return pageOf(url, Object.entries(world.movies).map(([n, w]) => ({ plays: w.n, last_watched_at: w.at, movie: find(MOVIES, +n) })));
@@ -76,6 +85,12 @@ function services() {
       case 'GET /sync/ratings/movies': return pageOf(url, Object.entries(world.rate).filter(([n]) => +n < 20).map(([n, rating]) => ({ rating, movie: find(MOVIES, +n) })));
       case 'GET /sync/ratings/shows': return pageOf(url, Object.entries(world.rate).filter(([n]) => +n > 20).map(([n, rating]) => ({ rating, show: find(SHOWS, +n) })));
       case 'GET /sync/progress/up_next_nitro': return pageOf(url, Object.keys(world.eps).filter(n => world.eps[n].length && progress(n).next_episode).map(n => ({ show: find(SHOWS, +n), progress: progress(+n) })), false);
+      case 'GET /recommendations/movies': return pageOf(url, [find(MOVIES, 9), find(MOVIES, 5)]);
+      case 'GET /recommendations/shows': return pageOf(url, [find(SHOWS, 22)]);
+      case 'GET /sync/favorites/movies/added/desc': return pageOf(url, world.fav.filter(n => n < 20).map(n => ({ listed_at: '2026-01-01', ...wrap(n) })));
+      case 'GET /sync/favorites/shows/added/desc': return pageOf(url, world.fav.filter(n => n > 20).map(n => ({ listed_at: '2026-01-02', ...wrap(n) })));
+      case 'POST /sync/favorites': world.fav.push(n); return { status: 201, json: {} };
+      case 'POST /sync/favorites/remove': world.fav = world.fav.filter(x => x !== n); return { json: {} };
       case 'GET /users/me/lists': return pageOf(url, world.lists.map(l => ({ name: l.name, type: 'personal', privacy: l.privacy, ids: { trakt: l.id } })));
       case 'POST /users/me/lists': { if (world.lists.length >= 3) return { status: 420 }; const l = { id: 900 + world.lists.length, name: body.name, privacy: body.privacy, items: [] }; world.lists.push(l); return { status: 201, json: { name: l.name, ids: { trakt: l.id }, privacy: l.privacy } }; }
       case 'POST /sync/watchlist': world.watch.unshift(n); return { status: 201, json: {} };
@@ -92,7 +107,7 @@ function services() {
     if ((g = p.match(/^\/shows\/(\d+)\/progress\/watched$/))) return { json: progress(+g[1]) };
     if ((g = p.match(/^\/users\/me\/lists\/(\d+)(\/items.*)?$/))) {
       const l = world.lists.find(l => l.id === +g[1]);
-      if (m === 'GET') return pageOf(url, l.items.map(wrap));
+      if (m === 'GET') return pageOf(url, l.items.map((n, i) => ({ listed_at: '2026-01-0' + (i + 1), ...wrap(n) })));
       if (m === 'PUT') { l.privacy = body.privacy; return { json: {} }; }
       if (m === 'DELETE') { world.lists = world.lists.filter(x => x !== l); return { status: 204 }; }
       if (g[2] === '/items') l.items.push(n); else l.items = l.items.filter(x => x !== n);
@@ -116,6 +131,15 @@ function services() {
       assert(signed || v.u);
       const entries = Object.keys(world.ani).map(id => ({ ...aniEntry(id), media: find(ANIME, +id) }));
       return { MediaListCollection: { lists: [{ name: 'All', isCustomList: false, entries }, ...world.aniLists.map(name => ({ name, isCustomList: true, entries: entries.filter(e => e.customLists[name]) }))] } };
+    }
+    if (q.includes('ToggleFavourite')) { assert(signed); world.aniFav = world.aniFav.includes(v.id) ? world.aniFav.filter(x => x !== v.id) : [...world.aniFav, v.id]; return { ToggleFavourite: {} }; }
+    if (q.includes('isFavourite')) return { Media: { isFavourite: world.aniFav.includes(v.id) } };
+    if (q.includes('favourites{')) return { Viewer: { favourites: { anime: { pageInfo: { hasNextPage: false }, nodes: world.aniFav.map(id => find(ANIME, id)) } } } };
+    if (q.includes('r0:Page')) return Object.fromEntries([ANIME, ANIME.slice(1, 2), [], ANIME.slice(2)].map((media, i) => ['r' + i, { media }]));
+    if (q.includes('pageInfo')) {
+      world.asked = q;
+      const arg = (name, or) => q.match(new RegExp(name + (name === 'format_in' ? ':\\[([\\w,]+)' : ':"?([\\w-]+)')))?.[1] ?? or;
+      return { Page: { pageInfo: { hasNextPage: false }, media: ANIME.filter(a => arg('format_in', a.format).split(',').includes(a.format) && arg('status', a.status) === a.status && a.averageScore > +arg('averageScore_greater', 0) && a.genres.includes(arg('genre', a.genres[0]))) } };
     }
     if (q.includes('Viewer')) { assert(signed); return { Viewer: { id: 1, name: 'sample', mediaListOptions: { animeList: { customLists: world.aniLists } } } }; }
     if (v.q) return { Page: { media: ANIME.filter(a => (a.title.romaji + ' ' + a.title.english).toLowerCase().includes(v.q.toLowerCase())) } };
@@ -173,6 +197,7 @@ async function start(browser, { dark, world = services() } = {}) {
   const tap = (name, opt) => page.getByRole('button', { name, ...opt }).click();
   return { ctx, page, world, shot, tap };
 }
+const watching = page => page.getByRole('button', { name: /^Watching/ }).click();
 async function signIn({ page, world, tap }) {
   await page.goto(BASE + '/movies');
   await tap('Sign in with Trakt');
@@ -180,6 +205,7 @@ async function signIn({ page, world, tap }) {
   assert.equal(world.code.get('code_challenge_method'), 'S256');
   assert.equal(world.code.get('redirect_uri'), BASE + '/movies');
   await page.goto(BASE + '/movies?code=good&state=' + world.code.get('state'));
+  await watching(page);
   await page.getByText('Breaking Tide').waitFor();
   assert.equal(new URL(page.url()).search, '');
 }
@@ -188,6 +214,7 @@ async function signInAni({ page, tap }) {
   await tap('Sign in with AniList');
   await page.getByRole('heading', { name: 'AniList' }).waitFor();
   await page.goto(BASE + '/movies#access_token=ani-1&token_type=Bearer&expires_in=31536000');
+  await watching(page);
   await page.getByText('Hoshi no Michi').waitFor();
   assert.equal(new URL(page.url()).hash, '');
 }
@@ -197,8 +224,8 @@ const checks = {
   async 'search without an account'(browser) {
     const t = await start(browser), { page, world, shot } = t;
     await page.goto(BASE + '/movies');
-    await page.getByText('Trending now').waitFor();
-    await page.locator('#home .grid b').first().waitFor();
+    await page.getByText('Trending movies').waitFor();
+    await page.locator('#home .rail b').first().waitFor();
     await shot('signed-out');
     // Popular titles answer before the network does.
     world.delay = 1500;
@@ -241,7 +268,7 @@ const checks = {
   async 'search when the service fails'(browser) {
     const t = await start(browser), { page } = t;
     await page.goto(BASE + '/movies');
-    await page.locator('#home .grid b').first().waitFor();
+    await page.locator('#home .rail b').first().waitFor();
     await page.route('https://api.trakt.tv/search/**', r => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }));
     await page.fill('#q', 'xkcd');
     await page.getByText('Search isn\u2019t answering').waitFor();
@@ -352,6 +379,159 @@ const checks = {
     assert.equal(await detail.getByRole('button', { name: 'Watchlist' }).count(), 0);
     await t.ctx.close();
   },
+  async 'home: something new'(browser) {
+    const t = await start(browser), { page, world, tap, shot } = t, rail = name => page.getByRole('group', { name, exact: true });
+    await signIn(t);
+    await tap('Home', { exact: true });
+    for (const r of ['Trending movies', 'Trending shows', 'For you', 'Coming soon', 'Top rated movies', 'Top rated shows']) await rail(r).waitFor();
+    await rail('For you').getByText('Salt Roads').waitFor();
+    // What you have started or watched isn't new, and anime stays in its own tab.
+    const text = await page.locator('#home').textContent();
+    for (const no of ['Breaking Tide', 'Paper Lanterns', 'Ninja']) assert(!text.includes(no), no);
+    await shot('home');
+    // A row stays where you left it after a tap inside it.
+    await rail('Trending movies').evaluate(el => { el.scrollLeft = 200; });
+    await rail('Trending movies').getByText('Northbound').click();
+    await page.locator('#detail').getByRole('button', { name: 'Watchlist' }).click();
+    await until(() => world.watch.includes(6), 'on the watchlist');
+    await tap('Close');
+    assert(await rail('Trending movies').evaluate(el => el.scrollLeft) > 150);
+    // Opening again: Home comes from the phone.
+    await until(() => page.evaluate(() => new Promise(r => { const q = indexedDB.open('movies', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('home.t'); g.onsuccess = () => { q.result.close(); r(!!g.result); }; }; })), 'Home is kept');
+    world.log.length = 0;
+    await page.reload(); await rail('For you').waitFor(); await page.waitForTimeout(300);
+    assert.deepEqual(world.log.filter(l => /trending|anticipated|recommend/.test(l)), []);
+    await signInAni(t);
+    await tap('Home', { exact: true });
+    await rail('Trending now').getByText('Mirai Express').waitFor();
+    assert.equal(await rail('Trending now').getByText('Hoshi no Michi').count(), 0);
+    assert.equal(await rail('Coming soon').count(), 0);   // nothing in it, so no heading
+    await shot('home-anime');
+    await t.ctx.close();
+  },
+  async 'home: when the service fails'(browser) {
+    const t = await start(browser), { page, tap } = t;
+    await page.route('https://api.trakt.tv/**', r => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } }));
+    await page.goto(BASE + '/movies');
+    await page.getByText('isn\u2019t answering').waitFor();
+    await page.unroute('https://api.trakt.tv/**');
+    await tap('Try again');
+    await page.getByText('Trending movies').waitFor(); await page.locator('#home .rail b').first().waitFor();
+    await t.ctx.close();
+  },
+  async 'filters'(browser) {
+    const t = await start(browser), { page, world, tap, shot } = t, home = page.locator('#home');
+    const grid = async () => (await page.locator('#home .grid b').allTextContents()).sort();
+    const pick = async (...names) => { await tap('Filters'); for (const n of names) await page.locator('#sheet').getByRole('button', { name: n, exact: true }).click(); await tap('Show results'); };
+    await page.goto(BASE + '/movies');
+    await page.locator('#home .rail b').first().waitFor();
+    await tap('Filters'); await page.waitForTimeout(300); await shot('filters'); await tap('Close');
+    assert.equal(await page.locator('#picked').isVisible(), false);   // closing changes nothing
+    await pick('Movies', 'Horror');
+    await until(async () => (await grid()).length === 3, 'three horror movies');
+    assert.deepEqual(await grid(), ['Dune Walkers', 'Northbound', 'Salt Roads']);
+    await shot('filtered');
+    await pick('8+');
+    await until(async () => (await grid()).join() === 'Dune Walkers,Salt Roads', 'rating');
+    await pick('2010s');
+    await until(async () => (await grid()).join() === 'Salt Roads', 'year');
+    // Search obeys them too, and a tap takes one off.
+    await page.fill('#q', 'a'); await page.fill('#q', 'salt'); await page.locator('#found').getByText('Salt Roads').waitFor();
+    await page.fill('#q', 'dune'); await page.getByText('Nothing found.').waitFor();
+    await tap('Remove filter: 2010s');
+    await page.locator('#found').getByText('Dune Walkers').waitFor();
+    await tap('Clear search');
+    // Ratings that arrive later rule titles out of a search.
+    await pick('Horror', 'Movies'); await page.fill('#q', 'quiet');
+    await page.getByText('Nothing found.').waitFor();
+    await tap('Clear search');
+    await pick('Shows', 'War'); await page.getByText('Nothing matches these filters.').waitFor();
+    await tap('Filters'); await tap('Clear'); await tap('Show results');
+    await page.getByText('Trending movies').waitFor();
+    // Anime has its own, and each tab keeps its own choice.
+    await page.getByRole('tab', { name: 'Anime' }).click();
+    await page.getByText('Trending now').waitFor();
+    await pick('Films'); await until(async () => (await grid()).join() === 'Snow Film', 'films');
+    await tap('Remove filter: Films');
+    await pick('Airing now', '2020s', '7+', 'Adventure'); await until(async () => (await grid()).join() === 'Future Express', 'airing');
+    assert.match(world.asked, /startDate_greater:20191231,startDate_lesser:20300101/);
+    assert.match(world.asked, /averageScore_greater:69/);
+    await shot('filtered-anime');
+    await page.getByRole('tab', { name: 'Movies & Shows' }).click();
+    assert.equal(await page.locator('#picked').isVisible(), false);
+    // Your own lists obey them as well.
+    await signIn(t);
+    await page.getByRole('button', { name: /^Watchlist/ }).click(); await home.getByText('The Quiet Orbit').waitFor();
+    await pick('Shows'); await home.getByText('Harbour Lights').waitFor();
+    assert.equal(await home.getByText('The Quiet Orbit').count(), 0);
+    await t.ctx.close();
+  },
+  async 'filters: many pages'(browser) {
+    const t = await start(browser), { page } = t, seen = [];
+    await page.route('https://api.trakt.tv/movies/watched/all*', r => {
+      const u = new URL(r.request().url()), n = +u.searchParams.get('page');
+      if (n) seen.push(n);
+      return r.fulfill({ headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*', 'x-pagination-page-count': '3' }, json: Array.from({ length: 48 }, (_, i) => ({ movie: title('movie', 1000 + (n || 9) * 100 + i, 'Page ' + n + ' number ' + i, 2015, 10) })) });
+    });
+    await page.goto(BASE + '/movies');
+    await page.getByRole('button', { name: 'Filters' }).click(); await page.locator('#sheet').getByRole('button', { name: 'Movies', exact: true }).click(); await page.getByRole('button', { name: 'Show results' }).click();
+    await page.getByText('Page 1 number 0', { exact: true }).waitFor();
+    assert.deepEqual(seen, [1]);   // the next ones only when you get there
+    for (let i = 0; i < 12; i++) { await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(120); }
+    assert.deepEqual(seen, [1, 2, 3]);
+    assert.equal(await page.locator('#home .grid b').count(), 144);
+    await t.ctx.close();
+  },
+  async 'the heart'(browser) {
+    const t = await start(browser), { page, world, tap, shot } = t, heart = page.getByRole('button', { name: 'Favourite', exact: true });
+    await signIn(t);
+    await page.getByText('Breaking Tide').click();
+    await heart.click(); await until(() => world.fav.includes(21), 'the like is sent');
+    await page.waitForTimeout(200); await shot('liked');
+    await tap('Close');
+    await page.getByRole('button', { name: /^Favourites 2/ }).click();
+    assert.deepEqual(await page.locator('#home .grid b').allTextContents(), ['Breaking Tide', 'Northbound']);
+    await shot('favourites');
+    await page.locator('#home').getByText('Breaking Tide').click(); await heart.click(); await until(() => !world.fav.includes(21), 'taken off');
+    await tap('Undo'); await until(() => world.fav.includes(21), 'undo');
+    // Trakt says no.
+    world.fail = 420; await heart.click();
+    await page.getByText('limit is reached').waitFor();
+    await until(async () => await heart.getAttribute('aria-pressed') === 'true', 'put back');
+    await tap('Close');
+    // Anime: AniList only flips it, so one that another app already liked must not be flipped off.
+    await signInAni(t);
+    world.aniFav.push(101);
+    await page.getByText('Hoshi no Michi').click(); await heart.click();
+    await page.getByText('Added to Favourites').waitFor();
+    assert(world.aniFav.includes(101));
+    await tap('Close');
+    await page.getByRole('button', { name: /^Favourites 2/ }).click(); await page.locator('#home').getByText('Ao no Kaze').waitFor();
+    await t.ctx.close();
+  },
+  async 'lists in your order'(browser) {
+    const world = services();
+    world.watch = [2, 1, 9, 23, 3]; world.rate = { 9: 6, 3: 10, 4: 8 };
+    const t = await start(browser, { world }), { page, tap, shot } = t, order = page.getByLabel('Order by');
+    const titles = () => page.locator('#home .grid b').allTextContents();
+    const is = (...want) => until(async () => (await titles()).join() === want.join(), 'the order ' + want);
+    await signIn(t);
+    await page.getByRole('button', { name: /^Watchlist/ }).click();
+    await is('The Quiet Orbit', 'Interstellar Harbour', 'Salt Roads', 'Harbour Lights', 'Dune Walkers');
+    await order.selectOption('A to Z'); await is('Dune Walkers', 'Harbour Lights', 'Interstellar Harbour', 'The Quiet Orbit', 'Salt Roads');
+    await order.selectOption('Newest release'); await is('Dune Walkers', 'Harbour Lights', 'The Quiet Orbit', 'Salt Roads', 'Interstellar Harbour');
+    await order.selectOption('Highest rated'); await until(async () => (await titles()).at(-1) === 'The Quiet Orbit', 'the lowest rating last');
+    await order.selectOption('Your rating'); await until(async () => (await titles()).slice(0, 2).join() === 'Dune Walkers,Salt Roads', 'your ratings first');
+    await shot('ordered');
+    // Remembered, and the same for every list of this tab.
+    await page.reload(); await page.getByRole('button', { name: /^Watchlist/ }).click();
+    assert.equal(await order.inputValue(), 'own');
+    await order.selectOption('Recent first');
+    await page.getByRole('button', { name: /^Rainy days/ }).click();
+    await is('Breaking Tide', 'Salt Roads');   // added last comes first
+    await tap('Home', { exact: true }); assert.equal(await order.count(), 0);
+    await t.ctx.close();
+  },
   async 'lists and sharing'(browser) {
     const t = await start(browser), { page, world, tap, shot } = t;
     await signIn(t);
@@ -444,6 +624,7 @@ const checks = {
     // Opening again: what was saved shows before Trakt answers, and posters aren't downloaded twice.
     world.log.length = 0; world.delay = 1200;
     await page.reload();
+    await watching(page);
     await page.getByText('Breaking Tide').waitFor({ timeout: 1000 });
     await until(() => world.log.includes('GET /sync/last_activities'), 'asks what changed');
     await page.waitForTimeout(1600); world.delay = 0;
@@ -452,6 +633,7 @@ const checks = {
     // Another app adds an episode: it appears on coming back.
     world.eps[21].push('1x3'); world.stamp++;
     await page.reload();
+    await watching(page);
     await page.getByText('S1 E4').waitFor();
     // An old sign-in is renewed without asking, once, even with many requests at the same time.
     world.access = 'expired';
@@ -464,7 +646,7 @@ const checks = {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await until(() => world.revoked === 'access-2', 'Trakt is told');
     await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByText('Trending now').waitFor();
+    await page.getByText('Trending movies').waitFor();
     assert.equal(await page.evaluate(() => localStorage['movies.trakt'] || ''), '');
     await t.ctx.close();
   },
