@@ -188,6 +188,7 @@ dialog[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}
 .eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
 .eps button{height:44px;padding:0;border:0;border-radius:12px;background:var(--fill);font-size:15px;font-weight:600}
 .eps .on{background:var(--ink);color:var(--card)}
+.fin{margin:4px 0 14px}.fin button{min-height:44px;font-size:14px;white-space:nowrap}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 4px;min-height:44px;font-size:14px;font-weight:600;color:var(--mute)}
 .sechead button{min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink);font-size:14px;font-weight:600}
 #detail .chips{margin-bottom:8px}
@@ -889,6 +890,11 @@ async function episodes(k, list, on, done) {   // list: [{s, e, at}]
   redraw();
   if (ok && done) toast(...(on && !(upOf(k) && isOut(upOf(k))) ? [all.get(k).t + ': all caught up', ...done.slice(1)] : done));
 }
+// Watching anything takes a show off the watchlist, so Undo puts it back there too.
+function undoEps(k, list) {
+  const listed = lib.t.watch.includes(k);
+  return async () => { await episodes(k, list, false); if (listed && !lib.t.watch.includes(k)) toggleWatch(k); };
+}
 function plusOne(k) {
   if (needs(tabOf(k))) return;
   if (k[0] === 'a') {
@@ -899,7 +905,7 @@ function plusOne(k) {
   const up = comingOf(k);
   if (!up || !isOut(up)) return redraw();
   const ep = { s: up.s, e: up.e };
-  return episodes(k, [ep], true, ['Watched S' + ep.s + ' E' + ep.e, 'Undo', () => episodes(k, [ep], false)]);
+  return episodes(k, [ep], true, ['Watched S' + ep.s + ' E' + ep.e, 'Undo', undoEps(k, [ep])]);
 }
 
 // The heart: Favourites in Trakt and AniList themselves, so it isn't one of your own lists.
@@ -1277,18 +1283,22 @@ function episodeList(k, it) {
     const set = x => setAni(k, { n: x, s: it.eps && x >= it.eps ? 'COMPLETED' : x ? 'CURRENT' : 'PLANNING' }, [x ? 'Watched up to episode ' + x : 'No episodes watched', ...backTo(k, was)]);
     // Long ones show the hundred around where you are.
     const from = last > 100 ? Math.max(1, Math.min(n - 20, last - 99)) : 1, to = Math.min(last, from + 99);
-    return [h('div', { class: 'sechead' }, 'Episodes' + (n ? ' \u00b7 ' + n + ' of ' + (it.eps || last) : ''), n < last ? h('button', { onclick: () => set(last) }, 'Mark all') : ''),
+    return [h('div', { class: 'sechead' }, 'Episodes' + (n ? ' \u00b7 ' + n + ' of ' + (it.eps || last) : '')),
+      n < last && h('div', { class: 'acts fin' }, h('button', { onclick: () => set(last) }, 'Finished')),
       h('div', { class: 'eps' }, Array.from({ length: to - from + 1 }, (_, i) => from + i).map(x => h('button', { class: x <= n ? 'on' : '', 'aria-pressed': String(x <= n), 'aria-label': 'Episode ' + x, onclick: () => set(x === n ? x - 1 : x) }, String(x))))];
   }
   const p = shows.get(k);
   if (!p?.seasons.length) return '';
   const cur = p.seasons.find(s => s.number === (season ?? p.next_episode?.season)) || p.seasons.at(-1);
-  const left = cur.episodes.filter(e => !e.completed);
+  const left = cur.episodes.filter(e => !e.completed).map(e => ({ s: cur.number, e: e.number }));
   const chips = p.seasons.length > 1 && h('div', { class: 'chips', role: 'group', 'aria-label': 'Seasons' }, p.seasons.map(s => h('button', { 'aria-pressed': String(s === cur), onclick: () => { season = s.number; drawDetail(); } }, 'Season ' + s.number)));
   if (chips) requestAnimationFrame(() => chips.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
   const one = e => ({ s: cur.number, e: e.number });
-  return [h('div', { class: 'sechead' }, 'Episodes \u00b7 ' + p.completed + ' of ' + Math.max(p.aired, p.completed),
-    left.length ? h('button', { disabled: busy.has(k), onclick: () => { const list = left.map(one); episodes(k, list, true, ['Season ' + cur.number + ' watched', 'Undo', () => episodes(k, list, false)]); } }, 'Mark season') : ''), chips || '',
+  // Only what is missing: Trakt would count the others twice.
+  const every = p.seasons.flatMap(s => s.episodes.filter(e => !e.completed).map(e => ({ s: s.number, e: e.number }))), more = p.seasons.length > 1;
+  const finish = (name, list, done) => h('button', { disabled: busy.has(k) || !list.length, onclick: () => episodes(k, list, true, [done, 'Undo', undoEps(k, list)]) }, name);
+  return [h('div', { class: 'sechead' }, 'Episodes \u00b7 ' + p.completed + ' of ' + Math.max(p.aired, p.completed)), chips || '',
+    every.length > 0 && h('div', { class: 'acts fin' }, more && finish('Finished season', left, 'Season ' + cur.number + ' watched'), finish('Finished show', every, 'Finished ' + it.t)),
     h('div', { class: 'eps' }, cur.episodes.map(e => h('button', {
       class: e.completed ? 'on' : '', disabled: busy.has(k), 'aria-pressed': String(!!e.completed), 'aria-label': 'Season ' + cur.number + ' episode ' + e.number,
       onclick: () => { const on = !e.completed, x = one(e), at = e.last_watched_at; episodes(k, [x], on, [(on ? 'Watched S' : 'Removed S') + x.s + ' E' + x.e, 'Undo', () => episodes(k, [{ ...x, at }], !on)]); },
