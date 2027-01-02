@@ -14,14 +14,14 @@
 <meta name="version" content="__VERSION__">
 <script src="update.js" defer></script>
 <meta name="apple-mobile-web-app-title" content="Tend">
-<meta name="theme-color" content="#0e0f0d">
+<meta name="theme-color" content="#141412">
 <link rel="preload" href="vendor/geist-5.3.1/geist.woff2" as="font" type="font/woff2" crossorigin>
 <script>
 // Runs before the first paint so the wrong theme never flashes. No saved choice: follow the device.
 (() => {
   const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
   const saved = () => { try { return localStorage.theme; } catch {} };
-  const show = t => { root.dataset.theme = t; document.querySelector('[name=theme-color]').content = t === 'dark' ? '#0e0f0d' : '#f4f1ec'; };
+  const show = t => { root.dataset.theme = t; document.querySelector('[name=theme-color]').content = t === 'dark' ? '#141412' : '#f4f1ec'; };
   const apply = () => show('dark');   // drawn for the dark first; light comes once the look is settled
   apply();
   sys.onchange = apply;
@@ -36,7 +36,7 @@
 <style>
 @font-face{font-family:Geist;src:url(vendor/geist-5.3.1/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:light;--bg:#f4f1ec;--card:#faf8f5;--ink:#3d3a36;--mute:#76716a;--line:rgb(61 58 54/.09);--fill:rgb(61 58 54/.055);--empty:rgb(61 58 54/.08);--acc:#d9a088;--on:#33291f}
-[data-theme=dark]{color-scheme:dark;--bg:#0e0f0d;--card:#171916;--ink:#f1efea;--mute:#a09f98;--line:rgb(255 255 255/.08);--fill:rgb(255 255 255/.06);--empty:rgb(255 255 255/.09);--acc:#d98c5f;--on:#1b110a;--gold:#dcab62}
+[data-theme=dark]{color-scheme:dark;--bg:#141412;--card:#232421;--ink:#f4f3ef;--mute:#a3a29b;--line:rgb(255 255 255/.08);--fill:rgb(255 255 255/.06);--empty:rgb(255 255 255/.1);--h:#c08e92;--acc:var(--h);--on:#16120f}
 @font-face{font-family:Instrument;src:url(vendor/instrument-serif-6.0.1/italic.woff2) format("woff2");font-style:italic;font-display:swap}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -55,44 +55,55 @@ header{display:flex;align-items:center;min-height:48px;margin-bottom:26px}
 header h1{flex:1;font-size:28px;letter-spacing:-.025em}
 .i{width:44px;height:44px;display:grid;place-items:center;color:var(--mute);flex:none}
 .i:last-child{margin-right:-11px}
-/* Today */
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(70% 34% at 12% 0,rgb(140 74 40/.2),transparent),radial-gradient(90% 50% at 90% 42%,rgb(112 124 98/.13),transparent),radial-gradient(70% 30% at 30% 100%,rgb(140 84 44/.1),transparent)}
-body{padding-left:20px;padding-right:20px}
-header{align-items:flex-start;margin-bottom:20px}
-header h1{font:italic 400 38px/1 Instrument,Georgia,serif;letter-spacing:-.02em}
-header h1 small{display:block;margin-top:7px;font:400 14px/1.3 Geist,system-ui,sans-serif;letter-spacing:0;color:var(--mute)}
-.glass{border:1px solid transparent;background:linear-gradient(160deg,#20231f,#161815 55%) padding-box,linear-gradient(135deg,rgb(255 255 255/.26),rgb(255 255 255/.05) 38%,rgb(255 255 255/.03) 65%,rgb(255 255 255/.15)) border-box}
+/* Today: one habit at a time */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(80% 30% at 0 0,rgb(78 68 52/.4),transparent),radial-gradient(80% 45% at 100% 40%,rgb(70 82 66/.3),transparent)}
+body{padding-left:16px;padding-right:16px;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+header{margin-bottom:16px;padding:0 4px}
+header h1{font:italic 400 36px/1 Instrument,Georgia,serif;letter-spacing:-.02em}
+.glass{border:1px solid transparent;background:linear-gradient(165deg,#373b36,#262724 60%,#222220) padding-box,linear-gradient(135deg,rgb(255 255 255/.28),rgb(255 255 255/.05) 38%,rgb(255 255 255/.03) 65%,rgb(255 255 255/.16)) border-box}
 #tools .i{margin:0;border-radius:50%;color:var(--ink)}
-.week{display:flex;justify-content:space-between;margin-bottom:22px}
-.week button{width:44px;padding:4px 0;display:grid;justify-items:center;gap:7px;font-size:12px;color:var(--mute)}
-.week b{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;font-size:15px;font-weight:500;color:var(--ink);border:1px solid transparent}
-.week .on b{background:radial-gradient(circle at 50% 120%,rgb(217 140 95/.55),rgb(217 140 95/.08) 75%);border-color:rgb(255 255 255/.16)}
-.week i{width:16px;height:2.5px;border-radius:2px;background:linear-gradient(90deg,var(--gold) calc(var(--p)*1%),var(--empty) 0)}
-.week [disabled]{opacity:.35}
-.sumup{text-align:center;margin:-34px 0 26px}
-.sumup b{display:block;font-size:44px;line-height:1;font-weight:600;letter-spacing:-.04em}
-.sumup b span{color:var(--mute);font-weight:400}
-.sumup small{display:block;margin-top:8px;font-size:14px;color:var(--mute)}
-.habit{position:relative;display:flex;align-items:center;gap:14px;min-height:76px}
-.habit+.habit::before{content:"";position:absolute;left:21.5px;top:-9px;width:1px;height:18px;background:rgb(255 255 255/.16)}
-.habit .pic{flex:none;width:44px;height:58px;border-radius:22px;display:grid;place-items:center;color:#f1efea;background:linear-gradient(180deg,rgb(255 255 255/.05),var(--t)) padding-box,linear-gradient(180deg,rgb(255 255 255/.24),rgb(255 255 255/.06)) border-box;border:1px solid transparent}
-.habit .pic .ic{width:19px;height:19px}
-.habit .name{flex:1;text-align:left;align-self:stretch;font-size:17px;font-weight:500;letter-spacing:-.01em;transition:color .3s}
-.habit .name span{background:linear-gradient(currentColor,currentColor) 0 55%/0 1px no-repeat;transition:background-size .45s cubic-bezier(.3,.8,.3,1)}
-.habit small{display:block;margin-top:1px;font-size:13.5px;font-weight:400;color:var(--mute)}
-.habit.full .name{color:#8f8e88}
-.habit.full .name span{background-size:100% 1px}
-.habit.full .pic{opacity:.55}
-.habit.rest{opacity:.45}
-.habit .do{width:60px;height:60px;margin-right:-16px;display:grid;place-items:center}
-.box1{position:relative;width:28px;height:28px;border-radius:9px;overflow:hidden;border:1px solid transparent;background:linear-gradient(#232622,#1b1d1a) padding-box,linear-gradient(135deg,rgb(255 255 255/.4),rgb(255 255 255/.12)) border-box;display:grid;place-items:center}
-.box1::before{content:"";position:absolute;inset:0;background:linear-gradient(160deg,#e6b07c,#c4774b);transform-origin:bottom;transform:scaleY(var(--p));transition:transform .45s cubic-bezier(.3,1.1,.4,1)}
-.box1 svg{position:relative;width:16px;height:16px;color:#1b110a;stroke-width:2.6;opacity:0;transform:scale(.4);transition:.3s .12s cubic-bezier(.3,1.5,.5,1)}
-.full .box1 svg{opacity:1;transform:none}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
-.two>*{height:168px;padding:16px;border-radius:24px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;font-size:15px}
-.two b{font-size:24px;font-weight:500;letter-spacing:-.03em;color:var(--gold)}
-.two svg{width:100%;stroke:none;overflow:visible}
+#home{display:grid;gap:14px}
+.streak{position:relative;text-align:center;padding:24px 16px 16px;border-radius:50% 50% 30px 30px/34px 34px 30px 30px;background:linear-gradient(170deg,#373831,#2b2d2a 45%,#1d1d1b) padding-box,linear-gradient(180deg,rgb(255 255 255/.16),rgb(255 255 255/.04) 30%,rgb(255 255 255/.05)) border-box;border:1px solid transparent}
+.orb{display:block;margin:auto;width:138px;height:138px;border-radius:50%;border:1px solid transparent;background:radial-gradient(circle at 50% 112%,color-mix(in srgb,var(--h) 62%,transparent),rgb(52 55 50) 58%) padding-box,linear-gradient(150deg,rgb(255 255 255/.45),rgb(255 255 255/.06) 45%,rgb(255 255 255/.03) 60%,rgb(255 255 255/.25)) border-box;-webkit-mask:linear-gradient(#000 66%,transparent 96%);mask:linear-gradient(#000 66%,transparent 96%)}
+.orb .bloom{width:112px;margin:-12px auto 0}
+.streak .n{position:relative;margin-top:-32px;font-size:54px;line-height:1;font-weight:650;letter-spacing:-.045em}
+.streak h2{margin-top:8px;font-size:19px;font-weight:500;letter-spacing:-.015em}
+.streak h2+p{font-size:13.5px;color:var(--mute);margin-top:2px;min-height:19px}
+.week{display:flex;justify-content:space-between;margin:14px 0 16px}
+.week button{width:44px;height:58px;display:grid;justify-items:center;align-content:center;gap:8px;font-size:13px;color:var(--mute)}
+.week i{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;border:1px solid transparent;background:linear-gradient(#3d403c,#353733) padding-box,linear-gradient(135deg,rgb(255 255 255/.32),rgb(255 255 255/.1)) border-box;transition:border-radius .4s}
+.week i svg{width:14px;height:14px;stroke-width:2.6;color:#fff;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
+.week .got{color:var(--h)}
+.week .got i{border-radius:50%;background:var(--h);border-color:transparent}
+.week .got svg{transform:none}
+.week .now:not(.got){color:var(--ink)}
+.week [disabled]{opacity:.5}
+.pill{width:100%;min-height:54px;border-radius:999px;font-size:16px;font-weight:450;border:1px solid transparent;overflow:hidden;background:radial-gradient(34% 62% at 50% 112%,color-mix(in srgb,var(--h) 75%,transparent),transparent) padding-box,linear-gradient(#242522,#1c1c1b) padding-box,linear-gradient(135deg,rgb(255 255 255/.34),rgb(255 255 255/.07) 40%,rgb(255 255 255/.05) 60%,rgb(255 255 255/.24)) border-box}
+.pill .fill{position:absolute;inset:0;background:color-mix(in srgb,var(--h) 30%,transparent);transform-origin:left;transform:scaleX(var(--p));transition:transform .5s cubic-bezier(.3,.9,.3,1)}
+.pill span{position:relative}
+.small{min-height:44px;margin-top:4px;padding:0 16px;font-size:14px;color:var(--mute)}
+/* The habits: a row, not a page */
+.picks{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px}
+.picks::-webkit-scrollbar{display:none}
+.picks button{flex:none;width:54px;height:54px;border-radius:19px;display:grid;place-items:center;color:var(--mute);border:1px solid transparent;background:radial-gradient(70% 70% at 0 110%,color-mix(in srgb,var(--h) 48%,transparent),transparent) padding-box,linear-gradient(#2c2e2a,#20211f) padding-box,linear-gradient(135deg,rgb(255 255 255/.14),rgb(255 255 255/.03)) border-box;transition:color .3s,width .35s cubic-bezier(.3,1,.4,1)}
+.picks [aria-pressed=true]{width:74px;color:#fff;background:radial-gradient(75% 90% at 50% 115%,color-mix(in srgb,var(--h) 85%,transparent),transparent) padding-box,linear-gradient(#454842,#30322e) padding-box,linear-gradient(135deg,rgb(255 255 255/.5),rgb(255 255 255/.1) 50%,rgb(255 255 255/.3)) border-box}
+.picks .done::after{content:"";position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%;background:var(--h)}
+.score{display:block;width:100%;padding:16px 18px 14px;border-radius:28px;text-align:left}
+.score h3{margin:0;display:flex;align-items:baseline;font-size:15px;font-weight:450}
+.score h3 b{margin-left:auto;font-size:38px;line-height:1;font-weight:600;letter-spacing:-.04em;color:var(--h);transition:color .5s}
+.score svg{width:100%;height:84px;margin-top:6px;stroke:none;overflow:visible}
+.score path{fill:none;stroke:rgb(255 255 255/.17);stroke-width:1.3;vector-effect:non-scaling-stroke;stroke-linecap:round;transition:stroke .5s}
+.score .me{stroke:var(--h);stroke-width:2.2}
+.streak,.score,.picks button,.orb,.pill{--h:#c08e92}
+.streak,.score{transition:--h .5s}
+@property --h{syntax:"<color>";inherits:true;initial-value:#c08e92}
+/* A breath, for five seconds */
+#air{position:fixed;z-index:15;inset:0;display:grid;place-items:center;background:rgb(16 16 15/.35);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);animation:seen .35s}
+#air div{width:250px;padding:22px 20px 20px;border-radius:38px;text-align:center}
+#air p{font:italic 400 24px/1.1 Instrument,Georgia,serif;margin-top:4px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;padding:2px 0 8px}
+.chips button{display:flex;align-items:center;gap:9px;min-height:48px;padding:0 17px 0 14px;border-radius:999px;font-size:15px;border:1px solid transparent;background:radial-gradient(38% 120% at 0 100%,color-mix(in srgb,var(--h) 55%,transparent),transparent) padding-box,linear-gradient(#2a2b28,#1f201e) padding-box,linear-gradient(135deg,rgb(255 255 255/.3),rgb(255 255 255/.06) 45%,rgb(255 255 255/.18)) border-box}
+.chips .ic{width:17px;height:17px}
 .idea{display:block;width:100%;min-height:58px;text-align:left;font-size:19px;border-bottom:1px solid var(--line)}
 nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:34px;padding:10px 0 max(12px,env(safe-area-inset-bottom));background:rgb(18 19 17/.9);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid rgb(255 255 255/.06)}
 nav button{width:72px;height:50px;display:grid;justify-items:center;align-content:center;gap:5px;font-size:12px;color:var(--mute)}
@@ -117,30 +128,16 @@ textarea.field{padding:14px 0;resize:none;line-height:1.4}
 .field::placeholder{color:var(--mute);opacity:.85}
 .sub{margin:22px 0 4px;font-size:14px;color:var(--mute)}
 .row{display:flex;gap:10px}.row>*{flex:1}
-/* One thing */
-#one{max-width:none;width:100%;height:100dvh;max-height:none;border-radius:0;margin:0;padding:max(28px,env(safe-area-inset-top)) 26px max(28px,env(safe-area-inset-bottom));background:var(--bg)}
-#one .box{min-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center}
-#one .shut{align-self:flex-end}
-#one h2{margin-top:auto;font-size:32px;letter-spacing:-.03em;line-height:1.15;text-wrap:balance}
-#one p{color:var(--mute);margin-top:6px;min-height:24px}
-#one .disc{margin:44px 0 auto;width:150px;height:150px;border-radius:50%;border:1.5px solid var(--acc);color:var(--acc);display:grid;place-items:center}
-#one .disc:active{background:var(--acc);color:var(--on)}
-#one .disc .ic{width:38px;height:38px}
-#one .foot button{display:block;margin:auto;min-height:48px;padding:0 16px;color:var(--mute)}
 .clock{display:block;width:min(56vw,220px);margin:12px auto 14px}
 .count{text-align:center;font-size:32px;font-weight:400;letter-spacing:-.03em;margin-bottom:22px}
-/* The flower, in a glass orb */
-#flower{max-width:440px;margin:0 auto}
-#flower button{display:grid;place-items:center;margin:auto;width:184px;aspect-ratio:1;border-radius:50%;border:1px solid transparent;background:radial-gradient(circle at 50% 105%,rgb(217 140 95/.34),rgb(40 42 37/.5) 62%) padding-box,linear-gradient(180deg,rgb(255 255 255/.3),rgb(255 255 255/.03) 55%,rgb(217 160 110/.3)) border-box;-webkit-mask:linear-gradient(#000 62%,transparent 92%);mask:linear-gradient(#000 62%,transparent 92%)}
-#flower .bloom{width:150px;margin-top:-22px}
 .bloom{width:100%;stroke:none;overflow:visible;will-change:transform;animation:air 8s ease-in-out infinite alternate}
+.bloom stop{stop-color:var(--h)}
+.bloom .b stop{stop-color:color-mix(in srgb,var(--h) 62%,#f3e6d2)}
 .petal{mix-blend-mode:multiply;transform-origin:150px 150px;transform:scale(calc(.6 + .4*var(--o)));opacity:calc(.38 + .57*var(--o));transition:transform 1.3s cubic-bezier(.22,1.25,.36,1),opacity .9s}
 .veil{opacity:.2}
 [data-theme=dark] .petal{mix-blend-mode:screen;opacity:calc(.3 + .45*var(--o))}
 [data-theme=dark] .veil{opacity:.13}
 @keyframes air{from{transform:scale(.95) rotate(-3deg)}to{transform:scale(1.03) rotate(5deg)}}
-.air .lung{margin:auto;width:min(82vw,360px)}.air .bloom{animation:none}
-.air .say{font-size:22px;margin:0 0 9vh!important;color:var(--mute)}
 /* Mood */
 .wheel{position:relative;margin-top:-6px}
 .wheel svg{width:100%;stroke:none;overflow:visible}
@@ -219,11 +216,10 @@ svg text.t{font-size:12px;fill:var(--mute)}
 </head>
 <body>
 <header><h1 id="title"></h1><div id="tools" style="display:flex;gap:10px"></div></header>
-<div id="flower" hidden></div>
 <main id="main"></main>
-<nav role="tablist" aria-label="Tend"></nav>
+<!-- Mood and Sleep wait here until their new look is agreed. -->
+<nav role="tablist" aria-label="Tend" hidden></nav>
 <dialog id="sheet"></dialog>
-<dialog id="one" aria-label="One thing"></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
 const TICKS = 'switch' in HTMLInputElement.prototype;   // iPhone and iPad
@@ -398,28 +394,16 @@ function music(on) {
 }
 
 /* ---------- the flower ----------
-   The day, drawn. Each habit is a petal that opens when it is done; the mood gives the colour. */
-const DUSK = ['#e0935f', '#e3b774', '#c9785a', '#d9a27c'];
+   Seven petals for the seven days of the week. One opens for each day the habit was done. */
 const petal = (w, top = 20) => `M150 150C${150 - w * 1.05} 112 ${150 - w * .95} ${top + 6} 150 ${top}C${150 + w * .95} ${top + 6} ${150 + w * 1.05} 112 150 150Z`;
-function bloom(opens, colours) {
-  const n = opens.length, w = Math.min(64, 440 / n), id = 'p' + uid();
+function bloom(n) {
+  const id = 'p' + uid(), w = Math.min(64, 440 / n);
   return h('svg', { viewBox: '0 0 300 300', class: 'bloom', 'aria-hidden': 'true' },
-    h('defs', {}, colours.map((c, i) => h('radialGradient', { id: id + i, gradientUnits: 'userSpaceOnUse', cx: 150, cy: 150, r: 130 }, h('stop', { offset: .05, 'stop-color': c, 'stop-opacity': .25 }), h('stop', { offset: .6, 'stop-color': c, 'stop-opacity': .8 }), h('stop', { offset: 1, 'stop-color': c, 'stop-opacity': .95 })))),
-    opens.map((p, i) => h('path', { class: 'veil', d: petal(w * 1.1, 2), fill: `url(#${id + (i + 1) % colours.length})`, transform: `rotate(${(i + .5) * 360 / n} 150 150)` })),
-    opens.map((p, i) => h('g', { transform: `rotate(${i * 360 / n} 150 150)` }, h('path', { class: 'petal', d: petal(w), fill: `url(#${id + i % colours.length})`, css: { o: p } }))));
+    h('defs', {}, ['a', 'b'].map(c => h('radialGradient', { id: id + c, class: c, gradientUnits: 'userSpaceOnUse', cx: 150, cy: 150, r: 130 }, h('stop', { offset: .05, 'stop-opacity': .3 }), h('stop', { offset: .6, 'stop-opacity': .85 }), h('stop', { offset: 1 })))),
+    Array.from({ length: n }, (_, i) => h('path', { class: 'veil', d: petal(w * 1.1, 2), fill: `url(#${id}a)`, transform: `rotate(${(i + .5) * 360 / n} 150 150)` })),
+    Array.from({ length: n }, (_, i) => h('g', { transform: `rotate(${i * 360 / n} 150 150)` }, h('path', { class: 'petal', d: petal(w), fill: `url(#${id}${i % 2 ? 'b' : 'a'})`, css: { o: 1 } }))));
 }
-const shades = () => DUSK;
-function openings(k) {
-  const l = habits().filter(x => due(x, k) || part(x, k)).map(x => part(x, k)), o = l.length ? l : [0];
-  const copies = Math.ceil(6 / o.length); return Array.from({ length: copies }, () => o).flat();
-}
-let shown = '';
-function drawFlower() {
-  const box = $('flower'); box.hidden = tab !== 'today' || !habits().length; if (box.hidden) return;
-  const o = openings(day), c = shades(day), key = o.length + c.join();
-  if (shown !== key) { shown = key; box.replaceChildren(h('button', { 'aria-label': 'Breathe', onclick: breathe }, bloom(o, c))); }
-  else [...box.querySelectorAll('.petal')].forEach((p, i) => p.style.setProperty('--o', o[i]));
-}
+function openings(k) { const l = habits().filter(x => due(x, k) || part(x, k)); return l.length ? l.map(x => part(x, k)) : [0]; }
 // A day of the calendar: the same flower, small enough to be one shape.
 function bud(k) {
   const l = moods(k), o = openings(k), done = o.reduce((a, b) => a + b, 0) / o.length, r = 7 + done * 9;
@@ -428,18 +412,15 @@ function bud(k) {
   return h('svg', { viewBox: '0 0 40 40' }, Array.from({ length: 6 }, (_, i) => h('ellipse', { cx: 20, cy: 20 - r * .58, rx: r * .42, ry: r * .6, fill: c[i % c.length], opacity: l.length ? .8 : .3, transform: `rotate(${i * 60} 20 20)` })));
 }
 
-/* ---------- breathe ---------- */
-function breathe() {
-  const d = $('one'), flower = bloom(Array(8).fill(1), shades(day)), word1 = h('p', { class: 'say' }, 'In');
-  d.replaceChildren(h('div', { class: 'box air' }, h('button', { class: 'i shut', 'aria-label': 'Close', onclick: () => d.close() }, icon('x')), h('div', { class: 'lung' }, flower), word1));
-  d.showModal(); d.onclose = () => { d.onclose = null; clearInterval(beat); music(false); };
-  music(true);
-  // In for four, rest for one, out for six.
-  const T = 11000;
-  flower.animate([{ transform: 'scale(.5) rotate(0deg)', easing: 'cubic-bezier(.45,.05,.35,1)' }, { transform: 'scale(1.06) rotate(30deg)', offset: 4 / 11, easing: 'linear' }, { transform: 'scale(1.06) rotate(32deg)', offset: 5 / 11, easing: 'cubic-bezier(.45,.05,.45,1)' }, { transform: 'scale(.5) rotate(45deg)' }], { duration: T, iterations: Infinity });
-  const fade = [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 1, offset: .7 }, { opacity: 0 }];
-  const turn = () => { word1.textContent = 'In'; word1.animate(fade, { duration: 4200, fill: 'forwards' }); setTimeout(() => { if (d.open) { word1.textContent = 'Out'; word1.animate(fade, { duration: 5800, fill: 'forwards' }); } }, 5000); };
-  turn(); const beat = setInterval(turn, T);
+/* ---------- a breath ----------
+   Five seconds, in a small card over the page: when a habit is added, or the flower is tapped. */
+function breathe(hue = hueOf(picked())) {
+  $('air')?.remove();
+  const flower = bloom(8), line = h('p', {}, 'Breathe in'), box = h('div', { id: 'air', role: 'status', css: { h: hue }, onclick: () => end() }, h('div', { class: 'glass' }, flower, line));
+  const end = () => { clearTimeout(t1); clearTimeout(t2); music(false); box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).onfinish = () => box.remove(); };
+  document.body.append(box); music(true); flower.style.animation = 'none';
+  flower.animate([{ transform: 'scale(.42) rotate(-10deg)', easing: 'cubic-bezier(.4,.05,.3,1)' }, { transform: 'scale(1) rotate(20deg)', offset: .5, easing: 'cubic-bezier(.45,.05,.4,1)' }, { transform: 'scale(.42) rotate(40deg)' }], { duration: 5000, fill: 'forwards' });
+  const t1 = setTimeout(() => { line.textContent = 'and out'; line.animate([{ opacity: 0 }, { opacity: 1 }], 500); }, 2500), t2 = setTimeout(end, 5000);
 }
 
 /* ---------- a milestone ---------- */
@@ -456,7 +437,6 @@ function burst(host) {
 function party(x, g) {
   const open = $('sheet').open;
   const show = () => { const box = h('div', { class: 'won' }, h('b', {}, String(g.n)), h('p', {}, x.name, g.gift && h('span', { style: 'color:var(--mute);display:block' }, g.gift)), h('button', { class: 'big', onclick: shut }, 'Nice')); sheet(box, 'Milestone'); burst(box); };
-  if ($('one').open) $('one').close();
   if (open) { shut(); setTimeout(show, 60); } else show();
 }
 let toastOff;
@@ -474,7 +454,7 @@ function sheet(body, name) {
 }
 const shut = () => { $('sheet').close(); };
 $('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) shut(); };
-for (const id of ['sheet', 'one']) $(id).addEventListener('close', () => { document.body.append($('toast')); draw(); });
+$('sheet').addEventListener('close', () => { document.body.append($('toast')); draw(); });
 const bar = (title, ...tools) => h('div', { class: 'top' }, h('h2', {}, title), ...tools, h('button', { class: 'i', 'aria-label': 'Close', onclick: shut }, icon('x')));
 
 /* ---------- Today ---------- */
@@ -492,43 +472,67 @@ function status(x, k) {
 // The picture comes from the name, so nobody has to pick one.
 const PICS = [[/wake|early|morning/i, 'sunrise'], [/run|walk|step|jog/i, 'footprints'], [/medicine|pill|tablet|vitamin/i, 'pill'], [/water|drink/i, 'droplet'], [/gym|lift|workout|exercise|push/i, 'dumbbell'], [/read|book|study/i, 'book-open'], [/medit|breath|yoga|stretch/i, 'flower-2'], [/phone|screen/i, 'smartphone'], [/bed|sleep/i, 'bed-double'], [/tidy|clean|dish|laundry/i, 'brush-cleaning'], [/eat|food|fruit|breakfast|lunch|dinner|cook/i, 'apple'], [/coffee|tea/i, 'coffee'], [/write|journal|draw/i, 'pencil'], [/music|guitar|piano|sing/i, 'music'], [/language|spanish|french|hindi/i, 'languages'], [/money|budget|save|spend/i, 'wallet'], [/cycl|bike/i, 'bike'], [/shower|brush|teeth|skin/i, 'shower-head']];
 const pic = name => PICS.find(p => p[0].test(name))?.[1] || 'sprout';
-const TONES = ['rgb(176 112 76/.75)', 'rgb(140 136 104/.7)', 'rgb(122 118 124/.7)'];   // rust, olive and stone: no more than these
-// The box does it; the name opens its trend.
-function row(x, k, i, rest) {
-  const p = part(x, k), note = rest ? 'Rest day' : status(x, k) || (isDone(x, k) && rec(x, k).t ? clock(rec(x, k).t) : '');
-  return h('div', { class: 'habit' + (p >= 1 ? ' full' : '') + (rest ? ' rest' : ''), 'data-h': x.id, css: { t: TONES[i % 3], p } },
-    h('div', { class: 'pic' }, icon(pic(x.name))),
-    h('button', { class: 'name', onclick: () => detail(x.id) }, h('span', {}, x.name), note && h('small', {}, note)),
-    h('button', { class: 'do', 'aria-label': x.name + (note ? ', ' + note : ''), 'aria-pressed': String(p >= 1), onclick: () => press(x, k) }, h('div', { class: 'box1' }, icon('check'))));
+// Each habit has one quiet colour. Only the chosen one is ever lit.
+const HUES = ['#c08e92', '#7f9fb8', '#a9a76c', '#a58cb0'];
+const hueOf = x => HUES[Math.max(0, habits().findIndex(y => y.id === x?.id)) % 4];
+let pick = store.get('pick', '');
+const picked = () => { const l = habits(); return l.find(x => x.id === pick) || l.find(x => due(x, today()) && !isDone(x, today())) || l[0]; };
+// How long it has been kept up. One miss is forgiven; two in a row end it. Counted in weeks for "times a week".
+function streak(x) {
+  const now = today(), from = firstDay(x); let n = 0, miss = 0;
+  if (x.rep === 'week') {
+    for (let m = monday(now); plus(m, 6) >= from && miss < 2; m = plus(m, -7)) { let c = 0; for (let i = 0; i < 7; i++) c += isDone(x, plus(m, i)); if (c >= x.per) { n++; miss = 0; } else if (m < monday(now)) miss++; }
+    return [n, 'week streak'];
+  }
+  for (let k = now; k >= from && miss < 2; k = plus(k, -1)) { const p = part(x, k); if (p >= 1) { n++; miss = 0; } else if (!p && k < now && due(x, k)) miss++; }
+  return [n, x.rep === 'alt' ? 'streak' : 'day streak'];
 }
-const planned = k => habits().filter(x => part(x, k) || k >= x.from && due(x, k));
-const share = k => { const l = planned(k); return l.length ? l.reduce((n, x) => n + part(x, k), 0) / l.length : 0; };
-function weekRow() {
-  const mon = monday(today());
-  return h('div', { class: 'week' }, WEEK.map((_, i) => { const k = plus(mon, i); return h('button', { class: k === day ? 'on' : '', disabled: k > today(), 'aria-label': say(k, { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => { buzz(); day = k; draw(); } }, say(k, { weekday: 'short' }), h('b', {}, String(dateOf(k).getDate())), h('i', { css: { p: share(k) * 100 } })); }));
+function ask(x) {
+  const k = today(), r = rec(x, k);
+  if (isDone(x, k)) return 'Done';
+  if (x.wake != null) return r ? 'Up at ' + mins(sleepOf(k)?.wake ?? x.wake) : 'I\u2019m up';
+  if (x.unit === 'min') return 'Start ' + Math.max(1, x.goal - (r?.n || 0)) + ' min';
+  return x.goal > 1 ? (r?.n || 0) + ' of ' + x.goal : 'Mark done';
 }
-// Two quiet cards: last night, and how much of the last seven days got done.
-function cards() {
-  const s = sleepOf(day), nights = Array.from({ length: 7 }, (_, i) => sleepOf(plus(day, i - 6))), most = Math.max(540, ...nights.map(n => n ? n.wake - n.bed : 0));
-  const days = Array.from({ length: 7 }, (_, i) => plus(day, -i)).filter(k => planned(k).length), pct = Math.round(days.reduce((a, k) => a + share(k), 0) / (days.length || 1) * 100);
-  const ticks = Array.from({ length: 21 }, (_, i) => h('rect', { x: 67, y: 2, width: 6, height: 20, rx: 2.5, fill: i / 20 * 100 <= pct && pct ? 'var(--gold)' : 'var(--empty)', transform: `rotate(${-95 + i * 9.5} 70 72)` }));
-  return h('div', { class: 'two' },
-    h('button', { class: 'glass', onclick: () => { buzz(); const k = day; go('sleep'); day = k; draw(); } }, 'Sleep', h('svg', { viewBox: '0 0 140 54', stroke: 'none' }, nights.map((n, i) => { const t = n ? (n.wake - n.bed) / most * 54 : 3; return h('rect', { x: i * 21.5, y: 54 - t, width: 7, height: t, rx: 3.5, fill: i === 6 && n ? 'var(--acc)' : 'rgb(255 255 255/.16)' }); })), h('b', {}, s ? long(s.wake - s.bed) : 'Add')),
-    h('div', { class: 'glass', role: 'img', 'aria-label': 'Last 7 days: ' + pct + '% done' }, 'Last 7 days', h('svg', { viewBox: '0 0 140 88', stroke: 'none' }, ticks, h('text', { x: 70, y: 72, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 500, 'letter-spacing': '-1', fill: 'var(--gold)' }, String(pct)))));
+// The line of every habit, the chosen one lit: its strength over the last two months.
+function curve(l, low) {
+  const at = i => [300 - (l.length - 1 - i) / 59 * 300, 78 - (l[i] - low) / (1 - low) * 72], pts = [];
+  for (let i = l.length - 1; i > 0; i -= 5) pts.unshift(at(i)); pts.unshift(l.length > 1 ? at(0) : [0, 78]);
+  return pts.map(([a, b], i) => { if (!i) return `M${a.toFixed(1)} ${b.toFixed(1)}`; const [c, d] = pts[i - 1], m = (a + c) / 2; return `C${m.toFixed(1)} ${d.toFixed(1)} ${m.toFixed(1)} ${b.toFixed(1)} ${a.toFixed(1)} ${b.toFixed(1)}`; }).join('');
+}
+// Built once; after that only what changed is touched, so the card turns into the next habit instead of being redrawn.
+function buildHome() {
+  const el = h('div', { id: 'home' },
+    h('section', { class: 'streak' }, h('button', { class: 'orb', 'aria-label': 'Breathe', onclick: () => breathe() }, bloom(7)), h('div', { class: 'n' }), h('h2'), h('p'), h('div', { class: 'week' }), h('button', { class: 'pill', onclick: () => { press(picked(), today()); } }, h('div', { class: 'fill' }), h('span')), h('button', { class: 'small', onclick: () => { const x = picked(); buzz(2); setHabit(x, today(), x.goal, true); draw(); } })),
+    h('div', { class: 'picks', role: 'group', 'aria-label': 'Habits' }),
+    h('button', { class: 'score glass', onclick: () => detail(picked().id) }, h('h3', {}, 'Consistency', h('b')), h('svg', { viewBox: '0 0 300 84', preserveAspectRatio: 'none', 'aria-hidden': 'true' })));
+  return el;
+}
+function rise(el, text) { if (el.textContent === text) return; const had = el.textContent; el.textContent = text; if (had && !calm.matches) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+function drawHome(el) {
+  const x = picked(), k = today(), q = s => el.querySelector(s), [n, unit] = streak(x), hue = hueOf(x), mon = monday(k), done = isDone(x, k);
+  for (const s of ['.streak', '.score']) q(s).style.setProperty('--h', hue);
+  rise(q('.n'), String(n)); rise(q('h2'), x.name); rise(q('h2+p'), unit);
+  const week = q('.week'); if (!week.children.length) week.append(...WEEK.map((_, i) => h('button', {}, h('span'), h('i', {}, icon('check')))));
+  [...week.children].forEach((b, i) => { const d = plus(mon, i), got = isDone(x, d); b.className = (got ? 'got' : '') + (d === k ? ' now' : ''); b.disabled = d > k; b.firstChild.textContent = say(d, { weekday: 'short' }); b.setAttribute('aria-label', say(d, { weekday: 'long' })); b.setAttribute('aria-pressed', String(got));
+    b.onclick = () => { if (d === k) return press(x, k); buzz(); setHabit(x, d, got ? 0 : x.goal); draw(); }; });
+  el.querySelectorAll('.petal').forEach((p, i) => p.style.setProperty('--o', part(x, plus(mon, i))));
+  const pill = q('.pill'); rise(pill.querySelector('span'), ask(x)); pill.style.setProperty('--h', hue); pill.style.setProperty('--p', done ? 1 : part(x, k)); pill.setAttribute('aria-pressed', String(done)); q('.orb').style.setProperty('--h', hue);
+  const tiny = q('.small'); tiny.style.visibility = !x.tiny || done ? 'hidden' : ''; tiny.textContent = 'Or just: ' + (x.tiny || '').toLowerCase();
+  const list = habits(), row = q('.picks');
+  if (row.dataset.ids !== list.map(y => y.id + y.name).join()) { row.dataset.ids = list.map(y => y.id + y.name).join(); row.replaceChildren(...list.map(y => h('button', { 'data-h': y.id, 'aria-label': y.name, css: { h: hueOf(y) }, onclick: () => { buzz(); pick = y.id; store.set('pick', pick); draw(); } }, icon(pic(y.name))))); }
+  for (const b of row.children) { const on = b.dataset.h === x.id, was = b.getAttribute('aria-pressed') === 'true', y = list.find(z => z.id === b.dataset.h); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('done', isDone(y, k)); if (on && !was) row.scrollTo({ left: b.offsetLeft - row.clientWidth / 2 + 27, behavior: 'smooth' }); }
+  rise(q('.score b'), String(power(x))); q('.score').setAttribute('aria-label', 'Consistency ' + power(x));
+  const lines = [...list.filter(y => y.id !== x.id).slice(0, 3), x].map(y => strength(y).slice(-60).map(d => d[1])), low = Math.min(.9, ...lines.flat());
+  q('.score svg').replaceChildren(...lines.map((l, i) => h('path', { class: i === lines.length - 1 ? 'me' : '', d: curve(l, low) })));
 }
 function drawToday() {
-  const list = habits(), now = list.filter(x => due(x, day) || part(x, day)), rest = list.filter(x => !now.includes(x));
-  if (!list.length) return [ideas()];
-  const old = new Map([...document.querySelectorAll('.habit')].map(t => [t.dataset.h, [t.classList.contains('full'), t.style.getPropertyValue('--p')]]));
-  const rows = [...now.map((x, i) => row(x, day, i)), ...rest.map((x, i) => row(x, day, now.length + i, true))];
-  // Start from the old state, so the box is seen to fill.
-  for (const t of rows) { const was = old.get(t.dataset.h), p = t.style.getPropertyValue('--p'), full = t.classList.contains('full'); if (!was || was[1] === p) continue; t.style.setProperty('--p', was[1]); t.classList.toggle('full', was[0]); requestAnimationFrame(() => requestAnimationFrame(() => { t.style.setProperty('--p', p); t.classList.toggle('full', full); })); }
-  const done = now.filter(x => isDone(x, day)).length;
-  return [h('div', { class: 'sumup' }, h('b', {}, String(done), h('span', {}, '/' + now.length))), h('div', {}, rows), cards()];
+  if (!habits().length) return [ideas()];
+  const el = $('home') || buildHome(); drawHome(el); return [el];
 }
 function menu() {
-  const item = (name, go) => h('button', { class: 'idea', onclick: go }, name);
-  sheet(h('div', {}, bar(''), habits().length > 0 && item('Just one thing', () => { shut(); oneThing(); }), item('Breathe', () => { shut(); breathe(); }), item(run ? 'Timer, running' : 'Timer', () => timer(habits().find(x => x.id === run?.id))), item('Get it out of my head', dump),
+  const item = (name, go) => h('button', { class: 'idea', onclick: go }, name), x = picked();
+  sheet(h('div', {}, bar('More'), x && item('Edit \u201c' + x.name + '\u201d', () => edit(x)), item(run ? 'Timer, running' : 'Timer', () => timer(habits().find(x => x.id === run?.id))), item('Get it out of my head', dump),
     item(quiet() ? 'Sound on' : 'Sound off', () => { store.set('quiet', quiet() ? 0 : 1); if (quiet()) music(false); else pluck(4); menu(); }), item('Backup', account)), 'More');
 }
 
@@ -540,8 +544,8 @@ const IDEAS = [
 ];
 const fresh = o => ({ name: '', rep: 'days', days: [0, 1, 2, 3, 4, 5, 6], per: 3, goal: 1, unit: '', tiny: '', from: today(), ...o });
 function ideas() {
-  const have = new Set(habits().map(x => x.name));
-  return h('div', {}, h('button', { class: 'idea', style: 'color:var(--mute)', onclick: () => { edit(fresh()); $('sheet').querySelector('.field').focus(); } }, 'Your own'), IDEAS.filter(x => !have.has(x.name)).map(x => h('button', { class: 'idea', onclick: () => edit(fresh(x)) }, x.name)));
+  const have = new Set(habits().map(x => x.name)), next = habits().length, chip = (name, ic, i, go) => h('button', { css: { h: HUES[(next + i) % 4] }, onclick: go }, icon(ic), name);
+  return h('div', { class: 'chips' }, chip('Your own', 'plus', 0, () => { edit(fresh()); $('sheet').querySelector('.field').focus(); }), IDEAS.filter(x => !have.has(x.name)).map((x, i) => chip(x.name, pic(x.name), i + 1, () => edit(fresh(x)))));
 }
 const newHabit = () => sheet(h('div', {}, bar('New habit'), ideas()), 'New habit');
 function edit(x) {
@@ -565,22 +569,11 @@ function edit(x) {
         if (!d.name) return $('sheet').querySelector('.field').focus();
         const { id = uid(), at: _, ...rest } = d; if (isNew) rest.o = Date.now();
         buzz(2); put('main', 'h:' + id, rest); shut();
+        if (isNew) { pick = id; store.set('pick', id); draw(); breathe(); }
       } }, isNew ? 'Add' : 'Save')), isNew ? 'New habit' : 'Edit habit');
     $('sheet').scrollTop = old;
   };
   paint();
-}
-
-/* ---------- just one thing ---------- */
-function oneThing(skip = []) {
-  const k = today(), left = habits().filter(x => due(x, k) && !isDone(x, k)), x = left.find(x => !skip.includes(x.id)) || left[0], d = $('one');
-  const close = h('button', { class: 'i shut', 'aria-label': 'Close', onclick: () => d.close() }, icon('x'));
-  const after = () => { if (d.open) setTimeout(() => d.open && oneThing(skip), 450); };
-  const go = () => { if (x.unit === 'min' || x.wake != null) { d.close(); return press(x, k); } press(x, k); after(); };
-  d.replaceChildren(h('div', { class: 'box' }, close, h('h2', x ? {} : { style: 'margin-bottom:auto' }, x ? x.name : 'All done'), x && [h('p', {}, status(x, k)),
-    h('button', { class: 'disc', 'aria-label': 'Done: ' + x.name, onclick: go }, icon('check')),
-    h('div', { class: 'foot' }, x.tiny && h('button', { onclick: () => { setHabit(x, k, x.goal, true); draw(); after(); } }, 'Just: ' + x.tiny), left.length > 1 && h('button', { onclick: () => { buzz(); oneThing(skip.length + 1 >= left.length ? [x.id] : [...skip, x.id]); } }, 'Not now'))]));
-  if (!d.open) d.showModal();
 }
 
 /* ---------- a timer you can see ---------- */
@@ -828,13 +821,11 @@ function goesWith() {
 const tools = (...l) => $('tools').replaceChildren(...l.flat().filter(Boolean));
 function go(t) { path = []; moodMonth = null; if (t === tab || t === 'today') day = today(); tab = t; scrollTo(0, 0); draw(); }
 function draw() {
-  $('title').replaceChildren(dayName(day), h('small', {}, say(day, { day: 'numeric', month: 'long' })));
-  tools(tab === 'today' && habits().length > 0 && h('button', { class: 'i glass add', 'aria-label': 'New habit', onclick: () => newHabit() }, icon('plus')), h('button', { class: 'i glass', 'aria-label': 'More', onclick: menu }, icon('ellipsis')));
-  drawFlower();
-  const week = document.querySelector('.week'), strip = tab === 'today' && habits().length ? weekRow() : null; week?.remove(); if (strip) $('flower').before(strip);
+  $('title').textContent = dayName(day);
+  tools(habits().length > 0 && h('button', { class: 'i glass add', 'aria-label': 'New habit', onclick: () => newHabit() }, icon('plus')), h('button', { class: 'i glass', 'aria-label': 'More', onclick: menu }, icon('ellipsis')));
   const body = { today: drawToday, mood: drawMood, sleep: drawSleep }[tab]();
   const main = $('main'), turned = main.dataset.tab !== tab; main.dataset.tab = tab;
-  main.replaceChildren(...body.flat(3).filter(Boolean));
+  const parts = body.flat(3).filter(Boolean); if (parts[0] !== main.firstChild || parts.length > 1) main.replaceChildren(...parts);   // the same card stays where it is, so its movement isn't cut
   if (turned && !calm.matches) [...main.children].slice(0, 9).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: i * 30, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
   document.querySelector('nav').replaceChildren(...TABS.map(([id, name, ic]) => h('button', { role: 'tab', 'aria-selected': String(tab === id), 'aria-label': name, onclick: () => { buzz(); go(id); } }, icon(ic), name)));
 }

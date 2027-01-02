@@ -30,43 +30,42 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
     const page = await ctx.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', e => problems.push(e.message));
     return page;
   }
-  const page = await phone(), $ = s => page.locator(s), tile = n => page.locator('.habit', { hasText: n }), text = async l => (await l.first().innerText()).replace(/\s+/g, ' ').trim();
+  const page = await phone(), $ = s => page.locator(s), choose = (n, p = page) => p.locator(`.picks [aria-label="${n}"]`).click(), pill = page.locator('.pill'), full = () => pill.getAttribute('aria-pressed').then(v => v === 'true'), text = async l => (await l.first().innerText()).replace(/\s+/g, ' ').trim();
   const noSideways = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page slides sideways');
 
   // A first habit, from an idea and by hand.
   await page.goto(BASE + '/tend');
   await page.getByRole('button', { name: 'Drink water' }).click();
   await $('#sheet .big').click();
+  await $('#air').click(); await $('#air').waitFor({ state: 'detached' });   // a tap ends the breath
   await $('.add').click(); await page.getByRole('button', { name: 'Your own' }).click();
   await $('#sheet [aria-label=Name]').fill('Stretch'); await $('#sheet').getByText('More', { exact: true }).click(); await $('#sheet [aria-label^="Tiny version"]').fill('Touch your toes');
   await $('#sheet .big').click();
-  await tile('Stretch').waitFor(); assert.equal(await $('.habit').count(), 2);
 
-  // A count fills the tile step by step; once it is full, a tap clears it, with an Undo.
-  for (let i = 0; i < 3; i++) await tile('Drink water').locator('.do').click();
-  assert.match(await text(tile('Drink water')), /3 of 8/);
-  await tile('Stretch').locator('.do').click();
-  await page.locator('.habit.full', { hasText: 'Stretch' }).waitFor();
-  await tile('Stretch').locator('.do').click();
-  assert(!await tile('Stretch').evaluate(t => t.classList.contains('full')));
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await page.locator('.habit.full', { hasText: 'Stretch' }).waitFor();
-  await tile('Stretch').locator('.do').click();
+  // Adding one brings a short breath: a card over the page, gone by itself after five seconds.
+  const began = Date.now(); await $('#air').getByText('Breathe in').waitFor(); assert(await page.evaluate(() => !!pad)); await $('#air').getByText('and out').waitFor();
+  const card = await $('#air .glass').boundingBox(); assert(card.width < 300 && card.height < 400, 'the breath is a small card');
+  await $('#air').waitFor({ state: 'detached', timeout: 7000 }); assert(Date.now() - began > 4000); await page.waitForFunction(() => !pad);
+  assert.equal(await $('.picks button').count(), 2);
 
-  // The day's flower has a petal for each habit, and it opens as they get done.
-  assert.equal(await $('#flower .petal').count(), 6);
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#flower .petal')].slice(0, 2).map(p => p.style.getPropertyValue('--o'))), ['0.375', '0']);
-  // A tap on it: breathe, and close.
-  await $('#flower button').click(); await $('#one .say').getByText('In').waitFor(); assert(await page.evaluate(() => !!pad)); await $('#one .shut').click(); assert(await page.evaluate(() => !document.querySelector('dialog[open]')));
-  await page.waitForFunction(() => !pad);
-
-  // One thing at a time, and its tiny version counts as done.
-  const more = async (n, p = page) => { await p.getByRole('button', { name: 'More', exact: true }).click(); await p.locator('#sheet .idea', { hasText: n }).click(); };
-  await more('Just one thing');
-  await $('#one').getByText('Not now').click(); await $('#one').getByRole('heading', { name: 'Stretch' }).waitFor();
-  await $('#one').getByText('Just: Touch your toes').click(); await $('#one').getByRole('heading', { name: 'Drink water' }).waitFor();
-  await $('#one .shut').click();
+  // One card for all habits: it shows the new one, and turns into whichever is chosen.
+  const name = () => text($('.streak h2')), home = await $('#home').elementHandle();
+  assert.equal(await name(), 'Stretch'); await choose('Drink water'); assert.equal(await name(), 'Drink water');
+  assert(await home.evaluate(e => e.isConnected), 'the card is the same one, not redrawn');
+  for (let i = 0; i < 3; i++) await pill.click();
+  assert.match(await text(pill), /3 of 8/);
+  // The flower has a petal for each day of the week, and it opens as the day gets done.
+  assert.equal(await $('.orb .petal').count(), 7);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.orb .petal')[(new Date().getDay() + 6) % 7].style.getPropertyValue('--o')), '0.375');
+  // A done habit is cleared by another tap, with an Undo.
+  await choose('Stretch'); await pill.click(); assert(await full()); assert.equal(await text($('.streak .n')), '1');
+  await pill.click(); assert(!await full()); await page.getByRole('button', { name: 'Undo' }).click(); assert(await full()); await pill.click();
+  // Its tiny version counts too.
+  await $('.streak').getByText('Or just: touch your toes').click(); assert(await full());
   assert(await page.evaluate(() => rec(habits().find(x => x.name === 'Stretch'), today()).tiny));
+  // The flower breathes when tapped, and a tap ends it.
+  await $('.orb').click(); await $('#air').click(); await $('#air').waitFor({ state: 'detached' });
+  const more = async (n, p = page) => { await p.getByRole('button', { name: 'More', exact: true }).click(); await p.locator('#sheet .idea', { hasText: n }).click(); };
 
   // Every other day: yesterday's run makes today a rest day. Strength dips after a gap, and doesn't fall to nothing.
   const sums = await page.evaluate(() => {
@@ -80,10 +79,18 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
   });
   assert(sums.rest && sums.dueBefore); assert.equal(sums.total, 35);
   assert(sums.top > .8 && sums.end < sums.top && sums.end > .5, JSON.stringify(sums));
-  assert(await tile('Run').evaluate(t => t.classList.contains('rest')));
+  // A streak forgives one miss, and two in a row end it. The score and its line belong to the chosen habit.
+  const runs = await page.evaluate(() => { const now = today(), mk = (id, gaps) => { const x = { ...fresh({ name: id, from: plus(now, -9) }), id }; for (let i = 9; i >= 0; i--) if (!gaps.includes(i)) put(plus(now, -i), 'h:' + id, { n: 1, t: 0 }); return streak(x)[0]; }; return [mk('s0', []), mk('s1', [4]), mk('s2', [4, 5]), mk('s3', [0])]; });
+  assert.deepEqual(runs, [10, 9, 4, 9]);
+  await choose('Early'); const score = await text($('.score b')); assert.equal(score, String(await page.evaluate(() => power(habits().find(h => h.id === 'early'))))); assert.equal(await $('.score .me').count(), 1);
+  await choose('Run'); assert.notEqual(await text($('.score b')), score);
+  // A day missed in the card can be marked from the week, unless it is still to come.
+  await page.evaluate(() => { const r = habits().find(h => h.id === 'run'); window.was = isDone(r, monday(today())); });
+  await $('.week button').first().click(); assert(await page.evaluate(() => isDone(habits().find(h => h.id === 'run'), monday(today())) !== was)); await $('.week button').first().click();
+  assert(await page.evaluate(() => [...document.querySelectorAll('.week button')].every((b, i) => b.disabled === (plus(monday(today()), i) > today()))));
 
   // The trend of one habit, five ways; its milestones; and its own.
-  await tile('Early').locator('.name').click();
+  await choose('Early'); await $('.score').click();
   for (const v of ['Year', 'Weeks', 'Line', 'Days', 'Month']) { await $('#sheet .seg').getByText(v, { exact: true }).click(); assert(await $('#sheet .view svg, #sheet .view .cal').count()); }
   assert.match(await text($('.sum')), /35 times/);
   await $('.goal').click(); assert.match(await text($('#sheet')), /3 7 21 50 100/);
@@ -97,9 +104,9 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
 
   // The timer: it runs on a closed sheet, and done it marks the habit.
   await page.evaluate(() => { put('main', 'h:read', { ...fresh({ name: 'Read', unit: 'min', goal: 15 }), o: 11 }); draw(); });
-  await tile('Read').locator('.do').click(); await $('#sheet').getByText('Start').click(); await $('#sheet [aria-label=Close]').click();
+  await choose('Read'); await pill.click(); await $('#sheet').getByText('Start').click(); await $('#sheet [aria-label=Close]').click();
   await page.evaluate(() => { run.end = Date.now(); });
-  await page.waitForFunction(() => [...document.querySelectorAll('.habit.full')].some(t => t.textContent.includes('Read')));
+  await page.waitForFunction(() => document.querySelector('.pill').getAttribute('aria-pressed') === 'true');
 
   // Out of your head.
   await more('out of my head');
@@ -111,7 +118,8 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
   // The feelings wheel: every word is there, and it can stop at any level.
   const words = await page.evaluate(() => Object.values(FEEL).map(([, m]) => [Object.keys(m).length, ...Object.values(m).map(v => v.split(' ').length)]));
   assert.deepEqual(words.map(w => w[0]), [9, 4, 4, 6, 8, 4, 6]); assert(words.every(w => w.slice(1).every(n => n === 2)));
-  await page.getByRole('tab', { name: 'Mood' }).click();
+  assert(await $('nav').isHidden());   // not reachable until their look is agreed
+  await page.evaluate(() => go('mood'));
   for (const w of ['Sad', 'Lonely', 'Abandoned']) await page.locator(`.wheel g[aria-label=${w}]`).click();
   await page.locator('.wheel g[aria-label=Happy]').click(); await page.getByRole('button', { name: 'Save Happy' }).click();
   assert.match(await text($('.felt')), /Abandoned Happy/);
@@ -122,7 +130,7 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
 
   // Sleep: waking up logs the night; both times can be changed, and the wake-up habit follows.
   await page.evaluate(() => { put('main', 'h:wake', { ...fresh({ name: 'Wake up early', wake: 420 }), o: 12 }); });
-  await page.getByRole('tab', { name: 'Sleep' }).click();
+  await page.evaluate(() => go('sleep'));
   await $('.times [aria-label=Bedtime]').fill('23:30'); await $('.times [aria-label="Wake up"]').fill('06:45');
   assert.match((await $('.dial svg text').textContent()), /7h 15m/);
   assert(await page.evaluate(() => isDone(habits().find(x => x.wake != null), today())));
@@ -135,26 +143,26 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
 
   // All of that stayed on the phone. After a reload it is still there.
   assert.deepEqual(outside, []);
-  await page.reload(); assert.match(await text(tile('Drink water')), /3 of 8/);
+  await page.reload(); await choose('Drink water'); assert.match(await text(pill), /3 of 8/);
 
   // Signing in backs it up, and another phone gets it. The newer change wins; the rest is left alone.
   const signIn = async p => { await more('Backup', p); await p.getByText('Continue with Google').click(); await p.waitForFunction(() => window.firebase && !busy && !dirty.size && store.get('synced', 0)); };
   await signIn(page); assert(db.main['h:run'] && Object.keys(db).length > 30);
   const other = await phone(); await other.goto(BASE + '/tend'); await signIn(other);
-  await other.locator('.habit', { hasText: 'Drink water' }).locator('.do').click(); await other.evaluate(() => sync());
-  await page.evaluate(() => sync()); assert.match(await text(tile('Drink water')), /4 of 8/);
+  await choose('Drink water', other); await other.locator('.pill').click(); await other.evaluate(() => sync());
+  await page.evaluate(() => sync()); assert.match(await text(pill), /4 of 8/);
   // Something deleted there is gone here too.
-  await other.evaluate(() => { put('main', 'h:run', null); }); await other.evaluate(() => sync()); await page.evaluate(() => sync()); assert.equal(await tile('Run').count(), 0);
+  await other.evaluate(() => { put('main', 'h:run', null); }); await other.evaluate(() => sync()); await page.evaluate(() => sync()); assert.equal(await $('.picks [aria-label=Run]').count(), 0);
   // What couldn't be sent is kept, and isn't lost by signing out.
-  deny = true; await tile('Drink water').locator('.do').click(); await page.evaluate(() => sync());
+  deny = true; await pill.click(); await page.evaluate(() => sync());
   await more('Backup'); await $('#sheet').getByText('Sign out').click(); await $('#toast').waitFor();
   assert(await page.evaluate(() => dirty.size > 0 && !!docs.main)); deny = false;
 
   // On an iPhone an unseen switch sits over each button; taps must still reach what is under it.
   const ios = await phone({ hasTouch: true }, () => { Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: false, configurable: true }); });
   await ios.goto(BASE + '/tend?demo');
-  await ios.locator('.habit', { hasText: 'Drink water' }).locator('.do').tap(); await ios.getByText('6 of 8').first().waitFor();
-  await ios.getByRole('tab', { name: 'Mood' }).tap();
+  await ios.locator('.picks [aria-label="Drink water"]').tap(); await ios.locator('.pill').tap(); await ios.getByText('6 of 8').first().waitFor();
+  await ios.evaluate(() => go('mood'));
   const sad = await ios.locator('.wheel g[aria-label=Sad] path').boundingBox(); await ios.touchscreen.tap(sad.x + sad.width / 2, sad.y + sad.height / 2);
   await ios.locator('.wheel g[aria-label=Lonely]').waitFor();
   assert.deepEqual(problems, []);

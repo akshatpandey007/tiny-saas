@@ -42,7 +42,7 @@ This repository and its site are public. Never commit private data: no emails, n
 | `public/engine.js` | Its background worker: qpdf, compression, writing changed text and signatures |
 | `public/expenses.html` | The expenses app: shows the payments the reader adds to its Firebase database, its Notifications, and the settings for Gmail inboxes and statement passwords |
 | `public/movies.html` | The movies app: search, lists, episodes, ratings and shared lists, from Trakt (movies and shows) and AniList (anime) |
-| `public/tend.html` | Tend, the habit, mood and sleep app. The look follows a reference the owner chose: near-black, thin glass edges, an italic serif title, one ember glow. Few words; brighter and busier versions were turned down |
+| `public/tend.html` | Tend, the habit app. The look follows a reference the owner chose: dark olive glass, thin lit edges, an italic serif title, no orange. One screen: a streak card that turns into the chosen habit, a row of habits, and a consistency score with its line. The owner turned down full-page habit lists and busy layouts. The mood and sleep screens are in the file but hidden until their look is agreed |
 | `firestore.rules`, `firebase.json` | Who can read the Expenses database, and the Firebase Hosting site that serves the app |
 | `public/update.js`, `public/sw.js` | The only shared code: offline use and "New update available" |
 | `test/site.cjs` | Home page, offline use, and that apps stay independent |
