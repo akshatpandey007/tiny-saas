@@ -5,8 +5,8 @@
   "start_url": "tend",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f1ec",
-  "theme_color": "#f4f1ec",
+  "background_color": "#141412",
+  "theme_color": "#141412",
   "icons": [
     {
       "src": "tend-icon.png",
